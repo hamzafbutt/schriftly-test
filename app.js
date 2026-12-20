@@ -113,7 +113,7 @@ function variants(ch, font) {
   if (font === 'own') {
     const g = own[ch] || composeOwn(ch);
     if (g) return [g];
-    font = 'felix';
+    font = 'r_a'; // fehlende Zeichen: aus einer echten, ordentlichen Handschrift (Lena)
   }
   const t = F[font] || F.felix;
   return t[ch] || t[SUB[ch]] || F.felix[ch] || F.felix[SUB[ch]] || F.felix[ch.toLowerCase()] || null;
@@ -1262,23 +1262,26 @@ const rec = { i: 0, strokes: [], cur: null, xhPx: 1, base: 1 };
 function padSize() {
   const cv = $('pad'), dpr = Math.min(window.devicePixelRatio || 1, 2);
   cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientWidth / 2 * dpr);
-  rec.xhPx = cv.height / 3.6; rec.base = cv.height * 0.64;
+  rec.xhPx = Math.min(cv.height / 3.6, cv.width / 6); rec.base = cv.height * 0.64;
 }
 function padDraw() {
   const cv = $('pad'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height, u = rec.xhPx / 100;
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
-  const fs = Math.round(H / 26);
-  ctx.font = `${fs}px -apple-system, system-ui, sans-serif`; ctx.textAlign = 'right';
-  const line = (y, col, dash, label) => {
-    ctx.setLineDash(dash || []); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, W / 600);
+  // Wie im Schreibheft: Hilfslinien und das Zeichen ganz blass als Vorlage
+  const line = (y, col, dash, w = 1) => {
+    ctx.setLineDash(dash || []); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, W / 600) * w;
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-    ctx.fillStyle = '#a0a6b8'; ctx.fillText(label, W - fs * 0.6, y - fs * 0.45);
   };
-  line(rec.base - 1.65 * rec.xhPx, '#c9cee0', [W / 90, W / 110], 'Oberkante Großbuchstaben');
-  line(rec.base - rec.xhPx, '#8fa3e6', null, 'Oberkante Kleinbuchstaben');
-  line(rec.base, '#3a5bd9', null, 'Grundlinie');
-  line(rec.base + 0.85 * rec.xhPx, '#c9cee0', [W / 90, W / 110], 'Unterkante g, p, y');
+  ctx.fillStyle = 'rgba(58,91,217,.05)'; ctx.fillRect(0, rec.base - rec.xhPx, W, rec.xhPx);
+  line(rec.base - 1.65 * rec.xhPx, '#d5d9e6', [W / 90, W / 110]);
+  line(rec.base - rec.xhPx, '#b7c3ee');
+  line(rec.base, '#3a5bd9', null, 1.6);
+  line(rec.base + 0.85 * rec.xhPx, '#d5d9e6', [W / 90, W / 110]);
   ctx.setLineDash([]);
+  const ch = CHARS[rec.i];
+  ctx.font = `${Math.round(rec.xhPx / 0.53)}px -apple-system, "Segoe UI", system-ui, sans-serif`;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = 'rgba(20,24,58,.09)'; ctx.fillText(ch, W * 0.08, rec.base);
   ctx.strokeStyle = '#14183a'; ctx.lineWidth = W / 170; ctx.lineCap = ctx.lineJoin = 'round';
   ctx.beginPath();
   for (const s of rec.strokes) { const pts = s.map(([x, y]) => [x * u, rec.base + y * u]); if (pts.length === 1) pts.push([pts[0][0] + 1, pts[0][1]]); trace(ctx, pts, 1); }
@@ -1286,12 +1289,21 @@ function padDraw() {
 }
 function recLoadChar() {
   const ch = CHARS[rec.i];
-  $('cur').textContent = ch;
+  $('cur').textContent = ch === ' ' ? 'Leerzeichen' : ch;
+  const done = CHARS.filter(c => own[c]).length;
+  $('recStep').textContent = `Zeichen ${rec.i + 1} von ${CHARS.length}`;
+  $('recBar').style.width = (done / CHARS.length * 100) + '%';
+  recPreview();
   const g = own[ch];
   rec.strokes = g ? g.slice(1).map(s => { const p = []; for (let i = 0; i < s.length; i += 2) p.push([s[i] + 150, s[i + 1]]); return p; }) : [];
   padDraw();
   $('charGrid').innerHTML = CHARS.map((c, i) => `<button type="button" data-i="${i}" class="${own[c] ? 'done' : ''}${i === rec.i ? ' now' : ''}">${esc(c)}</button>`).join('');
-  $('recCount').textContent = `(${CHARS.filter(c => own[c]).length} von ${CHARS.length})`;
+  $('recCount').textContent = `${done} von ${CHARS.length}`;
+}
+// Vorschau: ein Satz in der bisher aufgenommenen Schrift (fehlende Zeichen aus der Ersatzschrift)
+function recPreview() {
+  const cv = $('recPrevw');
+  if (cv) sample(cv, 'own', getComputedStyle($('rec')).color, 'Hallo, so schreibe ich!');
 }
 function recCommit() {
   const ch = CHARS[rec.i];
@@ -1327,11 +1339,11 @@ function recBind() {
     for (const ev of e.getCoalescedEvents?.() || [e]) rec.cur.push(at(ev));
     padDraw();
   });
-  const up = () => { rec.cur = null; };
+  const up = () => { if (rec.cur) { rec.cur = null; recCommit(); recPreview(); } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   $('recNext').onclick = () => { recCommit(); rec.i = (rec.i + 1) % CHARS.length; recLoadChar(); };
   $('recPrev').onclick = () => { recCommit(); rec.i = (rec.i - 1 + CHARS.length) % CHARS.length; recLoadChar(); };
-  $('recClear').onclick = () => { rec.strokes = []; padDraw(); };
+  $('recClear').onclick = () => { rec.strokes = []; recCommit(); recLoadChar(); };
   $('charGrid').onclick = e => { const b = e.target.closest('button'); if (!b) return; recCommit(); rec.i = +b.dataset.i; recLoadChar(); };
   $('recClose').onclick = () => {
     recCommit();

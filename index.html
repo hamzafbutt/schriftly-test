@@ -141,7 +141,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .fsel .chev{position:absolute;right:14px;top:14px;width:22px;height:22px;color:var(--sec);transition:transform .2s}
 .fsel[aria-expanded=true] .chev{transform:rotate(180deg)}
 .fmenu{margin-top:8px;background:var(--grp);border-radius:14px;box-shadow:inset 0 0 0 1px var(--sep);overflow:hidden}
-.fmenu h4{margin:0;padding:12px 16px 4px;font-size:13px;font-weight:600;color:var(--sec);text-transform:uppercase;letter-spacing:.03em}
+.fmenu h4{margin:0;padding:18px 16px 8px;font-size:19px;font-weight:700;color:var(--ink);letter-spacing:-.01em}
 .fopt{border:0;background:none;width:100%;display:grid;grid-template-columns:minmax(84px,1fr) 1.7fr 22px;align-items:center;gap:10px;padding:9px 16px;text-align:left;color:inherit;font:inherit;border-top:1px solid var(--sep);min-height:56px}
 .fmenu h4+.fopt{border-top:0}
 .fopt b{display:block;font-size:16px}
@@ -545,33 +545,59 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
 </div>
 
 <style>
-#pad{width:100%;aspect-ratio:2/1;background:#fff;border-radius:10px;touch-action:none;display:block}
+#pad{width:100%;aspect-ratio:2/1;background:#fff;border-radius:14px;touch-action:none;display:block;box-shadow:inset 0 0 0 1px var(--sep)}
+@media(max-width:600px){#pad{aspect-ratio:3/2}}
+.padw{padding:0 16px}
+.recprog{display:flex;align-items:center;gap:12px;padding:2px 16px 10px;font-size:14px;color:var(--sec)}
+.recprog i{flex:1;height:6px;border-radius:3px;background:var(--fill);overflow:hidden}
+.recprog b{display:block;height:100%;width:0;background:var(--acc);border-radius:3px;transition:width .25s}
+.recnav{display:grid;grid-template-columns:56px 1fr 1.6fr;gap:10px;padding:12px 16px 4px}
+.recnav .gbtn,.recnav .primary{min-height:52px;font-size:17px;border-radius:12px;display:flex;align-items:center;justify-content:center;text-align:center}
+#recPrev{font-size:28px;padding:0;line-height:1}
+.lab2{font-size:14px;color:var(--sec);margin:14px 16px 6px}
+#recPrevw{width:100%;height:auto;aspect-ratio:900/130;display:block;background:var(--grp);border-radius:12px}
+.recmore{margin:14px 16px 0;background:var(--grp);border-radius:12px}
+.recmore summary{padding:14px 16px;font-size:16px;font-weight:600;cursor:pointer;list-style:none;display:flex;justify-content:space-between}
+.recmore summary::after{content:"›";color:var(--sec);transform:rotate(90deg);transition:transform .2s;font-size:20px;line-height:1}
+.recmore[open] summary::after{transform:rotate(-90deg)}
+.recmore summary span{color:var(--sec);font-weight:400;margin-left:auto;margin-right:10px}
+.recmore #charGrid,.recmore .recbar{padding-left:12px;padding-right:12px}
 .recbar{display:flex;gap:8px;align-items:center;padding:8px 16px;flex-wrap:wrap}
-#cur{font-size:34px;font-weight:600;min-width:1.3em;text-align:center;font-family:Georgia,"Times New Roman",serif}
+#cur{font-weight:700;color:var(--ink);font-size:18px}
 .gbtn{border:0;background:var(--fill);border-radius:8px;min-height:40px;padding:0 14px;font-size:15px}
 #charGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:6px;padding:4px 16px 8px}
-#charGrid button{height:38px;border:0;border-radius:8px;background:var(--grp);font-size:16px}
+#charGrid button{height:40px;border:0;border-radius:8px;background:var(--fill);font-size:16px;color:var(--ink)}
 #charGrid button.done{background:light-dark(#d9f2df,#173b22)}
 #charGrid button.now{box-shadow:inset 0 0 0 2px var(--acc)}
-.recnote{font-size:13px;color:var(--sec);margin:0 16px 8px}
+.recnote{font-size:15px;color:var(--sec);margin:0 16px 10px}
 </style>
 <div class="veil" id="rec">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="recTitle" style="width:min(760px,100%)">
     <header><b id="recTitle">Eigene Handschrift</b><button class="txtbtn" id="recClose" type="button">Fertig</button></header>
-    <p class="recnote">Schreib das Zeichen mit Stift oder Finger: Kleinbuchstaben zwischen den beiden blauen Linien, Großbuchstaben und Oberlängen bis zur oberen gestrichelten Linie, Unterlängen (g, p, y) bis zur unteren. Was du nicht schreibst, ergänzt Schriftly aus einer passenden Schrift.</p>
-    <div class="recbar"><span id="cur">a</span><button class="gbtn" id="recPrev" type="button">Zurück</button><button class="gbtn" id="recClear" type="button">Löschen</button><button class="primary" id="recNext" type="button" style="min-height:40px">Weiter</button></div>
-    <div style="padding:0 16px"><canvas id="pad"></canvas></div>
-    <h2>Alle Zeichen <span id="recCount"></span></h2>
-    <div id="charGrid"></div>
-    <div class="recbar">
-      <button class="gbtn" id="recSave" type="button">Schrift sichern</button>
-      <label class="gbtn" style="display:inline-flex;align-items:center">Schrift laden<input type="file" id="recLoad" accept=".json,application/json" hidden></label>
-      <button class="gbtn" id="recWipe" type="button" style="color:#ff3b30">Alles löschen</button>
+    <div class="recprog"><span id="recStep">Zeichen 1 von 85</span><i><b id="recBar"></b></i></div>
+    <p class="recnote">Schreib <span id="cur">a</span> mit Stift oder Finger auf die Linie, so wie du es sonst schreibst.</p>
+    <div class="padw"><canvas id="pad"></canvas></div>
+    <div class="recnav">
+      <button class="gbtn" id="recPrev" type="button" aria-label="Zurück">‹</button>
+      <button class="gbtn" id="recClear" type="button">Nochmal</button>
+      <button class="primary" id="recNext" type="button">Weiter ›</button>
     </div>
+    <p class="lab2">So sieht deine Schrift aus</p>
+    <div class="padw"><canvas id="recPrevw" width="900" height="130"></canvas></div>
+    <details class="recmore">
+      <summary>Alle Zeichen <span id="recCount"></span></summary>
+      <p class="recnote">Grün = schon geschrieben. Tippe ein Zeichen an, um es zu schreiben. Was fehlt, ergänzt Schriftly aus einer passenden Schrift.</p>
+      <div id="charGrid"></div>
+      <div class="recbar">
+        <button class="gbtn" id="recSave" type="button">Schrift sichern</button>
+        <label class="gbtn" style="display:inline-flex;align-items:center">Schrift laden<input type="file" id="recLoad" accept=".json,application/json" hidden></label>
+        <button class="gbtn" id="recWipe" type="button" style="color:#ff3b30">Alles löschen</button>
+      </div>
+    </details>
   </div>
 </div>
 
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

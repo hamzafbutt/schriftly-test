@@ -282,21 +282,74 @@ function renderPage(canvas, page, o, withPaper = true) {
 }
 
 // ---------- Vorschau ----------
-let pageNo = 0, pageCount = 1, zoom = false;
+let pageNo = 0, pageCount = 1, zoomF = 1, followEnd = false;
+const narrow = () => matchMedia('(max-width: 759px)').matches;
+// Vorschau-Größe: ganze Seite passt in die Fläche (auf dem Handy: volle Breite), mal Zoom. ratio = Höhe/Breite.
+function sizeSheet(ratio) {
+  const desk = $('desk'), cv = $('sheet'), pad = parseFloat(getComputedStyle(desk).paddingLeft) || 0;
+  const aw = desk.clientWidth - 2 * pad, ah = desk.clientHeight - 2 * pad;
+  const w = Math.max(120, (narrow() ? aw : Math.min(aw, ah / ratio)) * zoomF);
+  cv.style.width = w + 'px'; cv.style.height = w * ratio + 'px';
+  // Pixel begrenzen (iPad/iPhone zeichnen sehr große Flächen sonst nicht)
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), pw = Math.min(Math.round(w * dpr), Math.floor(Math.sqrt(1.6e7 / ratio))), ph = Math.round(pw * ratio);
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  $('zoomOut').disabled = zoomF <= 1.01; $('zoomIn').disabled = zoomF >= 3.99;
+}
+// Zoom um einen Punkt (Koordinaten in der Vorschau-Fläche), dieser Punkt bleibt an seiner Stelle
+function setZoom(z, fx, fy) {
+  const d = $('desk');
+  fx ??= d.clientWidth / 2; fy ??= d.clientHeight / 2;
+  const rx = (d.scrollLeft + fx) / d.scrollWidth, ry = (d.scrollTop + fy) / d.scrollHeight;
+  zoomF = Math.max(1, Math.min(4, z));
+  renderAll();
+  d.scrollLeft = rx * d.scrollWidth - fx; d.scrollTop = ry * d.scrollHeight - fy;
+}
+const ZOOMS = [1, 1.5, 2, 3, 4];
+function zoomBind() {
+  $('zoomIn').onclick = () => setZoom(ZOOMS.find(z => z > zoomF + 0.01) || 4);
+  $('zoomOut').onclick = () => setZoom([...ZOOMS].reverse().find(z => z < zoomF - 0.01) || 1);
+  // Mit zwei Fingern zoomen (nur in der Vorschau, die Seite selbst bleibt gleich groß)
+  const d = $('desk');
+  let pinch = null, pend = null;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  d.addEventListener('touchstart', e => {
+    if (e.touches.length !== 2) return;
+    e.preventDefault();
+    pinch = { d: dist(e.touches), z: zoomF };
+    WS.cancelDrag?.();
+  }, { passive: false });
+  d.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const r = d.getBoundingClientRect(), t = e.touches;
+    const args = [pinch.z * dist(t) / pinch.d, (t[0].clientX + t[1].clientX) / 2 - r.left, (t[0].clientY + t[1].clientY) / 2 - r.top];
+    if (!pend) requestAnimationFrame(() => { setZoom(...pend); pend = null; });
+    pend = args;
+  }, { passive: false });
+  const end = e => { if (e.touches.length < 2) pinch = null; };
+  d.addEventListener('touchend', end); d.addEventListener('touchcancel', end);
+  d.addEventListener('gesturestart', e => e.preventDefault());
+}
 function renderAll() {
   if (!F) return;
   if (S.mode === 'blatt') return renderWs();
   const pages = layout(S);
   pageCount = pages.length;
   pageNo = Math.min(pageNo, pageCount - 1);
-  const desk = $('desk'), cv = $('sheet');
-  const aw = desk.clientWidth - 36, ah = desk.clientHeight - 36;
-  const w = zoom ? Math.max(120, aw) : Math.max(120, Math.min(aw, ah * PW / PH));
-  cv.style.width = w + 'px'; cv.style.height = w * PH / PW + 'px';
-  const dpr = Math.min(window.devicePixelRatio || 1, 2), pw = Math.round(w * dpr);
-  if (cv.width !== pw) { cv.width = pw; cv.height = Math.round(pw * PH / PW); }
+  // Beim Tippen am Textende: die Seite mit dem neuesten Text zeigen
+  if (followEnd) pageNo = pageCount - 1;
+  const cv = $('sheet');
+  sizeSheet(PH / PW);
   renderPage(cv, pages[pageNo], S);
-  $('count').textContent = `Seite ${pageNo + 1} von ${pageCount}`;
+  if (followEnd) {
+    followEnd = false;
+    let y = 0;
+    for (const g of pages[pageNo]) for (const st of g) for (const p of st) y = Math.max(y, p[1]);
+    const d = $('desk'), py = $('sheetWrap').offsetTop + y / PH * cv.clientHeight;
+    if (py > d.scrollTop + d.clientHeight - 20 || py < d.scrollTop) d.scrollTop = py - d.clientHeight * 0.6;
+  }
+  $('count').textContent = `${pageNo + 1} / ${pageCount}`;
+  $('count').title = `Seite ${pageNo + 1} von ${pageCount}`;
   $('prevPage').disabled = pageNo === 0;
   $('nextPage').disabled = pageNo >= pageCount - 1;
   $('sampleNote').hidden = S.text !== SAMPLE;
@@ -392,7 +445,7 @@ function showTab(id, noScroll) {
 const fmt = { gap: v => `${String(v).replace('.', ',')} mm`, size: v => `${v} %`, mess: v => `${v} %`, space: v => `${v} %`, pen: v => `${Number(v).toFixed(2).replace('.', ',')} mm` };
 function bind() {
   $('txt').value = S.text;
-  $('txt').addEventListener('input', e => { S.text = e.target.value; pageNo = 0; schedule(); });
+  $('txt').addEventListener('input', e => { S.text = e.target.value; followEnd = e.target.selectionStart >= e.target.value.trimEnd().length; schedule(); });
   for (const k of Object.keys(fmt)) {
     const el = $(k);
     el.value = S[k];
@@ -417,7 +470,14 @@ function bind() {
   $('clear').onclick = () => { $('txt').value = ''; S.text = ''; schedule(); $('txt').focus(); };
   $('prevPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.max(0, pageNo - 1); renderAll(); };
   $('nextPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.min(pageCount - 1, pageNo + 1); renderAll(); };
-  $('zoom').onclick = () => { zoom = !zoom; $('desk').classList.toggle('zoom', zoom); $('zoom').textContent = zoom ? 'Ganze Seite' : 'Vergrößern'; $('desk').scrollTop = 0; renderAll(); };
+  zoomBind();
+  // Handy: beim Tippen die Vorschau kleiner machen, damit Text und Vorschau zugleich sichtbar sind
+  const vv = () => document.documentElement.style.setProperty('--vvh', (window.visualViewport?.height || innerHeight) + 'px');
+  vv(); window.visualViewport?.addEventListener('resize', vv);
+  for (const id of ['txt', 'wsText']) {
+    $(id).addEventListener('focus', () => { $('gen').classList.add('typing'); });
+    $(id).addEventListener('blur', () => { $('gen').classList.remove('typing'); });
+  }
   $('shuffle').onclick = () => { S.seed = (S.seed * 31 + 17) % 100003; schedule(); };
   formatList(); paperList(); inkList();
   const ro = new ResizeObserver(() => schedule());
@@ -1017,16 +1077,13 @@ function renderWs() {
   $('sampleNote').hidden = true;
   pageCount = Math.max(1, WS.pages.length);
   pageNo = Math.min(pageNo, pageCount - 1);
-  $('count').textContent = has ? `Seite ${pageNo + 1} von ${pageCount}` : 'Kein Arbeitsblatt';
+  $('count').textContent = has ? `${pageNo + 1} / ${pageCount}` : '–';
+  $('count').title = has ? `Seite ${pageNo + 1} von ${pageCount}` : 'Kein Arbeitsblatt';
   $('prevPage').disabled = pageNo === 0;
   $('nextPage').disabled = pageNo >= pageCount - 1;
   if (!has) return;
-  const pg = WS.pages[pageNo], desk = $('desk'), cv = $('sheet');
-  const aw = desk.clientWidth - 36, ah = desk.clientHeight - 36;
-  const w = zoom ? Math.max(120, aw) : Math.max(120, Math.min(aw, ah * pg.w / pg.h));
-  cv.style.width = w + 'px'; cv.style.height = w * pg.h / pg.w + 'px';
-  const dpr = Math.min(window.devicePixelRatio || 1, 2), pw = Math.round(w * dpr), ph = Math.round(pw * pg.h / pg.w);
-  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  const pg = WS.pages[pageNo], cv = $('sheet');
+  sizeSheet(pg.h / pg.w);
   const ctx = cv.getContext('2d'), f = cv.width / pg.w;
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.drawImage(pg.img, 0, 0, cv.width, cv.height);
@@ -1100,7 +1157,7 @@ function wsBind() {
     e.preventDefault();
   });
   layer.addEventListener('pointermove', e => {
-    if (!drag) return;
+    if (!drag || !e.isPrimary) return;
     const dx = (e.clientX - drag.sx) * drag.k, dy = (e.clientY - drag.sy) * drag.k, { fl, o } = drag, pg = pgMM();
     if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return;
     if (!drag.moved) { drag.moved = true; if (WS.sel !== fl.id) wsSelect(fl.id, false); }
@@ -1114,6 +1171,8 @@ function wsBind() {
     schedule();
   });
   const end = () => { if (drag?.moved) { dragged = true; wsSave(); } drag = null; };
+  // Zwei Finger (Zoomen): angefangenes Verschieben rückgängig machen
+  WS.cancelDrag = () => { if (drag) { Object.assign(drag.fl, drag.o); drag = null; schedule(); } dragged = true; };
   layer.addEventListener('pointerup', end);
   layer.addEventListener('pointercancel', end);
   $('wsText').addEventListener('input', e => { const fl = wsField(WS.sel); if (!fl) return; fl.text = e.target.value; wsSave(); schedule(); });
@@ -1146,6 +1205,8 @@ function setMode(m) {
   S.mode = m === 'blatt' ? 'blatt' : 'text';
   const blatt = S.mode === 'blatt';
   for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.m === S.mode);
+  $('gen').classList.toggle('blatt', blatt);
+  zoomF = 1;
   $('tabs').querySelector('[data-tab=paper]').hidden = blatt;
   $('tabs').querySelector('[data-tab=text]').textContent = blatt ? 'Blatt' : 'Text';
   $('size').closest('.sl').hidden = blatt;

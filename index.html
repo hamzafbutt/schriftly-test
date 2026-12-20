@@ -60,7 +60,7 @@ h2.big{font-size:clamp(30px,4vw,44px)}
   <path d="M12 52c5-3 9-1 13-3" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/>
 </svg>Schriftly<span style="font-size:12px;font-weight:700;background:#ff9500;color:#fff;border-radius:6px;padding:2px 7px;margin-left:4px">TEST</span></a>
     <nav aria-label="Hauptnavigation"><a href="#generator">Generator</a><a href="#so-gehts">So geht's</a><a href="#goodnotes">GoodNotes</a><a href="#fragen">Fragen</a></nav>
-    <a class="primary" href="#generator">Jetzt ausprobieren</a>
+    <a class="primary" href="#generator"><span class="lg">Jetzt ausprobieren</span><span class="sm">Loslegen</span></a>
   </div>
 </header>
 
@@ -141,16 +141,41 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .sl output{color:var(--sec);font-variant-numeric:tabular-nums}
 .sl input{width:100%;accent-color:var(--acc);height:44px;margin:0}
 .preview{position:sticky;top:56px;height:calc(100vh - 56px);display:flex;flex-direction:column;background:var(--desk);border-left:.5px solid var(--sep)}
-@media(max-width:759px){.preview{position:relative;top:0;height:72vh;border-left:0;order:-1}}
+@media(max-width:759px){.preview{border-left:0}}
 .pvbar{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--grp);border-bottom:.5px solid var(--sep)}
 .pvbar .nav{border:0;background:var(--fill);border-radius:10px;width:44px;height:44px;font-size:20px;line-height:1}
 .pvbar .nav:disabled{opacity:.35}
 #count{font-size:16px;font-variant-numeric:tabular-nums;min-width:7em;text-align:center}
 .pvbar .primary{margin-left:auto;min-height:44px;font-size:16px;border-radius:10px}
-#desk{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:18px}
-#desk.zoom{overflow:auto;align-items:flex-start;justify-content:flex-start}
+#desk{flex:1;min-height:0;display:flex;overflow:auto;padding:18px;-webkit-overflow-scrolling:touch}
+#desk>*{margin:auto}
+.zoomgrp{display:flex;gap:4px;margin-left:6px}
+.zoomgrp .nav{font-size:22px;font-weight:500}
+#nav .sm{display:none}
+@media(max-width:420px){#nav .lg{display:none}#nav .sm{display:inline}}
+#nav .primary{white-space:nowrap}
+@media(pointer:coarse){.wf-h{width:48px;height:48px;right:-24px;bottom:-24px}.wf-h::after{inset:12px}}
+@media(max-width:759px){
+  .preview{position:sticky;top:56px;height:50vh;z-index:4;order:-1;border-bottom:.5px solid var(--sep)}
+  .gen.blatt .preview{height:66vh}
+  .gen.typing .preview{height:32vh}
+  .gen.blatt.typing .preview{height:calc(var(--vvh,66vh) - 64px)}
+  .tabs{position:static}
+  .tabs button{font-size:15px;padding:0 2px}
+  #desk{padding:10px}
+  .pvbar{padding:8px 10px;gap:6px}
+  .pvbar .nav{width:40px;height:40px}
+  #count{font-size:15px}
+  .pvbar .primary{padding:0 14px}
+  #wsEdit{padding:8px 10px}
+  #wsEdit textarea{height:52px;font-size:16px}
+  #wsEdit .gbtn{min-height:40px;padding:0 10px}
+  #wsEdit .row2{flex-wrap:nowrap;gap:6px}
+  #wsEdit .primary{padding:0 12px;min-height:40px}
+  .mode button{min-height:46px;font-size:15px}
+}
 #count{min-width:0!important}
-@media(max-width:480px){#zoom{display:none}}
+
 #sheet{box-shadow:0 1px 2px rgba(0,0,0,.18),0 6px 22px rgba(0,0,0,.1);display:block;background:#fff}
 #sampleNote{font-size:14px;color:var(--sec);text-align:center;margin:0;padding:0 16px 12px}
 .mode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
@@ -186,7 +211,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .wsteps b{color:var(--ink)}
 </style>
 <section id="generator" aria-label="Generator">
-  <div class="gen">
+  <div class="gen" id="gen">
     <div class="panel">
       <div class="mode" id="mode" role="group" aria-label="Was möchtest du machen?">
         <button type="button" data-m="text" aria-pressed="true">Text schreiben<small>auf GoodNotes-Papier</small></button>
@@ -205,7 +230,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
         <div class="fmtbar"><button class="gbtn" id="hBtn" type="button" title="Macht die Zeile, in der du gerade bist, zur Überschrift"><u>Überschrift</u></button><button class="gbtn" id="pBtn" type="button" title="Ab hier beginnt eine neue Seite">Neue Seite</button></div>
         <div class="grp"><textarea id="txt" spellcheck="true" placeholder="Text eintippen oder einfügen …"></textarea></div>
         <div class="row2"><button class="gbtn" id="paste" type="button">Einfügen</button><button class="gbtn" id="clear" type="button">Leeren</button></div>
-        <p class="sub" style="margin:14px 0 0;font-size:15px"><b style="color:var(--ink)">So machst du eine Überschrift:</b> Tippe in die Zeile und dann auf <b><u>Überschrift</u></b>. Die Zeile wird etwas größer geschrieben und von Hand unterstrichen – in der Vorschau, in GoodNotes, im PDF und im Bild. Vor der Zeile steht dann ein <b>#</b>; du kannst es auch selbst tippen. Noch einmal tippen macht wieder normalen Text daraus. <b>Neue Seite</b> fügt <b>---</b> ein: ab dort beginnt eine neue Seite.</p>
+        <p class="sub" style="margin:14px 0 0;font-size:15px"><b style="color:var(--ink)">Tipp:</b> <b><u>Überschrift</u></b> macht die Zeile, in der du gerade schreibst, größer und unterstrichen – auch in GoodNotes, PDF und Bild. <b>Neue Seite</b> beginnt ab hier eine neue Seite.</p>
         <button class="primary next" type="button" data-go="font">Weiter: Handschrift wählen</button>
       </div>
 
@@ -219,11 +244,10 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
         <div id="wsLoaded" hidden>
           <p class="sub" style="margin:0">Geladen: <span id="wsName"></span></p>
           <ol class="wsteps">
-            <li><b>Tippe in der Vorschau</b> auf die Stelle, an der du schreiben willst.</li>
-            <li><b>Tippe deinen Text</b> in das Feld unter der Vorschau. Er erscheint sofort in Handschrift.</li>
-            <li><b>Verschieben:</b> das Feld mit dem Finger ziehen. <b>Größer oder kleiner:</b> am blauen Punkt unten rechts ziehen.</li>
-            <li><b>Schrift größer oder kleiner:</b> mit A− und A+.</li>
-            <li><b>Überschrift:</b> auf <b><u>Überschrift</u></b> tippen – die Zeile wird größer und unterstrichen (auch in der GoodNotes-Datei).</li>
+            <li><b>Tippe aufs Blatt</b>, wo du schreiben willst.</li>
+            <li><b>Tippe deinen Text</b> ins Feld unter dem Blatt.</li>
+            <li><b>Feld ziehen</b> = verschieben, <b>blauer Punkt</b> = größer/kleiner.</li>
+            <li><b>Zoomen:</b> mit <b>+</b> und <b>−</b> oder mit zwei Fingern.</li>
           </ol>
           <div class="row2"><button class="gbtn" id="wsClear" type="button">Alle Felder löschen</button></div>
         </div>
@@ -263,7 +287,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
         <p class="lab">Tinte</p>
         <div class="inks" id="inks"></div>
         <div class="row2" style="margin-top:20px"><button class="gbtn" id="shuffle" type="button">Andere Variante</button></div>
-        <button class="primary next" type="button" id="exportFromFine">Exportieren</button>
+        <button class="primary next" type="button" id="exportFromFine">Speichern</button>
       </div>
     </div>
 
@@ -272,8 +296,8 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
         <button class="nav" id="prevPage" type="button" aria-label="Vorige Seite">‹</button>
         <span id="count"></span>
         <button class="nav" id="nextPage" type="button" aria-label="Nächste Seite">›</button>
-        <button class="gbtn" id="zoom" type="button" style="min-height:44px">Vergrößern</button>
-        <button class="primary" id="openExport" type="button">Exportieren</button>
+        <span class="zoomgrp"><button class="nav" id="zoomOut" type="button" aria-label="Verkleinern" title="Verkleinern (oder mit zwei Fingern)">−</button><button class="nav" id="zoomIn" type="button" aria-label="Vergrößern" title="Vergrößern (oder mit zwei Fingern)">+</button></span>
+        <button class="primary" id="openExport" type="button">Speichern</button>
       </div>
       <div id="desk">
         <div id="sheetWrap"><canvas id="sheet"></canvas><div id="wsLayer" hidden></div></div>
@@ -301,7 +325,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
     <div class="steps">
       <div><canvas class="hw" data-text="Text einfügen" width="600" height="200" aria-hidden="true"></canvas><h3>Text einfügen</h3><p>Tippen oder einfügen – zum Beispiel deine Lernzettel, eine Zusammenfassung oder einen Brief. Absätze bleiben erhalten.</p></div>
       <div><canvas class="hw" data-text="Schrift wählen" data-font="schreib" width="600" height="200" aria-hidden="true"></canvas><h3>Schrift und Papier wählen</h3><p>13 echte Handschriften von ordentlich bis krakelig – oder deine eigene. Dazu Papier wie in GoodNotes.</p></div>
-      <div><canvas class="hw" data-text="In GoodNotes!" data-font="r_e" width="600" height="200" aria-hidden="true"></canvas><h3>Exportieren</h3><p>Als GoodNotes-Datei, als PDF für jede andere Notiz-App oder als Bild. Die Vorschau zeigt genau, was herauskommt.</p></div>
+      <div><canvas class="hw" data-text="In GoodNotes!" data-font="r_e" width="600" height="200" aria-hidden="true"></canvas><h3>Speichern</h3><p>Als GoodNotes-Datei, als PDF für jede andere Notiz-App oder als Bild. Die Vorschau zeigt genau, was herauskommt.</p></div>
     </div>
   </div>
 </section>
@@ -322,7 +346,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
       <h2 class="big">Radierbar in GoodNotes, Strich für Strich.</h2>
       <p>Die GoodNotes-Datei enthält keine Bilder, sondern echte Kugelschreiber-Striche. Du kannst einzelne Buchstaben wegradieren, Wörter mit dem Lasso verschieben, die Farbe ändern und einfach weiterschreiben – als hättest du alles selbst mit dem Pencil geschrieben.</p>
       <ol>
-        <li>Im Generator auf <b>Exportieren → GoodNotes</b> tippen.</li>
+        <li>Im Generator auf <b>Speichern → GoodNotes</b> tippen.</li>
         <li>Auf dem iPad im Teilen-Menü <b>GoodNotes</b> wählen – oder in GoodNotes <b>+ → Importieren</b> und die Datei aussuchen.</li>
         <li>Das Papier ist schon das passende GoodNotes-Papier in A4.</li>
       </ol>
@@ -475,7 +499,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
 </style>
 <div class="veil" id="exportVeil">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="expTitle">
-    <header><b id="expTitle">Exportieren</b><button class="txtbtn" id="closeExport" type="button">Fertig</button></header>
+    <header><b id="expTitle">Speichern</b><button class="txtbtn" id="closeExport" type="button">Fertig</button></header>
     <h2>Wähle, wo du weiterschreibst</h2>
     <div class="grp" style="margin:0 16px">
       <button class="exp" id="xGn" type="button"><span class="ic" style="background:#5856d6">GN</span><span><b>GoodNotes</b><small>Jeder Strich radierbar – zum Öffnen am iPad, iPhone oder Mac</small></span></button>
@@ -515,7 +539,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

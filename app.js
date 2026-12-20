@@ -1,0 +1,983 @@
+// Schriftly – getippten Text in Handschrift verwandeln.
+// Alles läuft im Browser. Seiten in Millimetern (A4), Schriften als Einzelstrich-Pfade (y nach unten, Grundlinie 0).
+{
+'use strict';
+const $ = id => document.getElementById(id);
+const PW = 210, PH = 297;
+const PT = 72 / 25.4, PTMM = 25.4 / 72;
+const te = new TextEncoder();
+
+const FONTS = [
+  { id: 'r_a', name: 'Lena', desc: 'ordentlich', real: true },
+  { id: 'r_c', name: 'Paul', desc: 'Druckschrift', real: true },
+  { id: 'r_g', name: 'Emma', desc: 'gerade', real: true },
+  { id: 'r_i', name: 'Marie', desc: 'schmal', real: true },
+  { id: 'r_b', name: 'Mia', desc: 'rund', real: true },
+  { id: 'r_k', name: 'Ida', desc: 'klein und fein', real: true },
+  { id: 'r_d', name: 'Sophie', desc: 'schwungvoll', real: true },
+  { id: 'r_h', name: 'Luca', desc: 'schräg', real: true },
+  { id: 'r_e', name: 'Ben', desc: 'schnell notiert', real: true },
+  { id: 'r_j', name: 'Noah', desc: 'breit', real: true },
+  { id: 'r_l', name: 'Jakob', desc: 'luftig', real: true },
+  { id: 'r_f', name: 'Tim', desc: 'krakelig', real: true },
+  { id: 'schreib', name: 'Anna', desc: 'Schreibschrift', join: true, scale: 0.85 },
+];
+const INKS = ['#1f3a9e', '#14161f', '#0b63d6', '#6b2a8c', '#c0262d', '#ffffff'];
+
+// GoodNotes-Papier (A4): Maße in Punkten ab der linken oberen Ecke, Linien als 0,5-pt-Balken.
+// Werte nach goodnotes-codec (MIT) bzw. Schriftbot (MIT), mit einer echten GoodNotes-Vorlage abgeglichen.
+const PAPERS = {
+  schmal: { label: 'Liniert schmal', ruled: { first: 50, step: 17.5 } },
+  breit: { label: 'Liniert breit', ruled: { first: 49.5, step: 25 } },
+  kariert: { label: 'Kariert', grid: 16 },
+  punkte: { label: 'Gepunktet', dots: 16 },
+  blanko: { label: 'Blanko' },
+};
+const PAPER_COLORS = {
+  weiss: { label: 'Weiß', paper: '#ffffff', line: '#d0d2d3' },
+  gelb: { label: 'Gelb', paper: '#f8f7e9', line: '#d0d2d3' },
+  dunkel: { label: 'Dunkel', paper: '#333333', line: '#58595b', dark: true },
+};
+
+const SAMPLE = `# Die Französische Revolution
+
+Im Jahr 1789 begann in Frankreich eine Revolution, die ganz Europa verändern sollte. Der Staat war hoch verschuldet, und die Bauern litten unter Abgaben und schlechten Ernten.
+
+Am 14. Juli stürmten die Pariser die Bastille. Wenig später erklärte die Nationalversammlung die Menschen- und Bürgerrechte: Freiheit, Gleichheit und Brüderlichkeit.`;
+const DEF = { font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, space: 100, pen: 0.45, ink: INKS[0], seed: 7, text: SAMPLE, annot: true, withPaper: true };
+
+// ---------- Speicher (darf fehlen) ----------
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
+};
+const S = Object.assign({}, DEF, store.get('schriftlytest.v2') || {});
+if (!PAPERS[S.paper]) S.paper = DEF.paper;
+if (!PAPER_COLORS[S.pcolor]) S.pcolor = DEF.pcolor;
+let own = validOwn(store.get('schriftlytest.schrift')) || {};
+let F = null;
+
+function validOwn(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const out = {};
+  for (const [ch, g] of Object.entries(o)) {
+    if ([...ch].length !== 1 || !Array.isArray(g) || typeof g[0] !== 'number' || g.length > 60) continue;
+    const strokes = g.slice(1).filter(s => Array.isArray(s) && s.length >= 2 && s.length <= 4000 && s.every(Number.isFinite));
+    out[ch] = [g[0], ...strokes];
+  }
+  return out;
+}
+
+// ---------- Zufall ----------
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------- Zeichen ----------
+const NORM = [[/[–—−]/g, '-'], [/…/g, '...'], [/\t/g, '    '], [/[\u00a0\u2009\u202f]/g, ' '], [/•/g, '·'], [/\r/g, '']];
+const normText = t => NORM.reduce((s, [re, r]) => s.replace(re, r), t);
+const SUB = { '„': '"', '“': '"', '”': '"', '″': '"', '«': '"', '»': '"', '‚': "'", '‘': "'", '’': "'", '´': "'", '`': "'", 'ß': null };
+
+function topOf(g) { let m = 0; for (const s of g.slice(1)) for (let i = 1; i < s.length; i += 2) m = Math.min(m, s[i]); return m; }
+function composeOwn(ch) {
+  const map = { 'ä': 'a', 'ö': 'o', 'ü': 'u', 'Ä': 'A', 'Ö': 'O', 'Ü': 'U' };
+  const b = own[map[ch]];
+  if (!b) return null;
+  const xs = b.slice(1).flatMap(s => s.filter((_, i) => i % 2 === 0));
+  const mid = (Math.min(...xs) + Math.max(...xs)) / 2, y = Math.min(-125, topOf(b) - 25);
+  return [b[0], ...b.slice(1), [mid - 14, y, mid - 13, y], [mid + 12, y, mid + 13, y]];
+}
+// Alle Varianten eines Zeichens (echte Handschriften haben zwei je Zeichen)
+function variants(ch, font) {
+  if (font === 'own') {
+    const g = own[ch] || composeOwn(ch);
+    if (g) return [g];
+    font = 'felix';
+  }
+  const t = F[font] || F.felix;
+  return t[ch] || t[SUB[ch]] || F.felix[ch] || F.felix[SUB[ch]] || F.felix[ch.toLowerCase()] || null;
+}
+function glyph(ch, font, r = 0) {
+  const v = variants(ch, font);
+  return v ? v[Math.floor(r * v.length) % v.length] : null;
+}
+
+// ---------- Papier ----------
+function paperShapes(o) {
+  const k = PAPERS[o.paper], c = PAPER_COLORS[o.pcolor];
+  const W = PW * PT, H = PH * PT, L = 0.5, rects = [], dots = [];
+  if (k.ruled) for (let top = k.ruled.first; top + L <= H - 13.2; top += k.ruled.step) rects.push([0, top, W, L]);
+  if (k.grid) {
+    for (let j = 1; k.grid * j - L < H; j++) rects.push([0, k.grid * j - L, W, L]);
+    for (let i = 1; k.grid * i - L < W; i++) rects.push([k.grid * i - L, 0, L, H]);
+  }
+  if (k.dots) for (let j = 1; k.dots * j < H; j++) for (let i = 1; k.dots * i < W; i++) dots.push([k.dots * i, k.dots * j, 0.5]);
+  const mm = a => a.map(v => v * PTMM);
+  return { fill: c.paper, color: c.line, rects: rects.map(mm), dots: dots.map(mm) };
+}
+// Grundlinien: Mitte der Linie bzw. Punktreihe
+function lineSpec(o) {
+  const k = PAPERS[o.paper];
+  if (k.ruled) return { first: (k.ruled.first + 0.25) * PTMM, step: k.ruled.step * PTMM };
+  if (k.grid) return { first: (k.grid * 3 - 0.25) * PTMM, step: k.grid * PTMM };
+  if (k.dots) return { first: k.dots * 3 * PTMM, step: k.dots * PTMM };
+  return { first: 20, step: o.gap };
+}
+
+// ---------- Layout ----------
+// Ergebnis: Seiten, jede eine Liste von Buchstaben, jeder Buchstabe eine Liste von Strichen [[x,y],…] in mm.
+function layout(o) {
+  const rnd = mulberry(o.seed * 9973 + 1);
+  const N = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.732;
+  const m = o.mess / 100, font = FONTS.find(f => f.id === o.font), join = font?.join, real = font?.real || o.font === 'own';
+  const { first, step } = lineSpec(o);
+  const xh = step * o.size / 100 * (font?.scale || 1), k = xh / 100;
+  const left = 15, right = PW - 12, bottom = PH - 10;
+  const spaceW = 0.85 * xh * o.space / 100;
+  const pages = [[]];
+  let line = 0, base = 0, slope = 0, wave = 0, x = left, used = false;
+
+  const startLine = () => {
+    base = first + line * step;
+    if (base > bottom) { pages.push([]); line = 0; base = first; }
+    slope = N() * 0.005 * m;
+    wave = rnd() * 6.3;
+    base += N() * 0.12 * m;
+    x = left + Math.abs(N()) * 0.6 * m;
+    used = false;
+  };
+  // Überschrift (# …): etwas größer und von Hand unterstrichen
+  let hs = 1, ul = null;
+  const flushUL = () => {
+    if (!ul || !ul.end || ul.end - ul.x0 < 1) { ul = null; return; }
+    const x = ul.end, y = ul.base + 0.32 * xh, pts = [], n = Math.max(4, Math.round((x - ul.x0) / 3));
+    const tilt = N() * 0.004, ph = rnd() * 6.3;
+    for (let i = 0; i <= n; i++) { const t = i / n, px = ul.x0 - 0.6 + t * (x - ul.x0 + 0.4); pts.push([px, y + tilt * (px - ul.x0) + Math.sin(t * 5 + ph) * 0.12 * (0.3 + m)]); }
+    pages[pages.length - 1].push([pts]);
+    ul = null;
+  };
+  const newLine = () => { flushUL(); line++; startLine(); };
+  const newPage = () => { flushUL(); if (pages[pages.length - 1].length) { pages.push([]); line = 0; base = first; startLine(); line = 0; } };
+  startLine();
+
+  // Breite: die breiteste Variante, damit ein Wort sicher in die Zeile passt
+  const adv = ch => Math.max(...(variants(ch, o.font) || [[60]]).map(g => g[0])) * k * hs * 1.04;
+  // Echte Handschriften bringen ihre Unregelmäßigkeit schon mit: dort weniger künstlich verwackeln
+  const J = real ? 0.55 : 1;
+  const place = (ch, wordDy, wordSlant, wordSize) => {
+    const g = glyph(ch, o.font, rnd());
+    if (!g) { x += 60 * k; return; }
+    if (hs > 1 && !ul) ul = { x0: x, base: base + slope * (x - left) };
+    const sc = k * hs * wordSize * (1 + N() * 0.03 * m * J);
+    const rot = N() * (join ? 0.012 : 0.03) * m * J;
+    const shear = wordSlant + N() * (join ? 0.01 : 0.035) * m * J;
+    const dy = wordDy + N() * (join ? 0.02 : 0.06) * m * xh * J;
+    const ph = [rnd() * 6.3, rnd() * 6.3], amp = 2 * m * J;
+    const c = Math.cos(rot), sn = Math.sin(rot);
+    const y0 = base + slope * (x - left) + Math.sin(x / 38 + wave) * 0.22 * m + dy;
+    const strokes = g.slice(1).map(s => {
+      const pts = [];
+      for (let i = 0; i < s.length; i += 2) {
+        let px = s[i], py = s[i + 1];
+        px += amp * Math.sin(py * 0.045 + ph[0]);
+        py += amp * Math.sin(px * 0.04 + ph[1]);
+        px -= py * shear;
+        pts.push([x + (px * c - py * sn) * sc, y0 + (px * sn + py * c) * sc]);
+      }
+      if (pts.length === 1) pts.push([pts[0][0] + 0.12, pts[0][1]]);
+      return pts;
+    });
+    pages[pages.length - 1].push(strokes);
+    used = true;
+    x += g[0] * sc + (join ? 0 : N() * 0.035 * m * xh);
+    if (ul) ul.end = x;
+  };
+
+  for (let para of normText(o.text).split('\n')) {
+    if (!para.trim()) { if (used) newLine(); newLine(); continue; }
+    if (/^\s*-{3,}\s*$/.test(para)) { if (used) newLine(); newPage(); continue; }
+    hs = /^\s*#/.test(para) ? 1.22 : 1;
+    if (hs > 1) para = para.replace(/^\s*#+\s*/, '');
+    for (const word of para.split(/ +/)) {
+      if (!word) { x += spaceW; continue; }
+      const w = [...word].reduce((a, ch) => a + adv(ch), 0);
+      if (used && x + w > right) newLine();
+      const wordDy = N() * 0.07 * m * xh, wordSlant = N() * 0.025 * m, wordSize = 1 + N() * 0.025 * m;
+      for (const ch of word) {
+        if (w > right - left && x + adv(ch) > right && used) newLine();
+        place(ch, wordDy, wordSlant, wordSize);
+      }
+      x += spaceW * (1 + N() * 0.22 * m);
+    }
+    newLine();
+  }
+  while (pages.length > 1 && !pages[pages.length - 1].length) pages.pop();
+  return pages;
+}
+
+// ---------- Zeichnen ----------
+function trace(ctx, pts, f) {
+  ctx.moveTo(pts[0][0] * f, pts[0][1] * f);
+  if (pts.length === 2) { ctx.lineTo(pts[1][0] * f, pts[1][1] * f); return; }
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b] = pts[i], [c, d] = pts[i + 1];
+    ctx.quadraticCurveTo(a * f, b * f, (a + c) / 2 * f, (b + d) / 2 * f);
+  }
+  const l = pts[pts.length - 1];
+  ctx.lineTo(l[0] * f, l[1] * f);
+}
+function drawPaper(ctx, o, f, lines = true) {
+  const p = paperShapes(o);
+  ctx.fillStyle = p.fill; ctx.fillRect(0, 0, PW * f, PH * f);
+  if (!lines) return;
+  ctx.fillStyle = p.color;
+  for (const [x, y, w, h] of p.rects) ctx.fillRect(x * f, y * f, Math.max(w * f, 0.8), Math.max(h * f, 0.8));
+  for (const [x, y, r] of p.dots) { ctx.beginPath(); ctx.arc(x * f, y * f, Math.max(r * f, 0.7), 0, 7); ctx.fill(); }
+}
+function drawInk(ctx, page, o, f) {
+  ctx.strokeStyle = o.ink; ctx.lineWidth = o.pen * f; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const g of page) for (const s of g) trace(ctx, s, f);
+  ctx.stroke();
+}
+function renderPage(canvas, page, o, withPaper = true) {
+  const f = canvas.width / PW, ctx = canvas.getContext('2d');
+  drawPaper(ctx, o, f, withPaper);
+  drawInk(ctx, page, o, f);
+}
+
+// ---------- Vorschau ----------
+let pageNo = 0, pageCount = 1, zoom = false;
+function renderAll() {
+  if (!F) return;
+  const pages = layout(S);
+  pageCount = pages.length;
+  pageNo = Math.min(pageNo, pageCount - 1);
+  const desk = $('desk'), cv = $('sheet');
+  const aw = desk.clientWidth - 36, ah = desk.clientHeight - 36;
+  const w = zoom ? Math.max(120, aw) : Math.max(120, Math.min(aw, ah * PW / PH));
+  cv.style.width = w + 'px'; cv.style.height = w * PH / PW + 'px';
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), pw = Math.round(w * dpr);
+  if (cv.width !== pw) { cv.width = pw; cv.height = Math.round(pw * PH / PW); }
+  renderPage(cv, pages[pageNo], S);
+  $('count').textContent = `Seite ${pageNo + 1} von ${pageCount}`;
+  $('prevPage').disabled = pageNo === 0;
+  $('nextPage').disabled = pageNo >= pageCount - 1;
+  $('sampleNote').hidden = S.text !== SAMPLE;
+}
+let raf = 0;
+const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderAll(); store.set('schriftlytest.v2', S); }); };
+
+// ---------- Bedienung ----------
+const CHECK = '<svg class="ck" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="currentColor"/><path d="M6 11.5l3.3 3.3L16 8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function sample(cv, font, color, txt = 'Hallo, so schreibe ich!') {
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = color; ctx.lineWidth = cv.width / 260; ctx.lineCap = ctx.lineJoin = 'round';
+  let w = 0;
+  for (const ch of txt) w += ch === ' ' ? 70 : glyph(ch, font)?.[0] ?? 60;
+  const sc = Math.min(cv.height / 260, (cv.width - 16) / w * 0.86);
+  let x = 8;
+  ctx.beginPath();
+  const r = mulberry(5);
+  for (const ch of txt) {
+    if (ch === ' ') { x += 70 * sc; continue; }
+    const g = glyph(ch, font, r());
+    if (!g) { x += 60 * sc; continue; }
+    for (const s of g.slice(1)) {
+      const pts = []; for (let i = 0; i < s.length; i += 2) pts.push([x + s[i] * sc, cv.height * 0.68 + s[i + 1] * sc]);
+      if (pts.length === 1) pts.push([pts[0][0] + .6, pts[0][1]]);
+      trace(ctx, pts, 1);
+    }
+    x += g[0] * sc;
+  }
+  ctx.stroke();
+}
+function fontList() {
+  if (!F) return;
+  const n = Object.keys(own).length;
+  if (S.font === 'own' && !n) S.font = DEF.font;
+  if (S.font !== 'own' && !FONTS.some(f => f.id === S.font)) S.font = DEF.font;
+  const list = [...(n ? [{ id: 'own', name: 'Meine Schrift', desc: n + ' Zeichen' }] : []), ...FONTS];
+  $('fonts').innerHTML = list.map(f => `<button type="button" class="fc" data-v="${f.id}" aria-pressed="${S.font === f.id}"><b>${f.name}</b><em>${f.desc}</em>${CHECK}<canvas width="700" height="100"></canvas></button>`).join('')
+    + `<button type="button" class="fc own" id="own"><b>${n ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</b><em>mit Stift oder Finger</em></button>`;
+  const color = getComputedStyle($('fonts')).color;
+  for (const b of $('fonts').querySelectorAll('[data-v]')) {
+    sample(b.querySelector('canvas'), b.dataset.v, color);
+    b.onclick = () => { S.font = b.dataset.v; for (const c of $('fonts').querySelectorAll('[data-v]')) c.setAttribute('aria-pressed', c === b); schedule(); };
+  }
+  $('own').onclick = openRecorder;
+}
+function paperList() {
+  $('paper').innerHTML = Object.entries(PAPERS).map(([id, p]) => `<button type="button" class="pp" data-v="${id}" aria-pressed="${S.paper === id}"><canvas width="168" height="238"></canvas>${p.label}</button>`).join('');
+  for (const b of $('paper').children) {
+    const cv = b.querySelector('canvas');
+    // Ausschnitt oben links, vergrößert, damit man die Linien gut erkennt
+    drawPaper(cv.getContext('2d'), { ...S, paper: b.dataset.v }, cv.width / PW * 2);
+    b.onclick = () => { S.paper = b.dataset.v; paperList(); schedule(); };
+  }
+  $('gapRow').hidden = S.paper !== 'blanko';
+  $('pcolor').innerHTML = Object.entries(PAPER_COLORS).map(([id, c]) => `<button type="button" class="chip" data-v="${id}" aria-pressed="${S.pcolor === id}"><i style="background:${c.paper}"></i>${c.label}</button>`).join('');
+  for (const b of $('pcolor').children) b.onclick = () => {
+    const dark = PAPER_COLORS[b.dataset.v].dark, was = PAPER_COLORS[S.pcolor].dark;
+    S.pcolor = b.dataset.v;
+    if (dark && !was && S.ink !== '#ffffff') S.ink = '#ffffff';
+    if (!dark && was && S.ink === '#ffffff') S.ink = INKS[0];
+    paperList(); inkList(); schedule();
+  };
+}
+function inkList() {
+  const custom = !INKS.includes(S.ink);
+  $('inks').innerHTML = INKS.map(c => `<button type="button" class="sw" style="background:${c}" data-v="${c}" aria-label="Tinte ${c}" aria-pressed="${S.ink === c}"></button>`).join('')
+    + `<span class="sw custom" aria-pressed="${custom}" ${custom ? `style="background:${S.ink}"` : ''}><input type="color" id="inkPick" value="${S.ink}" aria-label="Eigene Tintenfarbe"></span>`;
+  for (const b of $('inks').querySelectorAll('button')) b.onclick = () => { S.ink = b.dataset.v; inkList(); schedule(); };
+  $('inkPick').oninput = e => { S.ink = e.target.value; schedule(); };
+  $('inkPick').onchange = () => inkList();
+}
+function showTab(id) {
+  for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === id);
+  for (const t of ['text', 'font', 'paper', 'fine']) $('tab-' + t).hidden = t !== id;
+  const top = $('tab-' + id).getBoundingClientRect().top;
+  if (top < 110) scrollBy(0, top - 130);
+}
+const fmt = { gap: v => `${String(v).replace('.', ',')} mm`, size: v => `${v} %`, mess: v => `${v} %`, space: v => `${v} %`, pen: v => `${Number(v).toFixed(2).replace('.', ',')} mm` };
+function bind() {
+  $('txt').value = S.text;
+  $('txt').addEventListener('input', e => { S.text = e.target.value; pageNo = 0; schedule(); });
+  for (const k of Object.keys(fmt)) {
+    const el = $(k);
+    el.value = S[k];
+    const show = () => { $(k + 'O').textContent = fmt[k](el.value); };
+    show();
+    el.addEventListener('input', () => { S[k] = Number(el.value); show(); schedule(); });
+  }
+  for (const k of ['annot', 'withPaper']) {
+    $(k).checked = S[k];
+    $(k).addEventListener('change', e => { S[k] = e.target.checked; store.set('schriftlytest.v2', S); });
+  }
+  for (const b of $('tabs').children) b.onclick = () => showTab(b.dataset.tab);
+  for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => showTab(b.dataset.go);
+  $('paste').onclick = async () => {
+    try { const t = await navigator.clipboard.readText(); if (t) { $('txt').value = t; S.text = t; pageNo = 0; schedule(); } }
+    catch { $('txt').focus(); $('paste').textContent = 'Lange tippen → Einsetzen'; setTimeout(() => { $('paste').textContent = 'Einfügen'; }, 3000); }
+  };
+  $('clear').onclick = () => { $('txt').value = ''; S.text = ''; schedule(); $('txt').focus(); };
+  $('prevPage').onclick = () => { pageNo = Math.max(0, pageNo - 1); renderAll(); };
+  $('nextPage').onclick = () => { pageNo = Math.min(pageCount - 1, pageNo + 1); renderAll(); };
+  $('zoom').onclick = () => { zoom = !zoom; $('desk').classList.toggle('zoom', zoom); $('zoom').textContent = zoom ? 'Ganze Seite' : 'Vergrößern'; $('desk').scrollTop = 0; renderAll(); };
+  $('shuffle').onclick = () => { S.seed = (S.seed * 31 + 17) % 100003; schedule(); };
+  paperList(); inkList();
+  const ro = new ResizeObserver(() => schedule());
+  ro.observe($('desk'));
+}
+
+// ---------- Speichern ----------
+let dlPromise = null;
+setTimeout(() => { if (window.claude?.use) dlPromise = window.claude.use('downloads').catch(() => null); }, 0);
+// Ergebnis: { ok, name, code }
+async function saveFile(name, blob, fallbackName) {
+  if (window.claude?.use) {
+    const d = await (dlPromise ||= window.claude.use('downloads').catch(() => null));
+    if (!d) return { ok: false, code: 'unavailable' };
+    try { await d.save({ filename: name, data: blob }); return { ok: true, name }; }
+    catch (e) {
+      if (e?.code === 'rejected_extension' && fallbackName) {
+        const r = await saveFile(fallbackName, blob);
+        return { ...r, renamed: true };
+      }
+      return { ok: false, code: e?.code || e?.message || 'unbekannt' };
+    }
+  }
+  const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+  if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return { ok: true, name, shared: true }; }
+    catch (e) {
+      if (e.name === 'AbortError') return { ok: false, code: 'declined' };
+      if (e.name === 'NotAllowedError') return { ok: false, code: 'again', retry: () => navigator.share({ files: [file] }).catch(() => { }) };
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 20000);
+  return { ok: true, name };
+}
+function baseName() {
+  const first = normText(S.text).split('\n').find(l => l.trim()) || 'Handschrift';
+  return first.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 40).trim() || 'Handschrift';
+}
+
+// ---------- PDF ----------
+const n2 = v => (Math.round(v * 100) / 100).toString();
+const X = x => n2(x * PT), Y = y => n2((PH - y) * PT);
+const rgbOf = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+const rgbStr = h => rgbOf(h).map(n2).join(' ');
+function pathOps(pts) {
+  let s = `${X(pts[0][0])} ${Y(pts[0][1])} m\n`;
+  if (pts.length === 2) return s + `${X(pts[1][0])} ${Y(pts[1][1])} l\n`;
+  let cur = pts[0];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const q = pts[i], e = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
+    const c1 = [cur[0] + 2 / 3 * (q[0] - cur[0]), cur[1] + 2 / 3 * (q[1] - cur[1])];
+    const c2 = [e[0] + 2 / 3 * (q[0] - e[0]), e[1] + 2 / 3 * (q[1] - e[1])];
+    s += `${X(c1[0])} ${Y(c1[1])} ${X(c2[0])} ${Y(c2[1])} ${X(e[0])} ${Y(e[1])} c\n`;
+    cur = e;
+  }
+  const l = pts[pts.length - 1];
+  return s + `${X(l[0])} ${Y(l[1])} l\n`;
+}
+function paperOps(o, lines) {
+  const p = paperShapes(o);
+  let s = '';
+  if (p.fill.toLowerCase() !== '#ffffff') s += `${rgbStr(p.fill)} rg 0 0 ${n2(PW * PT)} ${n2(PH * PT)} re f\n`;
+  if (!lines) return s;
+  s += `${rgbStr(p.color)} rg\n`;
+  for (const [x, y, w, h] of p.rects) s += `${X(x)} ${Y(y + h)} ${n2(w * PT)} ${n2(h * PT)} re f\n`;
+  if (p.dots.length) {
+    s += `${rgbStr(p.color)} RG 1 J ${n2(2 * p.dots[0][2] * PT)} w\n`;
+    for (const [x, y] of p.dots) s += `${X(x)} ${Y(y)} m ${X(x)} ${Y(y)} l S\n`;
+  }
+  return s;
+}
+async function deflate(bytes) {
+  if (typeof CompressionStream === 'undefined') return null;
+  try { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()); }
+  catch { return null; }
+}
+// Kleiner PDF-Schreiber: Objekte als Text oder {dict, data, zip}
+async function pdfBytes(objs) {
+  const chunks = [te.encode('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n')], offs = [];
+  let len = chunks[0].length;
+  const push = b => { chunks.push(b); len += b.length; };
+  for (let i = 0; i < objs.length; i++) {
+    offs.push(len);
+    const o = objs[i];
+    if (typeof o === 'string') push(te.encode(`${i + 1} 0 obj\n${o}\nendobj\n`));
+    else {
+      let data = typeof o.data === 'string' ? te.encode(o.data) : o.data, filter = '';
+      if (o.zip) { const z = await deflate(data); if (z) { data = z; filter = '/Filter /FlateDecode '; } }
+      push(te.encode(`${i + 1} 0 obj\n<< ${o.dict} ${filter}/Length ${data.length} >>\nstream\n`));
+      push(data);
+      push(te.encode('\nendstream\nendobj\n'));
+    }
+  }
+  const xref = len;
+  push(te.encode(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info 2 0 R >>\nstartxref\n${xref}\n%%EOF\n`));
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+// opts: { lines: bool, ink: 'none' | 'content' | 'annot', plain: bool (unkomprimiert, für GoodNotes-Papier) }
+async function buildPdf(pages, o, opts) {
+  const hex = 'FEFF' + [...baseName()].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+  const objs = ['', `<< /Title <${hex}> /Creator (Schriftly) /Producer (Schriftly) >>`, ''];
+  const pageRefs = [];
+  const W = n2(PW * PT), H = n2(PH * PT), wpt = n2(o.pen * PT), col = rgbStr(o.ink);
+  const inkHead = `${col} RG ${wpt} w 1 J 1 j\n`;
+  for (const page of pages) {
+    let content = paperOps(o, opts.lines);
+    const annots = [];
+    if (opts.ink === 'content') content += inkHead + page.map(g => g.map(pathOps).join('')).join('') + 'S\n';
+    const pageId = objs.length + 1;
+    objs.push('');
+    const contentId = objs.length + 1;
+    objs.push({ dict: '', data: content, zip: !opts.plain });
+    if (opts.ink === 'annot') {
+      for (const g of page) {
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+        for (const s of g) for (const [x, y] of s) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        const pad = o.pen;
+        const rect = [X(x0 - pad), Y(y1 + pad), X(x1 + pad), Y(y0 - pad)].join(' ');
+        const apId = objs.length + 1;
+        objs.push({ dict: `/Type /XObject /Subtype /Form /BBox [${rect}] /Resources << >>`, data: inkHead + g.map(pathOps).join('') + 'S\n' });
+        const ink = g.map(s => '[' + s.map(([x, y]) => `${X(x)} ${Y(y)}`).join(' ') + ']').join(' ');
+        annots.push(objs.length + 1);
+        objs.push(`<< /Type /Annot /Subtype /Ink /Rect [${rect}] /InkList [${ink}] /C [${col}] /CA 1 /BS << /W ${wpt} /S /S >> /F 4 /P ${pageId} 0 R /T (Schriftly) /AP << /N ${apId} 0 R >> >>`);
+      }
+    }
+    objs[pageId - 1] = `<< /Type /Page /Parent 3 0 R /MediaBox [0 0 ${W} ${H}] /Resources << >> /Contents ${contentId} 0 R${annots.length ? ` /Annots [${annots.map(a => a + ' 0 R').join(' ')}]` : ''} >>`;
+    pageRefs.push(pageId);
+  }
+  objs[0] = '<< /Type /Catalog /Pages 3 0 R >>';
+  objs[2] = `<< /Type /Pages /Kids [${pageRefs.map(p => p + ' 0 R').join(' ')}] /Count ${pageRefs.length} >>`;
+  return pdfBytes(objs);
+}
+
+// ---------- ZIP (unkomprimiert) ----------
+const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+const crc32 = b => { let c = ~0; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
+function concat(parts) {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+function zip(entries) {
+  const parts = [], central = [], t = new Date();
+  const dosT = (t.getHours() << 11) | (t.getMinutes() << 5) | (t.getSeconds() >> 1), dosD = ((t.getFullYear() - 1980) << 9) | ((t.getMonth() + 1) << 5) | t.getDate();
+  let offset = 0;
+  for (const [name, data] of entries) {
+    const nm = te.encode(name), crc = crc32(data);
+    const head = (sig, cen) => {
+      const h = new DataView(new ArrayBuffer(cen ? 46 : 30));
+      h.setUint32(0, sig, true);
+      let o = 4;
+      if (cen) { h.setUint16(o, 20, true); o += 2; }
+      h.setUint16(o, 20, true); h.setUint16(o + 2, 0, true); h.setUint16(o + 4, 0, true);
+      h.setUint16(o + 6, dosT, true); h.setUint16(o + 8, dosD, true);
+      h.setUint32(o + 10, crc, true); h.setUint32(o + 14, data.length, true); h.setUint32(o + 18, data.length, true);
+      h.setUint16(o + 22, nm.length, true);
+      if (cen) h.setUint32(42, offset, true);
+      return new Uint8Array(h.buffer);
+    };
+    const local = head(0x04034b50, false);
+    parts.push(local, nm, data);
+    central.push(head(0x02014b50, true), nm);
+    offset += local.length + nm.length + data.length;
+  }
+  const cd = concat(central), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, cd.length, true); end.setUint32(16, offset, true);
+  return concat([...parts, cd, new Uint8Array(end.buffer)]);
+}
+
+// ---------- GoodNotes (.goodnotes) ----------
+// Jeder Strich wird ein echter Kugelschreiber-Strich (radierbar, Lasso). Inoffizielles Format (Schema 24),
+// übernommen aus Schriftbot (MIT, github.com/AdaAtakul/Schriftbot, js/goodnotes.js), das es nach
+// goodnotes-codec (MIT, github.com/Taylor-Nilsen/goodnotes-codec) nachbaut.
+const GN = (() => {
+  const SCHEMA = 24, DJB2_EMPTY = 5381, U = 72 / 25.4 * 11 / 6;
+  const v = (n, x) => [n, 0, x], s = (n, x) => [n, 2, x], f = (n, x) => [n, 5, x], d = (n, x) => [n, 1, x];
+  function varint(n) { let x = BigInt(n); const out = []; do { const b = Number(x & 0x7fn); x >>= 7n; out.push(x ? b | 0x80 : b); } while (x); return out; }
+  function encode(msg) {
+    const parts = [];
+    for (const [num, wt, val] of msg) {
+      parts.push(Uint8Array.from(varint(num * 8 + wt)));
+      if (wt === 0) parts.push(Uint8Array.from(varint(val)));
+      else if (wt === 2) {
+        const b = typeof val === 'string' ? te.encode(val) : val instanceof Uint8Array ? val : encode(val);
+        parts.push(Uint8Array.from(varint(b.length)), b);
+      } else {
+        const b = new DataView(new ArrayBuffer(wt === 5 ? 4 : 8));
+        wt === 5 ? b.setFloat32(0, val, true) : b.setFloat64(0, val, true);
+        parts.push(new Uint8Array(b.buffer));
+      }
+    }
+    return concat(parts);
+  }
+  const delimited = msgs => concat(msgs.flatMap(m => { const b = encode(m); return [Uint8Array.from(varint(b.length)), b]; }));
+  const uuid = () => {
+    if (crypto.randomUUID) return crypto.randomUUID().toUpperCase();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    const h = [...b].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  };
+  const rand32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
+  const rand63 = () => { const [a, b] = crypto.getRandomValues(new Uint32Array(2)); return ((BigInt(a & 0x7fffffff) << 32n) | BigInt(b)) || 1n; };
+  function uuidPlus(u) {
+    const hex = ((BigInt('0x' + u.replace(/-/g, '')) + 1n) % (1n << 128n)).toString(16).padStart(32, '0').toUpperCase();
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  const KEYS = '!-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz~';
+  function nextKey(a) {
+    if (!a) return '40';
+    const dg = [...a].map(c => Math.max(0, KEYS.indexOf(c)));
+    for (let i = dg.length - 1; i >= 0; i--) if (dg[i] < KEYS.length - 1) return dg.slice(0, i).map(k => KEYS[k]).join('') + KEYS[dg[i] + 1] + KEYS[1].repeat(dg.length - i - 1);
+    return a + KEYS[KEYS.length >> 1];
+  }
+  const stamp = (counter = 1) => [...(counter ? [v(1, counter)] : []), v(2, rand32())];
+  const lww = (value, counter = 0) => [...(typeof value === 'string' ? [s(1, value)] : value ? [v(1, +value)] : []), s(2, stamp(counter))];
+  const point = (x, y) => [...(x ? [f(1, x)] : []), ...(y ? [f(2, y)] : [])];
+  const rgba = c => c.map((x, i) => [i + 1, 5, x]).filter(([, , x]) => x);
+  const PSTROKE = 'vuA(v)A(S(uu))A(S(uuuu))vA(f)';
+  function bv41(raw) {
+    const parts = [];
+    for (let i = 0; i < Math.max(raw.length, 1); i += 32768) {
+      const chunk = raw.subarray(i, i + 32768), n = chunk.length;
+      const head = n < 15 ? [n << 4] : [0xf0, ...Array((n - 15) / 255 | 0).fill(0xff), (n - 15) % 255];
+      const hdr = new DataView(new ArrayBuffer(12));
+      new Uint8Array(hdr.buffer).set(te.encode('bv41'));
+      hdr.setUint32(4, n, true); hdr.setUint32(8, head.length + n, true);
+      parts.push(new Uint8Array(hdr.buffer), Uint8Array.from(head), chunk);
+    }
+    parts.push(te.encode('bv4$'));
+    return concat(parts);
+  }
+  function strokeBlob(cmds, thickness) {
+    const moves = cmds.filter(c => c.length === 2), quads = cmds.filter(c => c.length === 4);
+    const schema = te.encode(PSTROKE + '\0');
+    const size = 8 + schema.length + 2 + 4 + 4 + cmds.length * 2 + 4 + moves.length * 8 + 4 + quads.length * 16 + 2 + 4;
+    const body = new DataView(new ArrayBuffer(size));
+    let o = 0;
+    const u8 = b => { new Uint8Array(body.buffer).set(b, o); o += b.length; };
+    const u16 = x => { body.setUint16(o, x, true); o += 2; };
+    const u32 = x => { body.setUint32(o, x, true); o += 4; };
+    const f32 = x => { body.setFloat32(o, x, true); o += 4; };
+    u8(te.encode('tpl\0')); u32(size); u8(schema);
+    u16(2); f32(thickness);
+    u32(cmds.length); for (const c of cmds) u16(c.length === 2 ? 0 : 1);
+    u32(moves.length); for (const c of moves) c.forEach(f32);
+    u32(quads.length); for (const c of quads) c.forEach(f32);
+    u16(1); u32(0);
+    return bv41(new Uint8Array(body.buffer));
+  }
+  function strokeCmds(st) {
+    let pts = simplify(st).map(([x, y]) => [x * U, y * U]);
+    if (pts.length === 1) pts = [pts[0], [pts[0][0] + 0.2, pts[0][1]]];
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const cmds = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) cmds.push([...pts[i], ...mid(pts[i], pts[i + 1])]);
+    const last = pts[pts.length - 1], prev = pts[pts.length - 2];
+    cmds.push([...mid(prev, last), ...last]);
+    return cmds;
+  }
+  // Aufbau wie eine aus GoodNotes exportierte Notiz: Dokument, Papier-Anhang, Papier-Vorlage, Seiten, Suchindex, Vorschaubild.
+  function build(pages, o, paperPdf, title, thumb) {
+    const now = Date.now(), device = rand63();
+    let clock = 2000000000000n + BigInt(rand32() & 0xfffffff);
+    const tick = () => (clock += 1n + BigInt(rand32() & 15));
+    const did = uuid(), folder = uuid(), aid = uuid(), fileId = uuid(), tid = uuid();
+    const size = [PW * U, PH * U];
+    const ink = [...rgbOf(o.ink), 1];
+    const events = [];
+    // Dokument
+    events.push([s(1, did), s(30, [s(1, did), s(2, lww(title, 1)), s(3, lww(folder, 1)), s(6, lww('P', 1)), s(7, lww(folder, 1)), s(9, 'auto'),
+      d(10, now), s(11, uuid()), v(13, device), v(14, tick()), s(17, ''), s(18, ''), s(19, [s(2, stamp(1))]), v(20, SCHEMA)])]);
+    // Papier als PDF-Anhang
+    events.push([s(1, aid), s(6, [s(1, aid), s(2, fileId), v(5, paperPdf.length), s(6, did), d(10, now), s(11, uuid()),
+      s(12, [v(1, 1), v(2, 1)]), v(14, device), v(15, tick()), v(16, SCHEMA)])]);
+    // Papier-Vorlage, die alle Seiten benutzen
+    events.push([s(1, tid), s(2, [s(1, did), s(2, tid), s(4, aid), v(5, 1), s(8, point(...size)), d(10, now), s(11, uuid()),
+      s(12, [s(2, stamp(1))]), s(13, [s(2, stamp(1))]), v(15, device), v(16, tick()), s(17, [s(2, stamp(1))]), s(19, [s(2, stamp(1))]), v(21, SCHEMA)])]);
+    // Seiten
+    let key = null, seq = BigInt(now);
+    const notes = [];
+    const canvas = [s(2, [s(1, rgba([0.8667, 0.8667, 0.8667, 1])), s(2, rgba([1, 1, 1, 1]))])];
+    for (const page of pages) {
+      const pid = uuid(), nid = uuidPlus(pid);
+      key = nextKey(key);
+      events.push([s(1, pid), s(54, [s(1, did), s(2, pid), s(3, lww(tid, 1)), s(4, lww(key, 1)), d(10, now), s(11, uuid()),
+        v(13, device), v(14, tick()), v(15, SCHEMA), s(17, [s(1, canvas), s(2, stamp(1))])])]);
+      const records = [];
+      for (const g of page) for (const st of g) {
+        if (!st.length) continue;
+        const sid = uuid(), st0 = stamp(2);
+        records.push(
+          [s(1, sid), s(2, st0), v(8, device), v(9, seq++), v(14, DJB2_EMPTY), v(16, SCHEMA)],
+          [s(7, [s(1, sid), s(2, strokeBlob(strokeCmds(st), o.pen * U)), s(4, rgba(ink)), s(6, ''), s(7, [s(1, stamp(0))]), s(9, ''), s(15, st0), s(20, ''), v(21, SCHEMA)])],
+        );
+      }
+      notes.push([nid, records]);
+    }
+    // Suchindex für den Anhang
+    events.push([s(1, aid), s(105, [s(2, did), s(3, aid), d(10, now), s(11, uuid()), v(13, device), v(14, tick()), v(15, SCHEMA)])]);
+    return zip([
+      ['document.info.pb', new Uint8Array()],
+      ['index.search.pb', delimited([[s(1, aid), s(2, `search/${aid}`), v(3, 1)]])],
+      ['index.notes.pb', delimited(notes.map(([nid]) => [s(1, nid), s(2, `notes/${nid}`)]))],
+      [`search/${aid}`, Uint8Array.from([4, 0x10, 1, 0x1a, 0])],
+      ...notes.map(([nid, records]) => [`notes/${nid}`, delimited(records)]),
+      ['index.events.pb', delimited(events)],
+      ...(thumb ? [['thumbnail.jpg', thumb]] : []),
+      ['index.attachments.pb', delimited([[s(1, aid), s(2, `attachments/${fileId}`)]])],
+      [`attachments/${fileId}`, paperPdf],
+      ['schema.pb', encode([v(1, SCHEMA)])],
+    ]);
+  }
+  return { build };
+})();
+
+// Douglas-Peucker (mm)
+function simplify(pts, tol = 0.02) {
+  if (pts.length < 4) return pts;
+  const keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    const [ax, ay] = pts[a], [bx, by] = pts[b];
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+    let max = 0, idx = -1;
+    for (let i = a + 1; i < b; i++) {
+      const dd = len > 1e-9 ? Math.abs(dx * (ay - pts[i][1]) - dy * (ax - pts[i][0])) / len : Math.hypot(pts[i][0] - ax, pts[i][1] - ay);
+      if (dd > max) { max = dd; idx = i; }
+    }
+    if (max > tol) { keep[idx] = 1; stack.push([a, idx], [idx, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+
+
+// ---------- Export ----------
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function status(html) { const el = $('status'); el.innerHTML = html; el.classList.add('show'); }
+function report(r, kind) {
+  if (r.ok && r.renamed) return status(`<b>Gespeichert als „${esc(r.name)}“.</b> Claude lässt beim Speichern die Endung .goodnotes nicht zu, deshalb hängt hinten „.zip“ dran. So öffnest du sie in GoodNotes:<ol><li>Dateien-App öffnen, die Datei lange drücken, <b>Umbenennen</b>.</li><li>„.zip“ am Ende löschen, sodass sie auf <b>.goodnotes</b> endet. Siehst du keine Endungen, schalte sie in den Darstellungsoptionen der Dateien-App ein („Alle Endungen einblenden“).</li><li>Datei antippen → GoodNotes öffnet sie.</li></ol>Auf deiner eigenen Webseite entfällt das, dort kommt direkt eine .goodnotes-Datei heraus.`);
+  if (r.ok) {
+    if (kind === 'gn') return status(r.shared ? '<b>Fertig.</b> Wenn du im Teilen-Menü GoodNotes gewählt hast, liegt das Dokument jetzt dort.' : `<b>Gespeichert: „${esc(r.name)}“.</b> In GoodNotes: <b>+</b> → <b>Importieren</b> und die Datei wählen – oder in der Dateien-App antippen.`);
+    if (kind === 'pdf') return status(`<b>Gespeichert: „${esc(r.name)}“.</b> In Notes Plus, Notability oder PDF Expert über <b>Importieren</b> öffnen. Ob die Buchstaben dort radierbar sind, hängt von der App ab.`);
+    return status(`<b>Gespeichert: „${esc(r.name)}“.</b>`);
+  }
+  const msg = {
+    declined: 'Abgebrochen – es wurde nichts gespeichert.',
+    rate_limited: 'Gerade ist noch eine Speichern-Abfrage offen. Kurz warten und noch einmal tippen.',
+    host_unavailable: 'Die Claude-App kann an dieser Stelle keine Dateien speichern. Öffne die Seite im Browser oder am Computer.',
+    unavailable: 'Über diesen Link kann Schriftly leider keine Dateien speichern (das ist eine Grenze der Vorschau, in der die Seite gerade läuft). Auf der eigenen Webseite von Schriftly klappt es.',
+    again: 'Die Datei ist fertig. Tippe noch einmal, um sie zu teilen.',
+  }[r.code] || `Das Speichern hat nicht geklappt (Code: ${esc(r.code)}). Versuch es noch einmal oder nimm das PDF.`;
+  status(msg + (r.retry ? ' <button class="primary" id="retry" type="button">Teilen</button>' : ''));
+  if (r.retry) $('retry').onclick = r.retry;
+}
+let busy = false;
+async function run(btn, job) {
+  if (busy) return;
+  busy = true; btn.disabled = true;
+  const b = btn.querySelector('b'), old = b.textContent;
+  b.textContent = 'Wird erstellt …';
+  try { await job(); }
+  catch (e) { console.error(e); status('Da ist etwas schiefgegangen: ' + esc(e?.message || e)); }
+  finally { busy = false; btn.disabled = false; b.textContent = old; }
+}
+async function exportGoodnotes() {
+  const pages = layout(S);
+  const paper = new Uint8Array(await (await buildPdf([[]], S, { lines: true, ink: 'none', plain: true })).arrayBuffer());
+  const tc = document.createElement('canvas');
+  tc.width = 353; tc.height = 499;
+  renderPage(tc, pages[0], S, true);
+  const thumb = new Uint8Array(await (await new Promise(r => tc.toBlob(r, 'image/jpeg', 0.8))).arrayBuffer());
+  const data = GN.build(pages, S, paper, baseName(), thumb);
+  const name = baseName() + '.goodnotes';
+  report(await saveFile(name, new Blob([data], { type: 'application/octet-stream' }), name + '.zip'), 'gn');
+}
+async function exportPdf() {
+  const blob = await buildPdf(layout(S), S, { lines: S.withPaper, ink: S.annot ? 'annot' : 'content' });
+  report(await saveFile(baseName() + '.pdf', blob), 'pdf');
+}
+async function exportPng() {
+  const pages = layout(S), files = [];
+  for (const [i, pg] of pages.entries()) {
+    const cv = document.createElement('canvas');
+    cv.width = 1654; cv.height = 2339;
+    renderPage(cv, pg, S, true);
+    const b = await new Promise(r => cv.toBlob(r, 'image/png'));
+    files.push([`${baseName()}${pages.length > 1 ? ' ' + (i + 1) : ''}.png`, new Uint8Array(await b.arrayBuffer())]);
+    cv.width = cv.height = 0;
+  }
+  const r = files.length === 1
+    ? await saveFile(files[0][0], new Blob([files[0][1]], { type: 'image/png' }))
+    : await saveFile(baseName() + ' Bilder.zip', new Blob([zip(files)], { type: 'application/zip' }));
+  report(r, 'png');
+}
+
+// ---------- Eigene Handschrift aufnehmen ----------
+const CHARS = [...'abcdefghijklmnopqrstuvwxyzäöüßABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789.,;:!?-()"\'/+=%&'];
+const rec = { i: 0, strokes: [], cur: null, xhPx: 1, base: 1 };
+function padSize() {
+  const cv = $('pad'), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientWidth / 2 * dpr);
+  rec.xhPx = cv.height / 3.6; rec.base = cv.height * 0.64;
+}
+function padDraw() {
+  const cv = $('pad'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height, u = rec.xhPx / 100;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  const fs = Math.round(H / 26);
+  ctx.font = `${fs}px -apple-system, system-ui, sans-serif`; ctx.textAlign = 'right';
+  const line = (y, col, dash, label) => {
+    ctx.setLineDash(dash || []); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, W / 600);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    ctx.fillStyle = '#a0a6b8'; ctx.fillText(label, W - fs * 0.6, y - fs * 0.45);
+  };
+  line(rec.base - 1.65 * rec.xhPx, '#c9cee0', [W / 90, W / 110], 'Oberkante Großbuchstaben');
+  line(rec.base - rec.xhPx, '#8fa3e6', null, 'Oberkante Kleinbuchstaben');
+  line(rec.base, '#3a5bd9', null, 'Grundlinie');
+  line(rec.base + 0.85 * rec.xhPx, '#c9cee0', [W / 90, W / 110], 'Unterkante g, p, y');
+  ctx.setLineDash([]);
+  ctx.strokeStyle = '#14183a'; ctx.lineWidth = W / 170; ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const s of rec.strokes) { const pts = s.map(([x, y]) => [x * u, rec.base + y * u]); if (pts.length === 1) pts.push([pts[0][0] + 1, pts[0][1]]); trace(ctx, pts, 1); }
+  ctx.stroke();
+}
+function recLoadChar() {
+  const ch = CHARS[rec.i];
+  $('cur').textContent = ch;
+  const g = own[ch];
+  rec.strokes = g ? g.slice(1).map(s => { const p = []; for (let i = 0; i < s.length; i += 2) p.push([s[i] + 150, s[i + 1]]); return p; }) : [];
+  padDraw();
+  $('charGrid').innerHTML = CHARS.map((c, i) => `<button type="button" data-i="${i}" class="${own[c] ? 'done' : ''}${i === rec.i ? ' now' : ''}">${esc(c)}</button>`).join('');
+  $('recCount').textContent = `(${CHARS.filter(c => own[c]).length} von ${CHARS.length})`;
+}
+function recCommit() {
+  const ch = CHARS[rec.i];
+  const st = rec.strokes.filter(s => s.length);
+  if (!st.length) { delete own[ch]; store.set('schriftlytest.schrift', own); return; }
+  let minX = Infinity, maxX = -Infinity;
+  for (const s of st) for (const [x] of s) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); }
+  const g = [Math.round(Math.max(maxX - minX, 20) + 22)];
+  for (const s of st) {
+    const flat = [];
+    let last = null;
+    for (const [x, y] of s) {
+      if (last && Math.hypot(x - last[0], y - last[1]) < 1.5) continue;
+      flat.push(Math.round(x - minX + 8), Math.round(y)); last = [x, y];
+    }
+    if (flat.length === 2) flat.push(flat[0] + 1, flat[1]);
+    g.push(flat);
+  }
+  own[ch] = g;
+  store.set('schriftlytest.schrift', own);
+}
+function openRecorder() {
+  $('rec').classList.add('open');
+  rec.i = Math.max(0, CHARS.findIndex(c => !own[c]));
+  requestAnimationFrame(() => { padSize(); recLoadChar(); });
+}
+function recBind() {
+  const cv = $('pad');
+  const at = e => { const r = cv.getBoundingClientRect(), u = rec.xhPx / 100; return [((e.clientX - r.left) * cv.width / r.width) / u, ((e.clientY - r.top) * cv.height / r.height - rec.base) / u]; };
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); rec.cur = [at(e)]; rec.strokes.push(rec.cur); padDraw(); e.preventDefault(); });
+  cv.addEventListener('pointermove', e => {
+    if (!rec.cur) return;
+    for (const ev of e.getCoalescedEvents?.() || [e]) rec.cur.push(at(ev));
+    padDraw();
+  });
+  const up = () => { rec.cur = null; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  $('recNext').onclick = () => { recCommit(); rec.i = (rec.i + 1) % CHARS.length; recLoadChar(); };
+  $('recPrev').onclick = () => { recCommit(); rec.i = (rec.i - 1 + CHARS.length) % CHARS.length; recLoadChar(); };
+  $('recClear').onclick = () => { rec.strokes = []; padDraw(); };
+  $('charGrid').onclick = e => { const b = e.target.closest('button'); if (!b) return; recCommit(); rec.i = +b.dataset.i; recLoadChar(); };
+  $('recClose').onclick = () => {
+    recCommit();
+    $('rec').classList.remove('open');
+    if (Object.keys(own).length) S.font = 'own';
+    fontList(); schedule(); renderDemos();
+  };
+  $('recSave').onclick = async () => {
+    recCommit();
+    const r = await saveFile('Meine Handschrift.json', new Blob([JSON.stringify(own)], { type: 'application/json' }));
+    $('recSave').textContent = r.ok ? 'Gesichert ✓' : 'Nicht gesichert';
+    setTimeout(() => { $('recSave').textContent = 'Schrift sichern'; }, 2500);
+  };
+  $('recLoad').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file || file.size > 5e6) return;
+    try {
+      const o = validOwn(JSON.parse(await file.text()));
+      if (!o || !Object.keys(o).length) return;
+      own = o; store.set('schriftlytest.schrift', own); rec.i = 0; recLoadChar();
+    } catch { }
+  };
+  let armed = 0;
+  $('recWipe').onclick = () => {
+    if (Date.now() - armed > 3000) { armed = Date.now(); $('recWipe').textContent = 'Wirklich alles löschen?'; setTimeout(() => { $('recWipe').textContent = 'Alles löschen'; }, 3000); return; }
+    own = {}; store.set('schriftlytest.schrift', own); rec.strokes = []; recLoadChar(); $('recWipe').textContent = 'Alles löschen';
+  };
+  new ResizeObserver(() => { if ($('rec').classList.contains('open')) { padSize(); padDraw(); } }).observe(cv);
+}
+
+// ---------- Bilder auf der Startseite (mit der echten Schrift gezeichnet) ----------
+const HERO = `Liebe Mia,
+
+danke für deine Karte! Am Samstag bringe ich die Lernzettel für Bio mit. Ich habe alles noch einmal zusammengefasst:
+
+Die Zelle ist die kleinste Einheit des Lebens. Der Zellkern steuert alle Vorgänge, die Mitochondrien liefern Energie.
+
+Bis bald, deine Lea`;
+function demoOpts(o) { return { ...DEF, seed: 3, ...o }; }
+function wordBox(page, from, to) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const g of page.slice(from, to)) for (const s of g) for (const [x, y] of s) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return [x0, y0, x1, y1];
+}
+function handText(ctx, text, font, x, base, sc, color, width) {
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const ch of text) {
+    if (ch === ' ') { x += 70 * sc; continue; }
+    const g = glyph(ch, font);
+    if (!g) { x += 60 * sc; continue; }
+    for (const s of g.slice(1)) {
+      const pts = []; for (let i = 0; i < s.length; i += 2) pts.push([x + s[i] * sc, base + s[i + 1] * sc]);
+      if (pts.length === 1) pts.push([pts[0][0] + 1, pts[0][1]]);
+      trace(ctx, pts, 1);
+    }
+    x += g[0] * sc;
+  }
+  ctx.stroke();
+}
+function textWidth(text, font) { let w = 0; for (const ch of text) w += ch === ' ' ? 70 : glyph(ch, font)?.[0] ?? 60; return w; }
+function renderDemos() {
+  if (!F) return;
+  const hero = $('heroCanvas');
+  if (hero) { const o = demoOpts({ text: HERO, font: 'r_a', paper: 'breit', size: 44 }); renderPage(hero, layout(o)[0], o); }
+  const gn = $('gnCanvas');
+  if (gn) {
+    const o = demoOpts({ text: 'Dieser Satz ist radierbar.', font: 'r_c', paper: 'kariert', size: 62, seed: 5 });
+    const page = layout(o)[0], ctx = gn.getContext('2d');
+    const all = wordBox(page, 0, page.length), f = gn.width / (all[2] - all[0] + 24);
+    ctx.save(); ctx.translate(-(all[0] - 12) * f, -(all[1] - 14) * f);
+    drawPaper(ctx, o, f); drawInk(ctx, page, o, f);
+    const [x0, y0, x1, y1] = wordBox(page, 13, 22), p = 2.2;
+    ctx.setLineDash([f * 1.2, f * 0.9]); ctx.strokeStyle = '#4a90e2'; ctx.lineWidth = f * 0.35;
+    ctx.beginPath(); ctx.roundRect((x0 - p) * f, (y0 - p) * f, (x1 - x0 + 2 * p) * f, (y1 - y0 + 2 * p) * f, f * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    const label = 'Radieren · Lasso · Farbe', fs = f * 2.6;
+    ctx.font = `600 ${fs}px -apple-system, system-ui, sans-serif`;
+    const tw = ctx.measureText(label).width, bx = (x0 - p) * f, by = (y1 + p + 2.5) * f;
+    ctx.fillStyle = '#1c1c1e'; ctx.beginPath(); ctx.roundRect(bx, by, tw + fs * 1.6, fs * 2, fs * 0.5); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(label, bx + fs * 0.8, by + fs * 1.35);
+    ctx.restore();
+  }
+  const ownC = $('ownCanvas');
+  if (ownC) {
+    const ctx = ownC.getContext('2d'), W = ownC.width, H = ownC.height, xh = H / 4.2, base = H * 0.62;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    const line = (y, c, dash) => { ctx.setLineDash(dash || []); ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); };
+    line(base - 1.65 * xh, '#c9cee0', [14, 11]); line(base - xh, '#8fa3e6'); line(base, '#3a5bd9'); line(base + 0.85 * xh, '#c9cee0', [14, 11]);
+    ctx.setLineDash([]);
+    const font = Object.keys(own).length > 8 ? 'own' : 'schreib', txt = 'Meine Schrift';
+    const sc = Math.min(xh / 100 * 1.25, (W * 0.86) / textWidth(txt, font));
+    handText(ctx, txt, font, W * 0.07, base, sc, '#14183a', W / 160);
+  }
+  for (const cv of document.querySelectorAll('canvas.hw')) {
+    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, font = cv.dataset.font || 'r_a', txt = cv.dataset.text;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#d0d2d3';
+    for (const y of [H * 0.38, H * 0.68]) ctx.fillRect(0, y, W, 2);
+    const sc = Math.min(0.5, (W * 0.84) / textWidth(txt, font));
+    handText(ctx, txt, font, (W - textWidth(txt, font) * sc) / 2, H * 0.68, sc, '#1f3a9e', 4.5);
+  }
+}
+
+// ---------- Unterseiten (Impressum, Datenschutz) ----------
+function route() {
+  const h = location.hash.slice(1), legal = h === 'impressum' || h === 'datenschutz';
+  const wasLegal = $('site').hidden;
+  $('site').hidden = legal;
+  for (const id of ['impressum', 'datenschutz']) $(id).classList.toggle('show', h === id);
+  if (legal) scrollTo(0, 0);
+  else if (wasLegal) { const el = h && document.getElementById(h); el ? el.scrollIntoView() : scrollTo(0, 0); schedule(); }
+}
+
+// ---------- Start ----------
+async function start() {
+  bind();
+  recBind();
+  $('exportFromFine').onclick = () => $('openExport').click();
+  $('openExport').onclick = () => { $('status').classList.remove('show'); $('exportVeil').classList.add('open'); };
+  $('closeExport').onclick = () => $('exportVeil').classList.remove('open');
+  $('exportVeil').onclick = e => { if (e.target === $('exportVeil')) $('exportVeil').classList.remove('open'); };
+  addEventListener('keydown', e => { if (e.key === 'Escape') { $('exportVeil').classList.remove('open'); if ($('rec').classList.contains('open')) $('recClose').click(); } });
+  $('ownCta').onclick = openRecorder;
+  addEventListener('hashchange', route); route();
+  $('xGn').onclick = e => run(e.currentTarget, exportGoodnotes);
+  $('xPdf').onclick = e => run(e.currentTarget, exportPdf);
+  $('xPng').onclick = e => run(e.currentTarget, exportPng);
+  try { F = await (await fetch('fonts.json?v=2')).json(); }
+  catch { $('count').textContent = 'Schriften fehlen – Seite neu laden'; return; }
+  fontList();
+  renderAll();
+  renderDemos();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', fontList);
+  new MutationObserver(fontList).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+}
+window.Schriftly = { layout: o => layout({ ...S, ...o }), buildPdf, GN, S };
+start();
+}

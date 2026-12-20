@@ -288,26 +288,27 @@ const narrow = () => matchMedia('(max-width: 759px)').matches;
 function sizeSheet(ratio) {
   const desk = $('desk'), cv = $('sheet'), pad = parseFloat(getComputedStyle(desk).paddingLeft) || 0;
   const aw = desk.clientWidth - 2 * pad, ah = desk.clientHeight - 2 * pad;
-  const w = Math.max(120, (narrow() ? aw : Math.min(aw, ah / ratio)) * zoomF);
+  const w = Math.max(80, (narrow() ? aw : Math.min(aw, ah / ratio)) * zoomF);
   cv.style.width = w + 'px'; cv.style.height = w * ratio + 'px';
   // Pixel begrenzen (iPad/iPhone zeichnen sehr große Flächen sonst nicht)
   const dpr = Math.min(window.devicePixelRatio || 1, 2), pw = Math.min(Math.round(w * dpr), Math.floor(Math.sqrt(1.6e7 / ratio))), ph = Math.round(pw * ratio);
   if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
-  $('zoomOut').disabled = zoomF <= 1.01; $('zoomIn').disabled = zoomF >= 3.99;
+  $('zoomOut').disabled = zoomF <= ZMIN + 0.01; $('zoomIn').disabled = zoomF >= 3.99;
 }
 // Zoom um einen Punkt (Koordinaten in der Vorschau-Fläche), dieser Punkt bleibt an seiner Stelle
 function setZoom(z, fx, fy) {
   const d = $('desk');
   fx ??= d.clientWidth / 2; fy ??= d.clientHeight / 2;
   const rx = (d.scrollLeft + fx) / d.scrollWidth, ry = (d.scrollTop + fy) / d.scrollHeight;
-  zoomF = Math.max(1, Math.min(4, z));
+  zoomF = Math.max(ZMIN, Math.min(4, z));
   renderAll();
   d.scrollLeft = rx * d.scrollWidth - fx; d.scrollTop = ry * d.scrollHeight - fy;
 }
-const ZOOMS = [1, 1.5, 2, 3, 4];
+// unter 1 = kleiner als „passt genau“ (z. B. ganze Seite auf dem Handy)
+const ZOOMS = [0.35, 0.5, 0.75, 1, 1.5, 2, 3, 4], ZMIN = 0.35;
 function zoomBind() {
   $('zoomIn').onclick = () => setZoom(ZOOMS.find(z => z > zoomF + 0.01) || 4);
-  $('zoomOut').onclick = () => setZoom([...ZOOMS].reverse().find(z => z < zoomF - 0.01) || 1);
+  $('zoomOut').onclick = () => setZoom([...ZOOMS].reverse().find(z => z < zoomF - 0.01) || ZMIN);
   // Mit zwei Fingern zoomen (nur in der Vorschau, die Seite selbst bleibt gleich groß)
   const d = $('desk');
   let pinch = null, pend = null;
@@ -471,13 +472,7 @@ function bind() {
   $('prevPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.max(0, pageNo - 1); renderAll(); };
   $('nextPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.min(pageCount - 1, pageNo + 1); renderAll(); };
   zoomBind();
-  // Handy: beim Tippen die Vorschau kleiner machen, damit Text und Vorschau zugleich sichtbar sind
-  const vv = () => document.documentElement.style.setProperty('--vvh', (window.visualViewport?.height || innerHeight) + 'px');
-  vv(); window.visualViewport?.addEventListener('resize', vv);
-  for (const id of ['txt', 'wsText']) {
-    $(id).addEventListener('focus', () => { $('gen').classList.add('typing'); });
-    $(id).addEventListener('blur', () => { $('gen').classList.remove('typing'); });
-  }
+
   $('shuffle').onclick = () => { S.seed = (S.seed * 31 + 17) % 100003; schedule(); };
   formatList(); paperList(); inkList();
   const ro = new ResizeObserver(() => schedule());

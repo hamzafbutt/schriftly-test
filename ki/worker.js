@@ -23,16 +23,25 @@ export default {
     if (!bild.startsWith('data:image/jpeg;base64,') || bild.length > 2_500_000) return json({ fehler: 'Das Bild fehlt oder ist zu groß.' }, 400);
     if (!stellen.length) return json({ antworten: {} });
     await Promise.all([env.ZAEHLER.put(kIp, String(nIp + 1), { expirationTtl: 90000 }), env.ZAEHLER.put(kAll, String(nAll + 1), { expirationTtl: 90000 })]);
-    const liste = stellen.map(s => `[${+s.nr}] ${Math.max(1, +s.zeilen || 1)} Zeile(n), höchstens etwa ${Math.max(10, +s.zeichen || 60)} Zeichen`).join('\n');
-    const hinweis = String(b.hinweis || '').slice(0, 300);
+    const art = s => {
+      const z = Math.max(1, +s.zeilen || 1), n = Math.max(5, +s.zeichen || 60);
+      if (s.art === 'ankreuzen') return 'Ankreuzfeld: "X", wenn es angekreuzt werden muss, sonst ""';
+      if (s.art === 'luecke') return `Lücke im Text: nur das fehlende Wort oder die Zahl, höchstens etwa ${n} Zeichen`;
+      if (s.art === 'kasten') return `Kästchen oder Tabellenfeld: ${z} Zeile(n), höchstens etwa ${n} Zeichen`;
+      return `Schreiblinie(n): ${z} Zeile(n), höchstens etwa ${n} Zeichen`;
+    };
+    const liste = stellen.map(s => `[${+s.nr}] ${art(s)}`).join('\n');
+    const hinweis = String(b.hinweis || '').slice(0, 500);
     const text = String(b.text || '').slice(0, 6000);
     const prompt = `Du bist eine gute Schülerin und füllst dieses deutsche Arbeitsblatt aus.
-Auf dem Bild sind die Stellen, an die geschrieben werden soll, mit roten Nummern wie [1], [2] markiert. Die Aufgabe zu einer Stelle steht meistens direkt darüber oder links daneben.
+Auf dem Bild sind die Stellen, an die geschrieben werden soll, mit roten Nummern wie [1], [2] markiert. Die Aufgabe zu einer Stelle steht meistens direkt darüber oder links daneben. Bei einer Lücke im Text gehört das fehlende Wort in den Satz, in dem die Lücke steht. Bei einer Tabelle ergeben Zeilen- und Spaltenüberschrift zusammen, was ins Feld gehört. Ein Ankreuzfeld gehört zu dem Text rechts daneben.
 Schreibstellen:
 ${liste}
-${text ? `\nGedruckter Text des Arbeitsblatts (zur Hilfe):\n${text}\n` : ''}${hinweis ? `\nWunsch der Schülerin: ${hinweis}\n` : ''}
+${text ? `\nGedruckter Text des Arbeitsblatts (zur Hilfe):\n${text}\n` : ''}${hinweis ? `\nWunsch der Schülerin (hat Vorrang, z. B. Sprache, Länge, Klassenstufe): ${hinweis}\n` : ''}
 Regeln:
-- Beantworte jede Aufgabe richtig, auf Deutsch, in ganzen, einfachen Sätzen, wie eine Schülerin schreiben würde.
+- Beantworte jede Aufgabe richtig, auf Deutsch (außer der Wunsch sagt etwas anderes), wie eine Schülerin schreiben würde: auf Linien in ganzen, einfachen Sätzen, in Lücken und Tabellenfeldern nur das passende Wort, die Zahl oder ein kurzer Stichpunkt.
+- Rechne Matheaufgaben sorgfältig Schritt für Schritt im Kopf nach und schreib das Ergebnis (mit Einheit, wenn nötig).
+- Bei Ankreuzaufgaben kreuze nur die richtigen Antworten an.
 - Halte dich an die Länge der Stelle (Zeilen und Zeichen). Verteile lange Antworten nicht auf andere Nummern.
 - Gehört eine Aufgabe zu mehreren Nummern (z. B. drei Linien untereinander mit je eigener Nummer), schreib die Antwort in die erste und setze die übrigen auf "".
 - Für Name schreib "{NAME}", für Datum "{DATUM}", für Klasse "{KLASSE}". Wenn du nicht erkennst, was an eine Stelle gehört, schreib "".

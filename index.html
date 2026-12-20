@@ -228,6 +228,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 #wsAutoInfo,#wsKiInfo{margin:10px 0 0;color:var(--ink)}
 .kibox input{width:100%;box-sizing:border-box;border:0;border-radius:10px;background:var(--fill);padding:12px;font:inherit;font-size:16px;color:var(--ink);margin:0 0 10px}
 .kibox .primary{width:100%}
+.kibox textarea{min-height:64px;margin:0 0 10px}
 .kibox .kinote{margin:10px 0 0;font-size:13px}
 details.autobox summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between}
 details.autobox summary::-webkit-details-marker{display:none}
@@ -294,8 +295,9 @@ details.autobox[open] summary{margin-bottom:8px}
           <p class="sub" style="margin:0">Geladen: <span id="wsName"></span></p>
           <div class="autobox kibox">
             <h4>✨ Mit KI ausfüllen</h4>
-            <p>Die KI liest die Aufgaben und schreibt Antworten auf die Linien – in deiner gewählten Handschrift.</p>
+            <p>Die KI liest die Aufgaben und füllt Linien, Lücken, Kästchen, Tabellen und Ankreuzfelder aus – in deiner gewählten Handschrift.</p>
             <input id="wsMe" type="text" autocomplete="name" placeholder="Dein Name (für „Name:“ – freiwillig)">
+            <textarea id="wsWish" rows="2" placeholder="Wunsch an die KI (freiwillig), z. B. kurz antworten, Klasse 7"></textarea>
             <button class="primary" id="wsKi" type="button">Mit KI ausfüllen</button>
             <p id="wsKiInfo" role="status" hidden></p>
             <p class="kinote">Die KI kann sich irren, bitte alles nachlesen. Dafür wird ein Bild des Blatts kurz an den KI-Dienst von Cloudflare geschickt und nicht gespeichert.</p>
@@ -314,7 +316,7 @@ details.autobox[open] summary{margin-bottom:8px}
             <li><b>Feld ziehen</b> = verschieben, <b>blauer Punkt</b> = größer/kleiner.</li>
             <li><b>Zoomen:</b> mit <b>+</b> und <b>−</b> oder mit zwei Fingern.</li>
           </ol>
-          <div class="row2"><button class="gbtn" id="wsClear" type="button">Alle Felder löschen</button></div>
+          <div class="row2"><button class="gbtn" id="wsClear" type="button">Alle Felder löschen</button><button class="gbtn" id="wsRemove" type="button" style="color:#ff3b30">Arbeitsblatt entfernen</button></div>
         </div>
         <p class="lab" style="margin-top:18px">Seitengröße (wie dein GoodNotes-Notizbuch; gilt fürs nächste Hochladen)</p>
         <div class="chips" id="format2"></div>
@@ -637,7 +639,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

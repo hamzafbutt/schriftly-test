@@ -1091,7 +1091,7 @@ function wsSpots(pg) {
   const px = ctx.getImageData(0, 0, W, H).data; cv.width = cv.height = 0;
   const dark = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) dark[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) < 200 ? 1 : 0;
-  const minLen = 14 / k, minSeg = 3 / k; // Linien mindestens 14 mm lang
+  const minLen = 8 / k, minSeg = 3 / k; // Linien mindestens 8 mm lang (kurze Lücken im Text)
   // 1. Waagerechte Stücke je Pixelzeile; leicht schräge Linien (Foto) bestehen aus versetzten Stücken
   //    in benachbarten Zeilen – die werden zu einer Linie verkettet.
   const lines = [];
@@ -1125,6 +1125,37 @@ function wsSpots(pg) {
     free.push({ y: l.sy / l.n * k, x0: l.x0 * k, x1: l.x1 * k, room: room * k });
   }
   free.sort((a, b) => a.y - b.y || a.x0 - b.x0); // (erst nach Höhe; nebeneinander gilt unten)
+  // 2. Kästchen, Tabellenfelder und Ankreuzfelder: zwei waagerechte Linien übereinander,
+  //    dazwischen senkrechte Linien als Seiten, innen leer.
+  const hl = lines.filter(l => l.x1 - l.x0 >= minSeg && l.n / (l.x1 - l.x0) <= 0.75 / k && l.y1 - l.y0 <= (l.x1 - l.x0) * 0.04 + 0.75 / k).map(l => ({ y: l.sy / l.n, x0: l.x0, x1: l.x1 })).sort((a, b) => a.y - b.y);
+  const colDark = (x, y0, y1) => { let n = 0; for (let y = y0; y < y1; y++) n += (dark[y * W + x - 1] | dark[y * W + x] | dark[y * W + x + 1]); return n / Math.max(1, y1 - y0); };
+  const cells = [];
+  for (const t of hl) {
+    // nächste ähnlich lange Linie darunter (kurze Striche von Buchstaben zählen nicht)
+    const b = hl.find(b => b.y - t.y >= 2.5 / k && Math.min(b.x1, t.x1) - Math.max(b.x0, t.x0) >= 3 / k && Math.min(b.x1 - b.x0, t.x1 - t.x0) / Math.max(b.x1 - b.x0, t.x1 - t.x0) >= 0.6);
+    if (!b || b.y - t.y > 80 / k) continue;
+    const ox0 = Math.max(1, Math.max(b.x0, t.x0) - 2), ox1 = Math.min(W - 2, Math.min(b.x1, t.x1) + 2), y0 = Math.round(t.y + 2), y1 = Math.round(b.y - 2);
+    if (y1 <= y0) continue;
+    const vs = [];
+    for (let x = ox0; x <= ox1; x++) if (colDark(x, y0, y1) >= 0.9) { const v = vs[vs.length - 1]; if (v && x - v.x1 <= 2) v.x1 = x; else vs.push({ x0: x, x1: x }); }
+    for (let i = 0; i + 1 < vs.length; i++) {
+      const cx0 = vs[i].x1 + 1, cx1 = vs[i + 1].x0 - 1, w = (cx1 - cx0) * k, h = (b.y - t.y) * k, m = Math.max(1, Math.round(0.8 / k));
+      if (w < 2.5 || darkIn(cx0 + m, cx1 - m, Math.round(t.y) + m + 1, Math.round(b.y) - m) > 0.003) continue;
+      const kreuz = w <= 9 && h <= 9 && w / h > 0.7 && w / h < 1.4;
+      if (!kreuz && (w < 8 || h < 4.5)) continue;
+      const c = { x0: cx0 * k, x1: cx1 * k, y0: t.y * k, y1: b.y * k, kreuz };
+      if (!cells.some(o => Math.abs(o.x0 - c.x0) < 1.5 && Math.abs(o.y0 - c.y0) < 1.5 && Math.abs(o.x1 - c.x1) < 1.5)) cells.push(c);
+    }
+  }
+  // Ein Kasten mit Schreiblinien drin ergibt gestapelte Felder ohne Nachbarn links/rechts:
+  // das sind Linien, keine Kästchen. (Tabellen haben Nachbarn in derselben Zeile.)
+  const same = (a, b) => Math.abs(a - b) < 1.5;
+  const stacked = c => cells.some(o => o !== c && same(o.x0, c.x0) && same(o.x1, c.x1) && (same(o.y0, c.y1) || same(o.y1, c.y0)));
+  const besides = c => cells.some(o => o !== c && same(o.y0, c.y0) && same(o.y1, c.y1) && (Math.abs(o.x0 - c.x1) < 2 || Math.abs(o.x1 - c.x0) < 2));
+  const boxCells = cells.filter(c => c.kreuz || !stacked(c) || besides(c));
+  // Ränder von Kästchen sind keine Schreiblinien
+  const edge = (y, x0, x1, c) => (Math.abs(y - c.y1) < 1.2 || Math.abs(y - c.y0) < 1.2) && Math.min(x1, c.x1) - Math.max(x0, c.x0) > 0.5 * Math.min(c.x1 - c.x0, x1 - x0);
+  for (let i = free.length - 1; i >= 0; i--) if (boxCells.some(c => edge(free[i].y, free[i].x0, free[i].x1, c))) free.splice(i, 1);
   // 3. Untereinanderliegende Linien mit gleichem Abstand zu Blöcken
   const blocks = [];
   for (const f of free) {
@@ -1136,8 +1167,20 @@ function wsSpots(pg) {
     if (b) { if (b.lines.length === 1) b.step = f.y - b.lines[0]; b.lines.push(f.y); b.x0 = Math.min(b.x0, f.x0); b.x1 = Math.max(b.x1, f.x1); }
     else blocks.push({ x0: f.x0, x1: f.x1, lines: [f.y], step: Math.min(10, Math.max(6, f.room * 0.85)) });
   }
+  const keepCells = boxCells, keepBlocks = blocks;
+  for (const b of keepBlocks) b.art = b.lines.length === 1 && b.x1 - b.x0 < 45 ? 'luecke' : 'linie';
+  const boxes = keepCells.map(c => {
+    const h = c.y1 - c.y0;
+    if (c.kreuz) { // ein „X“ mittig ins Kästchen
+      const size = h * 1.05, cx = (c.x0 + c.x1) / 2;
+      return { art: 'ankreuzen', x0: cx - size * 0.33 - 1.8, x1: cx - size * 0.33 - 1.8 + size * 2 + 4, lines: [c.y1 - h * 0.1 + 0.5], step: size, box: c };
+    }
+    const use = h - 1.5, n = Math.max(1, Math.round(use / 8.5)), step = n === 1 ? Math.min(9, use * 0.85) : Math.min(9, use / n);
+    return { art: 'kasten', x0: c.x0 + 0.5, x1: c.x1 - 0.5, step, lines: Array.from({ length: n }, (_, i) => c.y0 + 0.75 + (use - step * n) / 2 + step * (i + 1) - step * 0.18 + 0.5), box: c };
+  });
   // Lesereihenfolge: von oben nach unten, fast gleich hohe (schiefes Foto) von links nach rechts
-  pg.spots = blocks.sort((a, b) => Math.abs(a.lines[0] - b.lines[0]) < 3 ? a.x0 - b.x0 : a.lines[0] - b.lines[0]);
+  const top = s => s.box ? s.box.y0 : s.lines[0] - s.step;
+  pg.spots = keepBlocks.concat(boxes).sort((a, b) => Math.abs(top(a) - top(b)) < 3 ? a.x0 - b.x0 : top(a) - top(b));
   return pg.spots;
 }
 // Feld genau auf die Linien eines Blocks setzen: Grundlinie knapp über der ersten Linie
@@ -1172,7 +1215,7 @@ function wsAutoFill() {
   // frühere automatische Felder ersetzen, eigene Felder bleiben; besetzte Stellen überspringen
   WS.fields = WS.fields.filter(f => !f.auto);
   const spots = [];
-  WS.pages.forEach((pg, i) => { for (const b of wsSpots(pg)) if (!WS.fields.some(f => f.page === i && f.x < b.x1 && f.x + f.w > b.x0 && f.y < b.lines[b.lines.length - 1] && f.y + f.h > b.lines[0] - b.step)) spots.push([i, b]); });
+  WS.pages.forEach((pg, i) => { for (const b of wsSpots(pg)) if (b.art !== 'ankreuzen' && !WS.fields.some(f => f.page === i && f.x < b.x1 && f.x + f.w > b.x0 && f.y < b.lines[b.lines.length - 1] && f.y + f.h > b.lines[0] - b.step)) spots.push([i, b]); });
   if (!spots.length) return say('Auf dem Blatt habe ich keine freien Schreiblinien gefunden. Tippe einfach auf die Stellen, an denen du schreiben willst.');
   const n = Math.min(spots.length, answers.length);
   for (let j = 0; j < n; j++) WS.fields.push(spotField(spots[j][1], spots[j][0], answers[j]));
@@ -1194,8 +1237,13 @@ function kiImage(pg, spots) {
   ctx.drawImage(pg.img, 0, 0, W, H);
   ctx.font = 'bold 20px sans-serif'; ctx.textBaseline = 'middle';
   spots.forEach((b, i) => {
-    const t = `[${i + 1}]`, tw = ctx.measureText(t).width, x = b.x0 * sc + 4, y = (b.lines[0] - Math.min(b.step, 8) * 0.5) * sc;
-    ctx.fillStyle = '#fff'; ctx.fillRect(x - 3, y - 12, tw + 6, 24);
+    const t = `[${i + 1}]`, small = b.art === 'ankreuzen';
+    ctx.font = `bold ${small ? 15 : 20}px sans-serif`;
+    const tw = ctx.measureText(t).width;
+    // Ankreuzfeld: Nummer links neben das Kästchen; Kasten: oben links hinein; Linie: über den Anfang
+    const x = small ? b.box.x0 * sc - tw - 4 : b.box ? b.box.x0 * sc + 4 : b.x0 * sc + 4;
+    const y = small ? (b.box.y0 + b.box.y1) / 2 * sc : b.box ? b.box.y0 * sc + 13 : (b.lines[0] - Math.min(b.step, 8) * 0.5) * sc;
+    ctx.fillStyle = '#fff'; ctx.fillRect(x - 3, y - (small ? 9 : 12), tw + 6, small ? 18 : 24);
     ctx.fillStyle = '#e00'; ctx.fillText(t, x, y);
   });
   const url = cv.toDataURL('image/jpeg', 0.8); cv.width = cv.height = 0;
@@ -1206,7 +1254,8 @@ async function wsKi() {
   const btn = $('wsKi'), say = t => { $('wsKiInfo').innerHTML = t; $('wsKiInfo').hidden = !t; };
   if (!WS.pages.length) return say('Lade zuerst ein Arbeitsblatt hoch.');
   const name = $('wsMe').value.trim();
-  S.wsMe = name; store.set('schriftlytest.v2', S);
+  const wish = $('wsWish').value.trim();
+  S.wsMe = name; S.wsWish = wish; store.set('schriftlytest.v2', S);
   const datum = new Date().toLocaleDateString('de-DE');
   btn.disabled = true;
   const filled = [];
@@ -1217,15 +1266,17 @@ async function wsKi() {
       if (!spots.length) continue;
       alle += spots.length;
       say(`<span class="spin"></span> Die KI liest ${WS.pages.length > 1 ? `Seite ${i + 1} von ${WS.pages.length}` : 'dein Arbeitsblatt'} … (dauert etwa 10–30 Sekunden)`);
-      const stellen = spots.map((b, j) => { const size = Math.round(b.step * 10) / 10; return { nr: j + 1, zeilen: b.lines.length, zeichen: Math.round((b.x1 - b.x0) / (size * 0.5) * b.lines.length) }; });
+      const stellen = spots.map((b, j) => { const size = Math.round(b.step * 10) / 10; return { nr: j + 1, art: b.art, zeilen: b.lines.length, zeichen: Math.round((b.x1 - b.x0) / (size * 0.5) * b.lines.length) }; });
       let r;
       try {
-        const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bild: kiImage(pg, spots), stellen, text: pg.text || '' }) });
+        const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bild: kiImage(pg, spots), stellen, text: pg.text || '', hinweis: wish }) });
         r = await res.json();
         if (!res.ok) throw new Error(r.fehler || 'Fehler');
       } catch (e) { fehler = e.message && e.message !== 'Failed to fetch' && e.message !== 'Fehler' ? e.message : 'Die KI ist gerade nicht erreichbar. Bitte prüfe dein Internet und versuch es nochmal.'; break; }
       spots.forEach((b, j) => {
-        let t = String(r.antworten?.[j + 1] ?? '').replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
+        let t = String(r.antworten?.[j + 1] ?? '');
+        if (b.art === 'ankreuzen') t = /^\s*[xX✗✘☒]/.test(t) ? 'X' : '';
+        t = t.replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
         if (t) filled.push([i, spotField(b, i, t)]);
       });
     }
@@ -1287,10 +1338,11 @@ function wsLayer() {
     layer.dataset.spots = spotsKey;
     for (const el of layer.querySelectorAll('.wspot')) el.remove();
     for (const b of wsSpots(pg)) {
-      const top = b.lines[0] - b.step * 0.9, bot = b.lines[b.lines.length - 1] + 0.6;
+      const top = b.box ? b.box.y0 : b.lines[0] - b.step * 0.9, bot = b.box ? b.box.y1 : b.lines[b.lines.length - 1] + 0.6;
       if (here.some(f => f.x < b.x1 && f.x + f.w > b.x0 && f.y < bot && f.y + f.h > top)) continue;
       const el = document.createElement('div'); el.className = 'wspot';
-      Object.assign(el.style, { left: b.x0 / pg.w * 100 + '%', top: top / pg.h * 100 + '%', width: (b.x1 - b.x0) / pg.w * 100 + '%', height: (bot - top) / pg.h * 100 + '%' });
+      const l = b.box ? b.box.x0 : b.x0, r = b.box ? b.box.x1 : b.x1;
+      Object.assign(el.style, { left: l / pg.w * 100 + '%', top: top / pg.h * 100 + '%', width: (r - l) / pg.w * 100 + '%', height: (bot - top) / pg.h * 100 + '%' });
       layer.prepend(el);
     }
   }
@@ -1387,6 +1439,16 @@ function wsBind() {
   $('wsAuto').onclick = wsAutoFill;
   $('wsKi').onclick = wsKi;
   $('wsMe').value = S.wsMe || '';
+  $('wsWish').value = S.wsWish || '';
+  let armedDel = 0;
+  $('wsRemove').onclick = () => {
+    if (Date.now() - armedDel > 3000) { armedDel = Date.now(); $('wsRemove').textContent = 'Wirklich entfernen?'; setTimeout(() => { $('wsRemove').textContent = 'Arbeitsblatt entfernen'; }, 3000); return; }
+    $('wsRemove').textContent = 'Arbeitsblatt entfernen';
+    WS.pages = []; WS.fields = []; WS.sel = null; WS.name = ''; pageNo = 0; wsEditState(null);
+    idb.set('seiten', null); idb.set('felder', []);
+    for (const id of ['wsKiInfo', 'wsAutoInfo', 'wsInfo']) $(id).hidden = true;
+    wsPanel(); renderAll();
+  };
   $('wsAllPaste').onclick = async () => { try { $('wsAll').value = await navigator.clipboard.readText(); } catch { $('wsAll').focus(); } };
   $('wsText').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); wsSelect(null); } });
   const resize = d => () => { const fl = wsField(WS.sel); if (!fl) return; fl.size = Math.max(3, Math.min(25, Math.round((fl.size + d) * 2) / 2)); WS.lastSize = fl.size; fl.h = Math.max(fl.h, fl.size); wsSave(); schedule(); };

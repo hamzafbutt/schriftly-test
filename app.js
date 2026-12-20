@@ -3,7 +3,10 @@
 {
 'use strict';
 const $ = id => document.getElementById(id);
-const PW = 210, PH = 297;
+// Seitenformat wie in GoodNotes: A4 oder US Letter (in mm). PW/PH ändern sich mit der Wahl im Reiter Papier.
+const FORMATS = { a4: { label: 'A4', note: '21 × 29,7 cm', w: 210, h: 297 }, letter: { label: 'US Letter', note: '21,6 × 27,9 cm', w: 215.9, h: 279.4 } };
+let PW = 210, PH = 297;
+function useFormat(f) { const F = FORMATS[f] || FORMATS.a4; PW = F.w; PH = F.h; }
 const PT = 72 / 25.4, PTMM = 25.4 / 72;
 const te = new TextEncoder();
 
@@ -44,7 +47,7 @@ const SAMPLE = `# Die Französische Revolution
 Im Jahr 1789 begann in Frankreich eine Revolution, die ganz Europa verändern sollte. Der Staat war hoch verschuldet, und die Bauern litten unter Abgaben und schlechten Ernten.
 
 Am 14. Juli stürmten die Pariser die Bastille. Wenig später erklärte die Nationalversammlung die Menschen- und Bürgerrechte: Freiheit, Gleichheit und Brüderlichkeit.`;
-const DEF = { mode: 'text', font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, space: 100, pen: 0.45, ink: INKS[0], seed: 7, text: SAMPLE, annot: true, withPaper: true };
+const DEF = { mode: 'text', format: 'a4', font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, space: 100, pen: 0.45, ink: INKS[0], seed: 7, text: SAMPLE, annot: true, withPaper: true };
 
 // ---------- Speicher (darf fehlen) ----------
 const store = {
@@ -54,6 +57,8 @@ const store = {
 const S = Object.assign({}, DEF, store.get('schriftlytest.v2') || {});
 if (!PAPERS[S.paper]) S.paper = DEF.paper;
 if (!PAPER_COLORS[S.pcolor]) S.pcolor = DEF.pcolor;
+if (!FORMATS[S.format]) S.format = DEF.format;
+useFormat(S.format);
 let own = validOwn(store.get('schriftlytest.schrift')) || {};
 let F = null;
 
@@ -315,6 +320,14 @@ function fontList() {
   }
   $('own').onclick = openRecorder;
 }
+// Format-Auswahl (im Reiter Papier und beim Arbeitsblatt)
+function formatList() {
+  for (const id of ['format', 'format2']) {
+    const el = $(id);
+    el.innerHTML = Object.entries(FORMATS).map(([k, f]) => `<button type="button" class="chip" data-v="${k}" aria-pressed="${S.format === k}"><span><b style="font-weight:inherit">${f.label}</b><small style="display:block;font-size:12px;color:var(--sec);font-weight:400">${f.note}</small></span></button>`).join('');
+    for (const b of el.children) b.onclick = () => { S.format = b.dataset.v; useFormat(S.format); formatList(); paperList(); pageNo = 0; schedule(); };
+  }
+}
 function paperList() {
   $('paper').innerHTML = Object.entries(PAPERS).map(([id, p]) => `<button type="button" class="pp" data-v="${id}" aria-pressed="${S.paper === id}"><canvas width="168" height="238"></canvas>${p.label}</button>`).join('');
   for (const b of $('paper').children) {
@@ -379,7 +392,7 @@ function bind() {
   $('nextPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.min(pageCount - 1, pageNo + 1); renderAll(); };
   $('zoom').onclick = () => { zoom = !zoom; $('desk').classList.toggle('zoom', zoom); $('zoom').textContent = zoom ? 'Ganze Seite' : 'Vergrößern'; $('desk').scrollTop = 0; renderAll(); };
   $('shuffle').onclick = () => { S.seed = (S.seed * 31 + 17) % 100003; schedule(); };
-  paperList(); inkList();
+  formatList(); paperList(); inkList();
   const ro = new ResizeObserver(() => schedule());
   ro.observe($('desk'));
 }
@@ -813,7 +826,7 @@ async function exportGoodnotes() {
   const pages = layout(S);
   const paper = new Uint8Array(await (await buildPdf([[]], S, { lines: true, ink: 'none', plain: true })).arrayBuffer());
   const tc = document.createElement('canvas');
-  tc.width = 353; tc.height = 499;
+  tc.width = 353; tc.height = Math.round(353 * PH / PW);
   renderPage(tc, pages[0], S, true);
   const thumb = new Uint8Array(await (await new Promise(r => tc.toBlob(r, 'image/jpeg', 0.8))).arrayBuffer());
   const data = GN.build(pages, S, [{ pdf: paper, w: PW, h: PH }], baseName(), thumb);
@@ -835,8 +848,10 @@ async function exportPng() {
   const pages = blatt ? WS.pages : layout(S), files = [];
   for (const [i, pg] of pages.entries()) {
     const cv = document.createElement('canvas');
-    if (blatt) { cv.width = Math.round(pg.w / PW * 1654); cv.height = Math.round(cv.width * pg.h / pg.w); wsRender(cv, i); }
-    else { cv.width = 1654; cv.height = 2339; renderPage(cv, pg, S, true); }
+    // 200 dpi
+    const w = blatt ? pg.w : PW, h = blatt ? pg.h : PH;
+    cv.width = Math.round(w / 25.4 * 200); cv.height = Math.round(h / 25.4 * 200);
+    if (blatt) wsRender(cv, i); else renderPage(cv, pg, S, true);
     const b = await new Promise(r => cv.toBlob(r, 'image/png'));
     files.push([`${baseName()}${pages.length > 1 ? ' ' + (i + 1) : ''}.png`, new Uint8Array(await b.arrayBuffer())]);
     cv.width = cv.height = 0;
@@ -1268,6 +1283,11 @@ function handText(ctx, text, font, x, base, sc, color, width) {
 function textWidth(text, font) { let w = 0; for (const ch of text) w += ch === ' ' ? 70 : glyph(ch, font)?.[0] ?? 60; return w; }
 function renderDemos() {
   if (!F) return;
+  // Bilder auf der Startseite immer in A4
+  useFormat('a4');
+  try { drawDemos(); } finally { useFormat(S.format); }
+}
+function drawDemos() {
   const hero = $('heroCanvas');
   if (hero) { const o = demoOpts({ text: HERO, font: 'r_a', paper: 'breit', size: 44 }); renderPage(hero, layout(o)[0], o); }
   const gn = $('gnCanvas');

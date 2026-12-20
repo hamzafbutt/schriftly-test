@@ -214,6 +214,8 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
         <p class="sub">Lade dein Arbeitsblatt als PDF oder Foto. Es bleibt auf deinem Gerät – nichts wird hochgeladen.</p>
         <label class="primary upl next" style="margin-top:4px">Arbeitsblatt wählen (PDF oder Foto)<input type="file" id="wsFile" accept="application/pdf,.pdf,image/*" hidden></label>
         <p id="wsInfo" role="status" hidden></p>
+        <p class="lab" style="margin-top:18px">Seitengröße (wie dein GoodNotes-Notizbuch; gilt fürs nächste Hochladen)</p>
+        <div class="chips" id="format2"></div>
         <div id="wsLoaded" hidden>
           <p class="sub" style="margin:0">Geladen: <span id="wsName"></span></p>
           <ol class="wsteps">
@@ -237,8 +239,10 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 
       <div class="tabp" id="tab-paper" role="tabpanel" hidden>
         <h3>Papier</h3>
-        <p class="sub">Die Vorlagen aus GoodNotes, im Format A4.</p>
+        <p class="sub">Die Vorlagen aus GoodNotes – Linien, Abstände und Farben wie dort.</p>
         <div class="papers" id="paper"></div>
+        <p class="lab">Seitengröße – nimm dieselbe wie in deinem GoodNotes-Notizbuch</p>
+        <div class="chips" id="format"></div>
         <p class="lab">Papierfarbe</p>
         <div class="chips" id="pcolor"></div>
         <button class="primary next" type="button" data-go="fine">Weiter: Feinschliff</button>
@@ -371,7 +375,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
     <details><summary>Sieht das wirklich wie echte Handschrift aus?</summary><p>Ja. Die Handschriften stammen von echten Menschen, die jedes Zeichen zweimal auf ein Tablet geschrieben haben. Schriftly wechselt zwischen diesen Varianten und verändert jeden Buchstaben ein wenig: Größe, Neigung, Abstand und eine leicht wandernde Zeile. So sieht kein Buchstabe aus wie der andere.</p></details>
     <details><summary>Kann ich Überschriften und neue Seiten machen?</summary><p>Ja. Schreib # vor eine Zeile, dann wird sie etwas größer und von Hand unterstrichen. Eine Zeile nur mit --- beginnt eine neue Seite.</p></details>
     <details><summary>Kann ich Arbeitsblätter ausfüllen?</summary><p>Ja. Wähle im Generator „Arbeitsblatt ausfüllen“ und lade ein PDF oder ein Foto hoch. Tippe auf die Stelle, an der du schreiben willst, und tippe deinen Text ein – er erscheint dort in Handschrift. Die Felder kannst du verschieben und größer oder kleiner ziehen. In GoodNotes ist das Arbeitsblatt dann das Papier, und deine Schrift liegt radierbar darüber.</p></details>
-    <details><summary>Welches Papier gibt es?</summary><p>Die GoodNotes-Vorlagen in A4: liniert schmal, liniert breit, kariert, gepunktet und blanko, jeweils in Weiß, Gelb oder Dunkel.</p></details>
+    <details><summary>Welches Papier gibt es?</summary><p>Die GoodNotes-Vorlagen in A4 oder US Letter: liniert schmal, liniert breit, kariert, gepunktet und blanko, jeweils in Weiß, Gelb oder Dunkel.</p></details>
     <details><summary>Funktioniert das auf dem iPad und am Handy?</summary><p>Ja, in jedem aktuellen Browser – Safari auf dem iPad, Chrome, Edge oder Firefox am Computer und auf dem Handy.</p></details>
     <details><summary>Klappt der GoodNotes-Import auch am PC?</summary><p>GoodNotes-Dateien lassen sich am iPad, iPhone und Mac importieren. GoodNotes für Windows und im Browser nimmt .goodnotes-Dateien nicht an – dort nimm einfach das PDF.</p></details>
     <details><summary>Klappt der GoodNotes-Import immer?</summary><p>GoodNotes hat sein Dateiformat nicht offiziell veröffentlicht. Sollte ein Update den Import einmal ändern, nimm so lange das PDF.</p></details>
@@ -509,7 +513,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

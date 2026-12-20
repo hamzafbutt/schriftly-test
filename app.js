@@ -32,6 +32,10 @@ const FONTS = [
   { id: 'r_j', name: 'Noah', desc: 'breit', real: true },
   { id: 'r_l', name: 'Jakob', desc: 'luftig', real: true },
   { id: 'r_f', name: 'Tim', desc: 'krakelig', real: true },
+  { id: 'e_fein', name: 'Lina', desc: 'klein und clean', scale: 0.88 },
+  { id: 'e_klar', name: 'Hanna', desc: 'klar und ruhig', scale: 0.92 },
+  { id: 'e_allure', name: 'Clara', desc: 'elegante Schreibschrift', join: true, scale: 0.75 },
+  { id: 'e_elfin', name: 'Fee', desc: 'verspielt', scale: 0.92 },
   { id: 'schreib', name: 'Anna', desc: 'Schreibschrift', join: true, scale: 0.85 },
 ];
 const INKS = ['#1f3a9e', '#14161f', '#0b63d6', '#6b2a8c', '#c0262d', '#ffffff'];
@@ -1443,7 +1447,7 @@ async function start() {
   $('xPdf').onclick = e => run(e.currentTarget, exportPdf);
   $('xPng').onclick = e => run(e.currentTarget, exportPng);
   const restored = wsRestore();
-  try { F = await (await fetch('fonts.json?v=2')).json(); }
+  try { F = await (await fetch('fonts.json?v=3')).json(); }
   catch { $('count').textContent = 'Schriften fehlen – Seite neu laden'; return; }
   await restored;
   wsPanel();

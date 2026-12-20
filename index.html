@@ -471,7 +471,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   <path d="M12 52c5-3 9-1 13-3" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/>
 </svg>Schriftly</b>
     <div class="links"><a href="#generator">Generator</a><a href="#fragen">Fragen</a><a href="#impressum">Impressum</a><a href="#datenschutz">Datenschutz</a></div>
-    <p>Handschriften aus der Sammlung UJIpenchars2 (F. Prat, M. Castro, D. Llorens, A. Marzal, J. Vilar; CC BY 4.0, doi:10.24432/C5FG8S), aufbereitet von Schriftbot (MIT). Weitere Schriften: EMS Felix (Sheldon B. Michaels, SIL Open Font License) und Hershey Script aus dem Paket hersheytext (MIT). Papiermaße und GoodNotes-Format nach Schriftbot (MIT) und goodnotes-codec (MIT). PDFs werden mit pdf.js von Mozilla gelesen (Apache License 2.0, mit Schriften von Foxit und Liberation). GoodNotes, Notes Plus und Notability sind Marken ihrer jeweiligen Inhaber; Schriftly ist mit ihnen nicht verbunden.</p>
+    <p>Handschriften aus der Sammlung UJIpenchars2 (F. Prat, M. Castro, D. Llorens, A. Marzal, J. Vilar; CC BY 4.0, doi:10.24432/C5FG8S), aufbereitet von Schriftbot (MIT). Weitere Schriften: EMS Felix, EMS Readability, EMS Elfin und EMS Allure (Sheldon B. Michaels; EMS Allure nach Allura von Rob Leuschke/TypeSETit; alle SIL Open Font License) und Hershey Script aus dem Paket hersheytext (MIT). Papiermaße und GoodNotes-Format nach Schriftbot (MIT) und goodnotes-codec (MIT). PDFs werden mit pdf.js von Mozilla gelesen (Apache License 2.0, mit Schriften von Foxit und Liberation). GoodNotes, Notes Plus und Notability sind Marken ihrer jeweiligen Inhaber; Schriftly ist mit ihnen nicht verbunden.</p>
   </div>
 </footer>
 
@@ -537,7 +537,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

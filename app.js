@@ -6,7 +6,8 @@ const $ = id => document.getElementById(id);
 // Seitenformat wie in GoodNotes: A4 oder US Letter (in mm). PW/PH ändern sich mit der Wahl im Reiter Papier.
 const FORMATS = { a4: { label: 'A4', note: '21 × 29,7 cm', w: 210, h: 297 }, letter: { label: 'US Letter', note: '21,6 × 27,9 cm', w: 215.9, h: 279.4 } };
 let PW = 210, PH = 297;
-function useFormat(f) { const F = FORMATS[f] || FORMATS.a4; PW = F.w; PH = F.h; }
+// quer = Querformat: Breite und Höhe getauscht
+function useFormat(f, quer) { const F = FORMATS[f] || FORMATS.a4; PW = quer ? F.h : F.w; PH = quer ? F.w : F.h; }
 const PT = 72 / 25.4, PTMM = 25.4 / 72;
 const te = new TextEncoder();
 
@@ -35,7 +36,12 @@ const PAPERS = {
   kariert: { label: 'Kariert', grid: 16 },
   punkte: { label: 'Gepunktet', dots: 16 },
   blanko: { label: 'Blanko' },
+  // Notizblock: liniert mit roter Randlinie links; Cornell: Kopfzeile, Stichwort-Spalte links, Zusammenfassung unten.
+  // Lage der Zusatzlinien nach einem Screenshot der GoodNotes-Vorlagen geschätzt (Punkte ab oben links; bottom ab Unterkante).
+  block: { label: 'Notizblock', ruled: { first: 50, step: 17.5 }, margin: 62 },
+  cornell: { label: 'Cornell', ruled: { first: 50, step: 17.5 }, cornell: { top: 81, left: 118, bottom: 88 } },
 };
+const MARGIN_RED = '#e0565b';
 const PAPER_COLORS = {
   weiss: { label: 'Weiß', paper: '#ffffff', line: '#d0d2d3' },
   gelb: { label: 'Gelb', paper: '#f8f7e9', line: '#d0d2d3' },
@@ -47,7 +53,7 @@ const SAMPLE = `# Die Französische Revolution
 Im Jahr 1789 begann in Frankreich eine Revolution, die ganz Europa verändern sollte. Der Staat war hoch verschuldet, und die Bauern litten unter Abgaben und schlechten Ernten.
 
 Am 14. Juli stürmten die Pariser die Bastille. Wenig später erklärte die Nationalversammlung die Menschen- und Bürgerrechte: Freiheit, Gleichheit und Brüderlichkeit.`;
-const DEF = { mode: 'text', format: 'a4', font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, space: 100, pen: 0.45, ink: INKS[0], seed: 7, text: SAMPLE, annot: true, withPaper: true };
+const DEF = { mode: 'text', format: 'a4', quer: false, font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, space: 100, pen: 0.45, ink: INKS[0], seed: 7, text: SAMPLE, annot: true, withPaper: true };
 
 // ---------- Speicher (darf fehlen) ----------
 const store = {
@@ -58,7 +64,7 @@ const S = Object.assign({}, DEF, store.get('schriftlytest.v2') || {});
 if (!PAPERS[S.paper]) S.paper = DEF.paper;
 if (!PAPER_COLORS[S.pcolor]) S.pcolor = DEF.pcolor;
 if (!FORMATS[S.format]) S.format = DEF.format;
-useFormat(S.format);
+useFormat(S.format, S.quer);
 let own = validOwn(store.get('schriftlytest.schrift')) || {};
 let F = null;
 
@@ -115,16 +121,25 @@ function paperShapes(o) {
     for (let i = 1; k.grid * i - L < W; i++) rects.push([k.grid * i - L, 0, L, H]);
   }
   if (k.dots) for (let j = 1; k.dots * j < H; j++) for (let i = 1; k.dots * i < W; i++) dots.push([k.dots * i, k.dots * j, 0.5]);
-  const mm = a => a.map(v => v * PTMM);
-  return { fill: c.paper, color: c.line, rects: rects.map(mm), dots: dots.map(mm) };
+  const mm = a => a.map(v => v * PTMM), extra = [];
+  if (k.margin) extra.push({ color: MARGIN_RED, rects: [[k.margin, 0, 1, H]] });
+  if (k.cornell) {
+    const { top, left, bottom } = k.cornell, by = H - bottom, col = c.dark ? '#8a8c8e' : '#9a9c9e';
+    extra.push({ color: col, rects: [[0, top, W, 1], [left, top, 1, by - top], [0, by, W, 1]] });
+  }
+  return { fill: c.paper, color: c.line, rects: rects.map(mm), dots: dots.map(mm), extra: extra.map(e => ({ color: e.color, rects: e.rects.map(mm) })) };
 }
 // Grundlinien: Mitte der Linie bzw. Punktreihe. last = tiefste Grundlinie, die auf der Seite noch benutzt wird:
 // bei liniertem Papier genau die letzte Linie der GoodNotes-Vorlage, sonst so, dass Unterlängen noch aufs Blatt passen.
 function lineSpec(o) {
   const k = PAPERS[o.paper], H = PH * PT;
   if (k.ruled) {
-    const n = Math.floor((H - 13.2 - 0.5 - k.ruled.first) / k.ruled.step);
-    return { first: (k.ruled.first + 0.25) * PTMM, step: k.ruled.step * PTMM, last: (k.ruled.first + n * k.ruled.step + 0.25) * PTMM };
+    const { first, step } = k.ruled;
+    let a = 0, n = Math.floor((H - 13.2 - 0.5 - first) / step);
+    // Cornell: nur im Notizbereich rechts, zwischen Kopfzeile und Zusammenfassung schreiben
+    if (k.cornell) { a = Math.ceil((k.cornell.top + 4 - first) / step); n = Math.floor((H - k.cornell.bottom - 2 - first) / step); }
+    const left = k.cornell ? (k.cornell.left * PTMM + 4) : k.margin ? (k.margin * PTMM + 4) : 15;
+    return { first: (first + a * step + 0.25) * PTMM, step: step * PTMM, last: (first + n * step + 0.25) * PTMM, left };
   }
   if (k.grid) return { first: (k.grid * 3 - 0.25) * PTMM, step: k.grid * PTMM, last: PH - 5 };
   if (k.dots) return { first: k.dots * 3 * PTMM, step: k.dots * PTMM, last: PH - 5 };
@@ -141,7 +156,7 @@ function layout(o) {
   const A = o.area;
   const spec = A || lineSpec(o), { first, step } = spec;
   const xh = A ? A.xh : step * o.size / 100 * (font?.scale || 1), k = xh / 100;
-  const left = A ? A.left : 15, right = A ? A.right : PW - 12, bottom = A ? Infinity : spec.last + 0.01;
+  const left = A ? A.left : spec.left || 15, right = A ? A.right : PW - 12, bottom = A ? Infinity : spec.last + 0.01;
   const spaceW = 0.85 * xh * o.space / 100;
   const pages = [[]];
   let line = 0, base = 0, slope = 0, wave = 0, x = left, used = false;
@@ -244,6 +259,7 @@ function drawPaper(ctx, o, f, lines = true) {
   ctx.fillStyle = p.color;
   for (const [x, y, w, h] of p.rects) ctx.fillRect(x * f, y * f, Math.max(w * f, 0.8), Math.max(h * f, 0.8));
   for (const [x, y, r] of p.dots) { ctx.beginPath(); ctx.arc(x * f, y * f, Math.max(r * f, 0.7), 0, 7); ctx.fill(); }
+  for (const e of p.extra) { ctx.fillStyle = e.color; for (const [x, y, w, h] of e.rects) ctx.fillRect(x * f, y * f, Math.max(w * f, 1), Math.max(h * f, 1)); }
 }
 function drawInk(ctx, page, o, f) {
   ctx.strokeStyle = o.ink; ctx.lineWidth = o.pen * f; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -325,8 +341,11 @@ function formatList() {
   for (const id of ['format', 'format2']) {
     const el = $(id);
     el.innerHTML = Object.entries(FORMATS).map(([k, f]) => `<button type="button" class="chip" data-v="${k}" aria-pressed="${S.format === k}"><span><b style="font-weight:inherit">${f.label}</b><small style="display:block;font-size:12px;color:var(--sec);font-weight:400">${f.note}</small></span></button>`).join('');
-    for (const b of el.children) b.onclick = () => { S.format = b.dataset.v; useFormat(S.format); formatList(); paperList(); pageNo = 0; schedule(); };
+    for (const b of el.children) b.onclick = () => { S.format = b.dataset.v; useFormat(S.format, S.quer); formatList(); paperList(); pageNo = 0; schedule(); };
   }
+  const o = $('orient');
+  o.innerHTML = [[false, 'Hochformat'], [true, 'Querformat']].map(([q, l]) => `<button type="button" class="chip" data-q="${q}" aria-pressed="${S.quer === q}"><svg width="${q ? 26 : 19}" height="${q ? 19 : 26}" aria-hidden="true"><rect x="1" y="1" width="${q ? 24 : 17}" height="${q ? 17 : 24}" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>${l}</button>`).join('');
+  for (const b of o.children) b.onclick = () => { S.quer = b.dataset.q === 'true'; useFormat(S.format, S.quer); formatList(); paperList(); pageNo = 0; schedule(); };
 }
 function paperList() {
   $('paper').innerHTML = Object.entries(PAPERS).map(([id, p]) => `<button type="button" class="pp" data-v="${id}" aria-pressed="${S.paper === id}"><canvas width="168" height="238"></canvas>${p.label}</button>`).join('');
@@ -496,6 +515,10 @@ function paperOps(o, lines) {
   if (p.dots.length) {
     s += `${rgbStr(p.color)} RG 1 J ${n2(2 * p.dots[0][2] * PT)} w\n`;
     for (const [x, y] of p.dots) s += `${X(x)} ${Y(y)} m ${X(x)} ${Y(y)} l S\n`;
+  }
+  for (const e of p.extra) {
+    s += `${rgbStr(e.color)} rg\n`;
+    for (const [x, y, w, h] of e.rects) s += `${X(x)} ${Y(y + h)} ${n2(w * PT)} ${n2(h * PT)} re f\n`;
   }
   return s;
 }
@@ -888,7 +911,7 @@ const loadImg = blob => new Promise((res, rej) => { const im = new Image(); im.o
 const canvasJpeg = cv => new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88));
 // Jede Seite wird genau A4 wie in GoodNotes (hoch oder quer, je nach Vorlage); das Blatt wird mittig eingepasst.
 async function a4Page(src, sw, sh) {
-  const land = sw > sh, w = land ? PH : PW, h = land ? PW : PH;
+  const F = FORMATS[S.format] || FORMATS.a4, land = sw > sh, w = land ? F.h : F.w, h = land ? F.w : F.h;
   const [cv, ctx] = whiteCanvas(Math.round(w / 25.4 * WS_DPI), Math.round(h / 25.4 * WS_DPI));
   const sc = Math.min(cv.width / sw, cv.height / sh), dw = sw * sc, dh = sh * sc;
   ctx.imageSmoothingQuality = 'high';
@@ -917,7 +940,7 @@ async function pdfPages(file, progress) {
     progress(`Seite ${i} von ${n} wird gelesen …`);
     const pg = await doc.getPage(i), vp1 = pg.getViewport({ scale: 1 });
     // so groß rendern, wie die Seite später auf A4 erscheint (200 dpi)
-    const land = vp1.width > vp1.height, aw = (land ? PH : PW) * PT, ah = (land ? PW : PH) * PT;
+    const F = FORMATS[S.format] || FORMATS.a4, land = vp1.width > vp1.height, aw = (land ? F.h : F.w) * PT, ah = (land ? F.w : F.h) * PT;
     const vp = pg.getViewport({ scale: WS_DPI / 72 * Math.min(aw / vp1.width, ah / vp1.height) });
     const [cv, ctx] = whiteCanvas(Math.round(vp.width), Math.round(vp.height));
     await pg.render({ canvasContext: ctx, viewport: vp }).promise;
@@ -1285,7 +1308,7 @@ function renderDemos() {
   if (!F) return;
   // Bilder auf der Startseite immer in A4
   useFormat('a4');
-  try { drawDemos(); } finally { useFormat(S.format); }
+  try { drawDemos(); } finally { useFormat(S.format, S.quer); }
 }
 function drawDemos() {
   const hero = $('heroCanvas');

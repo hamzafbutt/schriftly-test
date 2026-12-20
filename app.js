@@ -364,6 +364,10 @@ function bind() {
     try { const t = await navigator.clipboard.readText(); if (t) { $('txt').value = t; S.text = t; pageNo = 0; schedule(); } }
     catch { $('txt').focus(); $('paste').textContent = 'Lange tippen → Einsetzen'; setTimeout(() => { $('paste').textContent = 'Einfügen'; }, 3000); }
   };
+  keepFocus($('hBtn')); keepFocus($('pBtn'));
+  $('hBtn').onclick = () => toggleHeading($('txt'));
+  $('pBtn').onclick = () => insertPageBreak($('txt'));
+  headState($('txt'), $('hBtn'));
   $('clear').onclick = () => { $('txt').value = ''; S.text = ''; schedule(); $('txt').focus(); };
   $('prevPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.max(0, pageNo - 1); renderAll(); };
   $('nextPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.min(pageCount - 1, pageNo + 1); renderAll(); };
@@ -373,6 +377,38 @@ function bind() {
   const ro = new ResizeObserver(() => schedule());
   ro.observe($('desk'));
 }
+
+// Überschrift-Knopf: macht die Zeile, in der der Cursor steht, zur Überschrift (# davor) oder wieder zu normalem Text
+const HEAD = /^\s*#+\s*/;
+function lineAt(ta) {
+  const v = ta.value, p = ta.selectionStart;
+  const a = v.lastIndexOf('\n', p - 1) + 1, e = v.indexOf('\n', p);
+  return [a, e < 0 ? v.length : e];
+}
+function toggleHeading(ta) {
+  const v = ta.value, [a, e] = lineAt(ta), line = v.slice(a, e), p = ta.selectionStart;
+  const m = line.match(HEAD), next = m ? line.slice(m[0].length) : '# ' + line;
+  ta.value = v.slice(0, a) + next + v.slice(e);
+  const c = Math.max(a, p + next.length - line.length);
+  ta.focus(); ta.setSelectionRange(c, c);
+  ta.dispatchEvent(new Event('input'));
+}
+function insertPageBreak(ta) {
+  const v = ta.value, [, e] = lineAt(ta), ins = (e > 0 ? '\n' : '') + '---\n';
+  ta.value = v.slice(0, e) + ins + v.slice(e).replace(/^\n/, '');
+  const c = e + ins.length;
+  ta.focus(); ta.setSelectionRange(c, c);
+  ta.dispatchEvent(new Event('input'));
+}
+// Zeigt am Knopf, ob die aktuelle Zeile schon eine Überschrift ist
+function headState(ta, btn) {
+  const upd = () => { const [a, e] = lineAt(ta); btn.setAttribute('aria-pressed', HEAD.test(ta.value.slice(a, e))); };
+  for (const ev of ['input', 'keyup', 'click', 'select', 'focus']) ta.addEventListener(ev, upd);
+  document.addEventListener('selectionchange', () => { if (document.activeElement === ta) upd(); });
+  return upd;
+}
+// Knopf soll den Fokus im Textfeld nicht wegnehmen (sonst springt auf dem iPad die Tastatur weg)
+const keepFocus = btn => btn.addEventListener('pointerdown', e => e.preventDefault());
 
 // ---------- Speichern ----------
 let dlPromise = null;
@@ -965,6 +1001,7 @@ function wsSelect(id, focus) {
   wsEditState(fl);
   if (fl) {
     $('wsText').value = fl.text;
+    WS.headUpd?.();
     if (focus) $('wsText').focus({ preventScroll: true });
   } else $('wsText').blur();
   wsSave(); renderAll();
@@ -974,7 +1011,8 @@ function wsEditState(fl) {
   $('wsText').disabled = !fl;
   $('wsText').placeholder = fl ? 'Was soll hier stehen?' : 'Tippe zuerst auf eine Stelle im Blatt, an der du schreiben willst.';
   if (!fl) $('wsText').value = '';
-  for (const id of ['wsSmaller', 'wsBigger', 'wsDel', 'wsDone']) $(id).disabled = !fl;
+  for (const id of ['wsSmaller', 'wsBigger', 'wsHead', 'wsDel', 'wsDone']) $(id).disabled = !fl;
+  WS.headUpd?.();
 }
 function wsBind() {
   const layer = $('wsLayer');
@@ -1024,6 +1062,9 @@ function wsBind() {
   const resize = d => () => { const fl = wsField(WS.sel); if (!fl) return; fl.size = Math.max(3, Math.min(25, Math.round((fl.size + d) * 2) / 2)); WS.lastSize = fl.size; fl.h = Math.max(fl.h, fl.size); wsSave(); schedule(); };
   $('wsSmaller').onclick = resize(-0.5);
   $('wsBigger').onclick = resize(0.5);
+  keepFocus($('wsHead'));
+  $('wsHead').onclick = () => toggleHeading($('wsText'));
+  WS.headUpd = headState($('wsText'), $('wsHead'));
   $('wsDel').onclick = () => { WS.fields = WS.fields.filter(f => f.id !== WS.sel); wsSelect(null); };
   $('wsDone').onclick = () => wsSelect(null);
   for (const id of ['wsFile', 'wsFile2']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; wsUpload(f); };

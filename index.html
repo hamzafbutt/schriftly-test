@@ -107,6 +107,8 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 .grp{background:var(--grp);border-radius:14px;overflow:hidden}
 textarea{display:block;width:100%;min-height:300px;border:0;background:transparent;padding:16px 18px;resize:vertical;font-size:18px;line-height:1.5;outline:none}
 .row2{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.fmtbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.gbtn[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--acc);color:var(--acc)}
 .gbtn{border:0;background:var(--fill);border-radius:10px;min-height:48px;padding:0 18px;font-size:16px;font-weight:500}
 .next{width:100%;margin-top:20px;min-height:54px;font-size:17px;justify-content:center;border-radius:12px}
 .fontgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
@@ -200,9 +202,10 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
       <div class="tabp" id="tab-text" role="tabpanel">
         <h3><label for="txt">Dein Text</label></h3>
         <p class="sub">Tippen oder einfügen. Absätze bleiben erhalten.</p>
+        <div class="fmtbar"><button class="gbtn" id="hBtn" type="button" title="Macht die Zeile, in der du gerade bist, zur Überschrift"><u>Überschrift</u></button><button class="gbtn" id="pBtn" type="button" title="Ab hier beginnt eine neue Seite">Neue Seite</button></div>
         <div class="grp"><textarea id="txt" spellcheck="true" placeholder="Text eintippen oder einfügen …"></textarea></div>
         <div class="row2"><button class="gbtn" id="paste" type="button">Einfügen</button><button class="gbtn" id="clear" type="button">Leeren</button></div>
-        <p class="sub" style="margin:14px 0 0;font-size:15px"><b style="color:var(--ink)">Tipps:</b> Eine Zeile mit <b>#</b> am Anfang wird eine unterstrichene Überschrift. Eine Zeile mit <b>---</b> beginnt eine neue Seite.</p>
+        <p class="sub" style="margin:14px 0 0;font-size:15px"><b style="color:var(--ink)">So machst du eine Überschrift:</b> Tippe in die Zeile und dann auf <b><u>Überschrift</u></b>. Die Zeile wird etwas größer geschrieben und von Hand unterstrichen – in der Vorschau, in GoodNotes, im PDF und im Bild. Vor der Zeile steht dann ein <b>#</b>; du kannst es auch selbst tippen. Noch einmal tippen macht wieder normalen Text daraus. <b>Neue Seite</b> fügt <b>---</b> ein: ab dort beginnt eine neue Seite.</p>
         <button class="primary next" type="button" data-go="font">Weiter: Handschrift wählen</button>
       </div>
 
@@ -218,6 +221,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
             <li><b>Tippe deinen Text</b> in das Feld unter der Vorschau. Er erscheint sofort in Handschrift.</li>
             <li><b>Verschieben:</b> das Feld mit dem Finger ziehen. <b>Größer oder kleiner:</b> am blauen Punkt unten rechts ziehen.</li>
             <li><b>Schrift größer oder kleiner:</b> mit A− und A+.</li>
+            <li><b>Überschrift:</b> auf <b><u>Überschrift</u></b> tippen – die Zeile wird größer und unterstrichen (auch in der GoodNotes-Datei).</li>
           </ol>
           <div class="row2"><button class="gbtn" id="wsClear" type="button">Alle Felder löschen</button></div>
         </div>
@@ -272,7 +276,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
       <p id="sampleNote">Beispieltext – ersetze ihn durch deinen eigenen.</p>
       <div id="wsEdit" hidden>
         <textarea id="wsText" placeholder="Was soll hier stehen?" aria-label="Text für dieses Feld" spellcheck="true"></textarea>
-        <div class="row2"><button class="gbtn" id="wsSmaller" type="button" aria-label="Schrift kleiner">A−</button><button class="gbtn" id="wsBigger" type="button" aria-label="Schrift größer">A+</button><button class="gbtn" id="wsDel" type="button" style="color:#ff3b30">Löschen</button><button class="primary" id="wsDone" type="button">Fertig</button></div>
+        <div class="row2"><button class="gbtn" id="wsSmaller" type="button" aria-label="Schrift kleiner">A−</button><button class="gbtn" id="wsBigger" type="button" aria-label="Schrift größer">A+</button><button class="gbtn" id="wsHead" type="button" title="Zeile als Überschrift (größer, unterstrichen)"><u>Überschrift</u></button><button class="gbtn" id="wsDel" type="button" style="color:#ff3b30">Löschen</button><button class="primary" id="wsDone" type="button">Fertig</button></div>
       </div>
     </div>
   </div>
@@ -505,7 +509,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

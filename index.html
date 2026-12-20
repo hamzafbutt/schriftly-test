@@ -12,6 +12,7 @@
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%20%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%233a8bff%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%234f46e5%22/%3E%3C/linearGradient%3E%3C/defs%3E%0A%20%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Cg%20transform%3D%22rotate%2840%2032%2032%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223.6%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22M24%2013h16l4%2013-12%2024-12-24z%22/%3E%0A%20%20%20%20%3Cpath%20d%3D%22M24%2019h16%22/%3E%0A%20%20%20%20%3Cpath%20d%3D%22M32%2050V33%22/%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2232%22%20cy%3D%2230%22%20r%3D%222.6%22%20fill%3D%22%23fff%22%20stroke%3D%22none%22/%3E%0A%20%20%3C/g%3E%0A%20%20%3Cpath%20d%3D%22M12%2052c5-3%209-1%2013-3%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%20opacity%3D%22.85%22/%3E%0A%3C/svg%3E">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>try{var t=localStorage.getItem("schriftlytest.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--grp:light-dark(#fff,#1c1c1e);--sep:light-dark(#d8d8dd,#38383a);--ink:light-dark(#000,#fff);--sec:light-dark(#6c6c70,#98989f);--acc:light-dark(#007aff,#0a84ff);--desk:light-dark(#dddddd,#2c2c2e);--fill:light-dark(#e9e9ee,#2c2c2e)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -44,7 +45,16 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 #nav nav a{color:var(--ink);text-decoration:none;opacity:.8}
 #nav nav a:hover{opacity:1}
 #nav .primary{min-height:36px;font-size:15px;padding:0 14px;border-radius:8px}
-@media(max-width:760px){#nav nav{display:none}#nav .primary{margin-left:auto}}
+@media(max-width:760px){#nav nav{display:none}#nav .themew{margin-left:auto}}
+#nav .themew{position:relative;margin-right:-10px}
+.themeb{width:40px;height:40px;border:0;border-radius:10px;background:none;color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0}
+.themeb:hover,.themeb[aria-expanded=true]{background:light-dark(rgba(0,0,0,.06),rgba(255,255,255,.1))}
+.themeb svg{width:22px;height:22px}
+.thmenu{position:absolute;right:0;top:46px;min-width:200px;background:var(--grp);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18),inset 0 0 0 1px var(--sep);padding:6px;z-index:20}
+.thmenu p{margin:4px 10px 6px;font-size:13px;color:var(--sec);font-weight:600}
+.thmenu button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;padding:10px;border-radius:9px;text-align:left;cursor:pointer;min-height:44px}
+.thmenu button svg{width:20px;height:20px;flex:none}
+.thmenu button[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--acc);font-weight:600}
 </style>
 <header id="nav">
   <div class="wrap">
@@ -60,6 +70,13 @@ h2.big{font-size:clamp(30px,4vw,44px)}
   <path d="M12 52c5-3 9-1 13-3" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/>
 </svg>Schriftly<span style="font-size:12px;font-weight:700;background:#ff9500;color:#fff;border-radius:6px;padding:2px 7px;margin-left:4px">TEST</span></a>
     <nav aria-label="Hauptnavigation"><a href="#generator">Generator</a><a href="#so-gehts">So geht's</a><a href="#goodnotes">GoodNotes</a><a href="#fragen">Fragen</a></nav>
+    <div class="themew"><button type="button" id="themeBtn" class="themeb" aria-haspopup="true" aria-expanded="false" aria-label="Darstellung: hell oder dunkel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
+      <div id="themeMenu" class="thmenu" hidden>
+        <p>Darstellung</p>
+        <button type="button" data-th="light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Hell</button>
+        <button type="button" data-th="dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Dunkel</button>
+        <button type="button" data-th="auto"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>Wie am Gerät</button>
+      </div></div>
     <a class="primary" href="#generator"><span class="lg">Jetzt ausprobieren</span><span class="sm">Loslegen</span></a>
   </div>
 </header>
@@ -554,7 +571,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

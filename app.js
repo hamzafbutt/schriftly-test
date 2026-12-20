@@ -1478,6 +1478,29 @@ async function start() {
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', fontList);
   new MutationObserver(fontList).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
+// ---------- Hell / dunkel ----------
+(function themeBind() {
+  const btn = $('themeBtn'), menu = $('themeMenu'), root = document.documentElement, KEY = 'schriftlytest.theme';
+  if (!btn) return;
+  const icons = Object.fromEntries([...menu.querySelectorAll('[data-th]')].map(b => [b.dataset.th, b.querySelector('svg').outerHTML]));
+  const cur = () => root.dataset.theme || 'auto';
+  const show = () => {
+    btn.innerHTML = icons[cur()];
+    for (const b of menu.querySelectorAll('[data-th]')) b.setAttribute('aria-pressed', b.dataset.th === cur());
+  };
+  const open = v => { menu.hidden = !v; btn.setAttribute('aria-expanded', v); };
+  btn.onclick = e => { e.stopPropagation(); open(menu.hidden); };
+  for (const b of menu.querySelectorAll('[data-th]')) b.onclick = () => {
+    const t = b.dataset.th;
+    if (t === 'auto') delete root.dataset.theme; else root.dataset.theme = t;
+    try { t === 'auto' ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, t); } catch {}
+    show(); open(false);
+  };
+  document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) open(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+  show();
+})();
+
 window.Schriftly = { layout: o => layout({ ...S, ...o }), buildPdf, GN, S, WS };
 start();
 }

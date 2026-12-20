@@ -1,0 +1,47 @@
+# Schriftly – Testversion
+
+Schriftly verwandelt getippten Text in Handschrift: als radierbare GoodNotes-Datei, als PDF (Notes Plus, Notability & Co.) oder als PNG. Alles läuft im Browser, ohne Server.
+
+- **Dieses Repository:** `hamzafbutt/schriftly-test` → https://hamzafbutt.github.io/schriftly-test/
+- **Echte Seite (live):** `hamzafbutt/schriftly` → https://hamzafbutt.github.io/schriftly/
+
+## Wichtigste Regeln
+
+1. **Nur hier im Test arbeiten.** Das Repository `hamzafbutt/schriftly` (echte Seite) und dessen Zweig `v1-stabil` nie ändern. Erst wenn die Nutzerin ausdrücklich sagt „auf die echte Seite übernehmen“, darf eine Änderung dorthin.
+2. **Speicher getrennt halten:** Die Testseite speichert im Browser unter `schriftlytest.v2` (Einstellungen) und `schriftlytest.schrift` (eigene Handschrift). Diese Schlüssel nicht auf die der echten Seite (`federleicht.*`) zurückstellen – beide Seiten liegen auf derselben Domain.
+3. **Veröffentlichen:** Änderungen auf `main` pushen. GitHub Pages zeigt `main` nach 1–2 Minuten an. Bei jeder Änderung an `app.js` die Zahl in `<script src="app.js?v=…">` in `index.html` erhöhen, sonst lädt der Browser die alte Datei.
+4. **Die Nutzerin programmiert nicht.** Auf Deutsch, kurz und einfach antworten. Kleine Schritte, nach jedem Schritt sagen, was sich geändert hat, und den Link zur Testseite nennen.
+5. **Lizenzhinweise in der Fußzeile und im README bleiben stehen** (Pflicht: UJIpenchars2 steht unter CC BY 4.0).
+
+## Aufbau
+
+Reines HTML/CSS/JavaScript, kein Build-Schritt, nichts minifizieren.
+
+- `index.html` – Startseite, Generator (Reiter Text / Schrift / Papier / Feinschliff, Vorschau rechts), Abschnitte „So geht's“, GoodNotes, eigene Schrift, Apps, Fragen, Impressum/Datenschutz (Hash-Ansichten `#impressum`, `#datenschutz`, noch mit gelben Platzhaltern), Export-Fenster, Aufnahme-Fenster für die eigene Handschrift.
+- `app.js` – alles in einem Block, Abschnitte mit `// ---------- … ----------`:
+  - **Zeichen:** `variants()` / `glyph()` holen ein Zeichen; echte Handschriften haben 2 Varianten je Zeichen, eine wird zufällig gewählt.
+  - **Papier:** GoodNotes-Vorlagen in A4 (`PAPERS`: liniert schmal/breit, kariert, gepunktet, blanko; `PAPER_COLORS`), Maße in Punkt ab oben links.
+  - **Layout:** `layout(o)` → Seiten → Buchstaben → Striche `[[x,y],…]` in mm. Kennt `# Überschrift` (größer, von Hand unterstrichen) und `---` (neue Seite). Zufall per Startwert `seed`, Verwackeln über „Unordentlich“.
+  - **PDF:** eigener kleiner PDF-Schreiber `buildPdf()`; Schrift wahlweise als Ink-Anmerkungen (je Buchstabe eine) oder fest.
+  - **GoodNotes:** `GN.build()` baut eine `.goodnotes`-Datei (ZIP + Protobuf). Aufbau bewusst identisch zu einer aus GoodNotes exportierten Notiz: `document.info.pb`, `index.search.pb`, `index.notes.pb`, `search/<id>`, `notes/<id>`, `index.events.pb` (Ereignisse 30, 6, 2, 54 je Seite, 105), `thumbnail.jpg`, `index.attachments.pb`, `attachments/<id>` (Papier als unkomprimiertes PDF), `schema.pb`. Striche als Kugelschreiber im „tpl“/bv41-Format. **Getestet: Import klappt auf iPad und iPhone. GoodNotes für Windows/Web nimmt .goodnotes grundsätzlich nicht an** (auch Dateien anderer Seiten nicht). Diesen Teil nur mit gutem Grund ändern und danach auf dem iPad testen lassen.
+  - **Speichern:** `saveFile()` – in der Claude-Vorschau über die `downloads`-Fähigkeit (dort ist `.goodnotes` nicht erlaubt → Rückfall auf `.goodnotes.zip`), auf GitHub Pages über Teilen-Menü bzw. normalen Download.
+  - **Eigene Handschrift aufnehmen**, **Startseiten-Bilder** (`renderDemos`), **Unterseiten** (`route`).
+- `fonts.json` – Schriften. Schlüssel `r_a`…`r_l` = 12 echte Handschriften (UJIpenchars2, CC BY 4.0, aufbereitet von Schriftbot, MIT), `schreib` = Hershey Script, `felix` = EMS Felix (Ersatz für fehlende Zeichen). Format: `{ font: { zeichen: [[vorschub, [x,y,x,y…], …], …] } }`, x-Höhe ≈ 100 Einheiten, y nach unten, Grundlinie 0. Namen der Schriften (Lena, Paul, Emma …) stehen in `FONTS` in `app.js`.
+- `apple-touch-icon.png`, Logo als SVG direkt in `index.html`.
+
+## Testen
+
+```bash
+node --check app.js
+python3 -m http.server 8000   # dann http://localhost:8000 öffnen
+```
+
+Nach dem Push die Testseite im Browser prüfen (Konsole ohne Fehler, Vorschau zeigt Handschrift, Export-Knöpfe reagieren).
+
+## Offene Ideen
+
+- **Arbeitsblätter ausfüllen**, in Stufen:
+  1. PDF/Foto hochladen, auf eine Stelle tippen, Text eintippen → erscheint dort in Handschrift; Feld verschieben/größer ziehen; GoodNotes-Export mit dem Arbeitsblatt als Papier (Anhang-PDF), Schrift radierbar darüber. **Damit anfangen.**
+  2. Schreiblinien, Kästen und Lücken automatisch erkennen und als Felder vorschlagen.
+  3. Aufgabennummern erkennen und eingefügte Antworten („1. … 2. …“) automatisch verteilen (schwer; zuverlässig nur mit KI-Server, den GitHub Pages nicht bietet).
+- Impressum und Datenschutz ausfüllen (Angaben kommen von der Nutzerin).

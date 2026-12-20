@@ -4,10 +4,18 @@
 'use strict';
 const $ = id => document.getElementById(id);
 // Seitenformat wie in GoodNotes: A4 oder US Letter (in mm). PW/PH ändern sich mit der Wahl im Reiter Papier.
-const FORMATS = { a4: { label: 'A4', note: '21 × 29,7 cm', w: 210, h: 297 }, letter: { label: 'US Letter', note: '21,6 × 27,9 cm', w: 215.9, h: 279.4 } };
-let PW = 210, PH = 297;
+// gn: Größe der GoodNotes-Beispielseiten der Nutzerin (455,04 × 588,45 pt). Dort enden die Linien unten mit demselben
+// Abstand wie oben (sym), bei A4/Letter (mit einer echten Letter-Seite abgeglichen) erst 13,2 pt vor der Unterkante.
+const FORMATS = {
+  a4: { label: 'A4', note: '21 × 29,7 cm', w: 210, h: 297 },
+  letter: { label: 'US Letter', note: '21,6 × 27,9 cm', w: 215.9, h: 279.4 },
+  gn: { label: 'GoodNotes klein', note: '16,1 × 20,8 cm', w: 455.04 * 25.4 / 72, h: 588.45 * 25.4 / 72, sym: true },
+};
+let PW = 210, PH = 297, FMT = FORMATS.a4;
 // quer = Querformat: Breite und Höhe getauscht
-function useFormat(f, quer) { const F = FORMATS[f] || FORMATS.a4; PW = quer ? F.h : F.w; PH = quer ? F.w : F.h; }
+function useFormat(f, quer) { const F = FMT = FORMATS[f] || FORMATS.a4; PW = quer ? F.h : F.w; PH = quer ? F.w : F.h; }
+// Unterkante des linierten Bereichs in pt (die letzte Linie muss ganz darüber liegen)
+const ruledEnd = (r, H) => FMT.sym ? H - (r.first + 0.5 - r.step) : H - 13.2;
 const PT = 72 / 25.4, PTMM = 25.4 / 72;
 const te = new TextEncoder();
 
@@ -43,7 +51,7 @@ const PAPERS = {
 };
 const MARGIN_RED = '#e0565b';
 const PAPER_COLORS = {
-  weiss: { label: 'Weiß', paper: '#ffffff', line: '#d0d2d3' },
+  weiss: { label: 'Weiß', paper: '#ffffff', line: '#d1d1d4' }, // Linienfarbe aus echten GoodNotes-Seiten (0,82 0,82 0,83)
   gelb: { label: 'Gelb', paper: '#f8f7e9', line: '#d0d2d3' },
   dunkel: { label: 'Dunkel', paper: '#333333', line: '#58595b', dark: true },
 };
@@ -115,7 +123,7 @@ function glyph(ch, font, r = 0) {
 function paperShapes(o) {
   const k = PAPERS[o.paper], c = PAPER_COLORS[o.pcolor];
   const W = PW * PT, H = PH * PT, L = 0.5, rects = [], dots = [];
-  if (k.ruled) for (let top = k.ruled.first; top + L <= H - 13.2; top += k.ruled.step) rects.push([0, top, W, L]);
+  if (k.ruled) for (let top = k.ruled.first, end = ruledEnd(k.ruled, H); top + L <= end + 1e-6; top += k.ruled.step) rects.push([0, top, W, L]);
   if (k.grid) {
     for (let j = 1; k.grid * j - L < H; j++) rects.push([0, k.grid * j - L, W, L]);
     for (let i = 1; k.grid * i - L < W; i++) rects.push([k.grid * i - L, 0, L, H]);
@@ -135,7 +143,7 @@ function lineSpec(o) {
   const k = PAPERS[o.paper], H = PH * PT;
   if (k.ruled) {
     const { first, step } = k.ruled;
-    let a = 0, n = Math.floor((H - 13.2 - 0.5 - first) / step);
+    let a = 0, n = Math.floor((ruledEnd(k.ruled, H) - 0.5 - first) / step + 1e-6);
     // Cornell: nur im Notizbereich rechts, zwischen Kopfzeile und Zusammenfassung schreiben
     if (k.cornell) { a = Math.ceil((k.cornell.top + 4 - first) / step); n = Math.floor((H - k.cornell.bottom - 2 - first) / step); }
     const left = k.cornell ? (k.cornell.left * PTMM + 4) : k.margin ? (k.margin * PTMM + 4) : 15;

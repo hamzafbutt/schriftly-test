@@ -14,6 +14,8 @@ Schriftly verwandelt getippten Text in Handschrift: als radierbare GoodNotes-Dat
 5. **Lizenzhinweise in der Fußzeile und im README bleiben stehen** (Pflicht: UJIpenchars2 steht unter CC BY 4.0).
 6. **Die echte Seite ist mit Zugangscode gesperrt** („Bald verfügbar“; den Code kennt die Nutzerin, er steht absichtlich nirgends im Repository). Dort liegt nur die Sperrseite `index.html` und die verschlüsselte `schriftly.enc`. Beim Übernehmen nie `app.js`/`fonts.json` unverschlüsselt dorthin kopieren, sondern mit `node werkzeug/verschluesseln.mjs <Ordner> "<Code>"` (im Repository `schriftly`) neu verschlüsseln. Die Testseite bleibt auf Wunsch offen.
 
+7. **Konto nur auf der echten Seite** (Wunsch der Nutzerin, nicht für die Testseite): Anmelden mit Benutzername + Passwort, eigene Handschrift wird im Konto gespeichert. Dienst: Cloudflare Worker `schriftly-konto` (https://schriftly-konto.schriftly.workers.dev), Quelltext in `hamzafbutt/schriftly` unter `konto/`, Daten im Cloudflare-KV. Hochladen mit `npx wrangler deploy` im Ordner `konto` (Cloudflare-API-Token liegt als Netzwerk-Geheimnis in der Cloud-Umgebung „Schriftly“). Quelldateien der echten Seite zurückholen: `node werkzeug/entschluesseln.mjs <Ordner außerhalb des Repos> "<Code>"`.
+
 ## Aufbau
 
 Reines HTML/CSS/JavaScript, kein Build-Schritt, nichts minifizieren.

@@ -97,7 +97,7 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 .gen{display:grid;grid-template-columns:clamp(340px,42%,460px) minmax(0,1fr);gap:0;max-width:1400px;margin:0 auto}
 @media(max-width:759px){.gen{grid-template-columns:minmax(0,1fr)}}
 .panel{padding:20px clamp(16px,2.4vw,28px) 40px;font-size:17px}
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--fill);border-radius:12px;padding:3px;gap:3px;position:sticky;top:64px;z-index:3}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--fill);border-radius:12px;padding:3px;gap:3px;position:sticky;top:64px;z-index:3}
 .tabs button{border:0;background:none;border-radius:9px;min-height:48px;font-size:16px;font-weight:600;color:var(--sec);padding:0 4px;line-height:1.15}
 .tabs button[aria-selected=true]{background:var(--grp);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .tabs small{display:block;font-weight:400;font-size:12px}
@@ -151,10 +151,45 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 @media(max-width:480px){#zoom{display:none}}
 #sheet{box-shadow:0 1px 2px rgba(0,0,0,.18),0 6px 22px rgba(0,0,0,.1);display:block;background:#fff}
 #sampleNote{font-size:14px;color:var(--sec);text-align:center;margin:0;padding:0 16px 12px}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.mode button{border:0;background:var(--grp);border-radius:12px;min-height:52px;padding:6px 10px;font-size:16px;font-weight:600;box-shadow:inset 0 0 0 1px var(--sep);line-height:1.2}
+.mode button small{display:block;font-weight:400;font-size:13px;color:var(--sec)}
+.mode button[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--acc);color:var(--acc)}
+#sheetWrap{position:relative;flex:none}
+#sheetWrap[hidden]{display:none}
+#wsLayer{position:absolute;inset:0;cursor:crosshair;-webkit-user-select:none;user-select:none}
+#wsLayer[hidden]{display:none}
+.wf{position:absolute;border:1.5px dashed rgba(0,122,255,.5);border-radius:4px;cursor:move;touch-action:none}
+.wf.empty{background:rgba(0,122,255,.08)}
+.wf.sel{border:2px solid var(--acc);background:rgba(0,122,255,.06)}
+.wf-h{position:absolute;right:-18px;bottom:-18px;width:36px;height:36px;display:none;cursor:nwse-resize;touch-action:none}
+.wf-h::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--acc);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.wf.sel .wf-h{display:block}
+#wsEmpty{max-width:340px;text-align:center;background:var(--grp);border-radius:16px;padding:28px 22px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+#wsEmpty b{display:block;font-size:19px;margin-bottom:6px}
+#wsEmpty p{color:var(--sec);margin:0 0 18px;font-size:15px}
+#wsEdit{background:var(--grp);border-top:.5px solid var(--sep);padding:10px 12px}
+#wsEdit textarea{min-height:0;height:76px;background:var(--fill);border-radius:10px;padding:10px 12px;font-size:17px;resize:none}
+#wsEdit .row2{margin-top:8px;align-items:center}
+#wsEdit .gbtn{min-height:44px;padding:0 14px}
+#wsEdit .primary{margin-left:auto}
+#wsEdit [disabled]{opacity:.45}
+#wsEdit textarea[disabled]{opacity:1;color:var(--sec)}
+.upl{cursor:pointer;justify-content:center}
+#wsInfo{margin:12px 0 0;font-size:15px}
+#wsLoaded{margin-top:16px}
+#wsName{font-weight:600}
+.wsteps{margin:16px 0 0;padding-left:22px;color:var(--sec);font-size:16px}
+.wsteps li{margin:6px 0}
+.wsteps b{color:var(--ink)}
 </style>
 <section id="generator" aria-label="Generator">
   <div class="gen">
     <div class="panel">
+      <div class="mode" id="mode" role="group" aria-label="Was möchtest du machen?">
+        <button type="button" data-m="text" aria-pressed="true">Text schreiben<small>auf GoodNotes-Papier</small></button>
+        <button type="button" data-m="blatt" aria-pressed="false">Arbeitsblatt ausfüllen<small>PDF oder Foto</small></button>
+      </div>
       <div class="tabs" role="tablist" id="tabs">
         <button type="button" role="tab" data-tab="text" aria-selected="true">Text</button>
         <button type="button" role="tab" data-tab="font" aria-selected="false">Schrift</button>
@@ -168,6 +203,24 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
         <div class="grp"><textarea id="txt" spellcheck="true" placeholder="Text eintippen oder einfügen …"></textarea></div>
         <div class="row2"><button class="gbtn" id="paste" type="button">Einfügen</button><button class="gbtn" id="clear" type="button">Leeren</button></div>
         <p class="sub" style="margin:14px 0 0;font-size:15px"><b style="color:var(--ink)">Tipps:</b> Eine Zeile mit <b>#</b> am Anfang wird eine unterstrichene Überschrift. Eine Zeile mit <b>---</b> beginnt eine neue Seite.</p>
+        <button class="primary next" type="button" data-go="font">Weiter: Handschrift wählen</button>
+      </div>
+
+      <div class="tabp" id="tab-blatt" role="tabpanel" hidden>
+        <h3>Arbeitsblatt</h3>
+        <p class="sub">Lade dein Arbeitsblatt als PDF oder Foto. Es bleibt auf deinem Gerät – nichts wird hochgeladen.</p>
+        <label class="primary upl next" style="margin-top:4px">Arbeitsblatt wählen (PDF oder Foto)<input type="file" id="wsFile" accept="application/pdf,.pdf,image/*" hidden></label>
+        <p id="wsInfo" role="status" hidden></p>
+        <div id="wsLoaded" hidden>
+          <p class="sub" style="margin:0">Geladen: <span id="wsName"></span></p>
+          <ol class="wsteps">
+            <li><b>Tippe in der Vorschau</b> auf die Stelle, an der du schreiben willst.</li>
+            <li><b>Tippe deinen Text</b> in das Feld unter der Vorschau. Er erscheint sofort in Handschrift.</li>
+            <li><b>Verschieben:</b> das Feld mit dem Finger ziehen. <b>Größer oder kleiner:</b> am blauen Punkt unten rechts ziehen.</li>
+            <li><b>Schrift größer oder kleiner:</b> mit A− und A+.</li>
+          </ol>
+          <div class="row2"><button class="gbtn" id="wsClear" type="button">Alle Felder löschen</button></div>
+        </div>
         <button class="primary next" type="button" data-go="font">Weiter: Handschrift wählen</button>
       </div>
 
@@ -212,8 +265,15 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
         <button class="gbtn" id="zoom" type="button" style="min-height:44px">Vergrößern</button>
         <button class="primary" id="openExport" type="button">Exportieren</button>
       </div>
-      <div id="desk"><canvas id="sheet"></canvas></div>
+      <div id="desk">
+        <div id="sheetWrap"><canvas id="sheet"></canvas><div id="wsLayer" hidden></div></div>
+        <div id="wsEmpty" hidden><b>Arbeitsblatt hochladen</b><p>Wähle ein PDF oder ein Foto von deinem Arbeitsblatt. Am Computer kannst du die Datei auch hierher ziehen.</p><label class="primary upl">Datei wählen<input type="file" id="wsFile2" accept="application/pdf,.pdf,image/*" hidden></label></div>
+      </div>
       <p id="sampleNote">Beispieltext – ersetze ihn durch deinen eigenen.</p>
+      <div id="wsEdit" hidden>
+        <textarea id="wsText" placeholder="Was soll hier stehen?" aria-label="Text für dieses Feld" spellcheck="true"></textarea>
+        <div class="row2"><button class="gbtn" id="wsSmaller" type="button" aria-label="Schrift kleiner">A−</button><button class="gbtn" id="wsBigger" type="button" aria-label="Schrift größer">A+</button><button class="gbtn" id="wsDel" type="button" style="color:#ff3b30">Löschen</button><button class="primary" id="wsDone" type="button">Fertig</button></div>
+      </div>
     </div>
   </div>
 </section>
@@ -306,6 +366,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
     <details><summary>Kann ich einzelne Buchstaben radieren?</summary><p>In GoodNotes ja – jeder Strich ist ein echter Stiftstrich. Im PDF ist jeder Buchstabe eine Stift-Anmerkung; ob deine App die radieren kann, hängt von der App ab.</p></details>
     <details><summary>Sieht das wirklich wie echte Handschrift aus?</summary><p>Ja. Die Handschriften stammen von echten Menschen, die jedes Zeichen zweimal auf ein Tablet geschrieben haben. Schriftly wechselt zwischen diesen Varianten und verändert jeden Buchstaben ein wenig: Größe, Neigung, Abstand und eine leicht wandernde Zeile. So sieht kein Buchstabe aus wie der andere.</p></details>
     <details><summary>Kann ich Überschriften und neue Seiten machen?</summary><p>Ja. Schreib # vor eine Zeile, dann wird sie etwas größer und von Hand unterstrichen. Eine Zeile nur mit --- beginnt eine neue Seite.</p></details>
+    <details><summary>Kann ich Arbeitsblätter ausfüllen?</summary><p>Ja. Wähle im Generator „Arbeitsblatt ausfüllen“ und lade ein PDF oder ein Foto hoch. Tippe auf die Stelle, an der du schreiben willst, und tippe deinen Text ein – er erscheint dort in Handschrift. Die Felder kannst du verschieben und größer oder kleiner ziehen. In GoodNotes ist das Arbeitsblatt dann das Papier, und deine Schrift liegt radierbar darüber.</p></details>
     <details><summary>Welches Papier gibt es?</summary><p>Die GoodNotes-Vorlagen in A4: liniert schmal, liniert breit, kariert, gepunktet und blanko, jeweils in Weiß, Gelb oder Dunkel.</p></details>
     <details><summary>Funktioniert das auf dem iPad und am Handy?</summary><p>Ja, in jedem aktuellen Browser – Safari auf dem iPad, Chrome, Edge oder Firefox am Computer und auf dem Handy.</p></details>
     <details><summary>Klappt der GoodNotes-Import auch am PC?</summary><p>GoodNotes-Dateien lassen sich am iPad, iPhone und Mac importieren. GoodNotes für Windows und im Browser nimmt .goodnotes-Dateien nicht an – dort nimm einfach das PDF.</p></details>
@@ -349,7 +410,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
     <h3>Kurz gesagt</h3>
     <p>Schriftly verarbeitet deine Texte ausschließlich in deinem Browser. Texte, Einstellungen und deine aufgenommene Handschrift werden nicht an uns oder Dritte übertragen. Es gibt keine Cookies, kein Tracking, keine Werbung und kein Konto.</p>
     <h3>Speicherung auf deinem Gerät</h3>
-    <p>Damit deine Einstellungen und deine eigene Handschrift beim nächsten Besuch noch da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage). Diese Daten verlassen dein Gerät nicht. Du kannst sie jederzeit löschen, indem du die Websitedaten in deinem Browser entfernst oder in der Handschrift-Aufnahme „Alles löschen“ wählst.</p>
+    <p>Damit deine Einstellungen, deine eigene Handschrift und ein hochgeladenes Arbeitsblatt samt Feldern beim nächsten Besuch noch da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage und IndexedDB). Diese Daten verlassen dein Gerät nicht. Du kannst sie jederzeit löschen, indem du die Websitedaten in deinem Browser entfernst oder in der Handschrift-Aufnahme „Alles löschen“ wählst.</p>
     <h3>Hosting und Server-Logfiles</h3>
     <p>Die Seite wird bei <span class="blank">Name und Anschrift des Hosting-Anbieters</span> gehostet. Beim Aufruf verarbeitet der Anbieter technisch notwendige Daten wie IP-Adresse, Zeitpunkt und aufgerufene Datei, um die Seite auszuliefern und vor Angriffen zu schützen (Art. 6 Abs. 1 lit. f DSGVO). <span class="blank">Speicherdauer der Logfiles laut Anbieter</span></p>
     <h3>Deine Rechte</h3>
@@ -378,7 +439,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   <path d="M12 52c5-3 9-1 13-3" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/>
 </svg>Schriftly</b>
     <div class="links"><a href="#generator">Generator</a><a href="#fragen">Fragen</a><a href="#impressum">Impressum</a><a href="#datenschutz">Datenschutz</a></div>
-    <p>Handschriften aus der Sammlung UJIpenchars2 (F. Prat, M. Castro, D. Llorens, A. Marzal, J. Vilar; CC BY 4.0, doi:10.24432/C5FG8S), aufbereitet von Schriftbot (MIT). Weitere Schriften: EMS Felix (Sheldon B. Michaels, SIL Open Font License) und Hershey Script aus dem Paket hersheytext (MIT). Papiermaße und GoodNotes-Format nach Schriftbot (MIT) und goodnotes-codec (MIT). GoodNotes, Notes Plus und Notability sind Marken ihrer jeweiligen Inhaber; Schriftly ist mit ihnen nicht verbunden.</p>
+    <p>Handschriften aus der Sammlung UJIpenchars2 (F. Prat, M. Castro, D. Llorens, A. Marzal, J. Vilar; CC BY 4.0, doi:10.24432/C5FG8S), aufbereitet von Schriftbot (MIT). Weitere Schriften: EMS Felix (Sheldon B. Michaels, SIL Open Font License) und Hershey Script aus dem Paket hersheytext (MIT). Papiermaße und GoodNotes-Format nach Schriftbot (MIT) und goodnotes-codec (MIT). PDFs werden mit pdf.js von Mozilla gelesen (Apache License 2.0, mit Schriften von Foxit und Liberation). GoodNotes, Notes Plus und Notability sind Marken ihrer jeweiligen Inhaber; Schriftly ist mit ihnen nicht verbunden.</p>
   </div>
 </footer>
 
@@ -410,7 +471,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
       <button class="exp" id="xGn" type="button"><span class="ic" style="background:#5856d6">GN</span><span><b>GoodNotes</b><small>Jeder Strich radierbar – zum Öffnen am iPad, iPhone oder Mac</small></span></button>
       <button class="exp" id="xPdf" type="button"><span class="ic" style="background:#ff3b30">PDF</span><span><b>PDF</b><small>Für Notes Plus, Notability, PDF Expert und andere</small></span></button>
       <label class="tg"><span>Buchstaben als Stift-Anmerkungen (in vielen Apps radierbar)</span><input type="checkbox" id="annot" checked></label>
-      <label class="tg"><span>Papier mit ins PDF</span><input type="checkbox" id="withPaper" checked></label>
+      <label class="tg"><span id="withPaperLabel">Papier mit ins PDF</span><input type="checkbox" id="withPaper" checked></label>
       <button class="exp" id="xPng" type="button"><span class="ic" style="background:#34c759">PNG</span><span><b>Bild</b><small>Eine Seite als PNG, mehrere Seiten als ZIP</small></span></button>
     </div>
     <div id="status" role="status"></div>
@@ -444,7 +505,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

@@ -44,7 +44,7 @@ const SAMPLE = `# Die Französische Revolution
 Im Jahr 1789 begann in Frankreich eine Revolution, die ganz Europa verändern sollte. Der Staat war hoch verschuldet, und die Bauern litten unter Abgaben und schlechten Ernten.
 
 Am 14. Juli stürmten die Pariser die Bastille. Wenig später erklärte die Nationalversammlung die Menschen- und Bürgerrechte: Freiheit, Gleichheit und Brüderlichkeit.`;
-const DEF = { font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, space: 100, pen: 0.45, ink: INKS[0], seed: 7, text: SAMPLE, annot: true, withPaper: true };
+const DEF = { mode: 'text', font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, space: 100, pen: 0.45, ink: INKS[0], seed: 7, text: SAMPLE, annot: true, withPaper: true };
 
 // ---------- Speicher (darf fehlen) ----------
 const store = {
@@ -128,9 +128,11 @@ function layout(o) {
   const rnd = mulberry(o.seed * 9973 + 1);
   const N = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.732;
   const m = o.mess / 100, font = FONTS.find(f => f.id === o.font), join = font?.join, real = font?.real || o.font === 'own';
-  const { first, step } = lineSpec(o);
-  const xh = step * o.size / 100 * (font?.scale || 1), k = xh / 100;
-  const left = 15, right = PW - 12, bottom = PH - 10;
+  // o.area: eigener Bereich (Feld auf einem Arbeitsblatt) mit { left, right, first, step, xh } in mm, ohne Seitenumbruch
+  const A = o.area;
+  const { first, step } = A || lineSpec(o);
+  const xh = A ? A.xh : step * o.size / 100 * (font?.scale || 1), k = xh / 100;
+  const left = A ? A.left : 15, right = A ? A.right : PW - 12, bottom = A ? Infinity : PH - 10;
   const spaceW = 0.85 * xh * o.space / 100;
   const pages = [[]];
   let line = 0, base = 0, slope = 0, wave = 0, x = left, used = false;
@@ -248,6 +250,7 @@ function renderPage(canvas, page, o, withPaper = true) {
 let pageNo = 0, pageCount = 1, zoom = false;
 function renderAll() {
   if (!F) return;
+  if (S.mode === 'blatt') return renderWs();
   const pages = layout(S);
   pageCount = pages.length;
   pageNo = Math.min(pageNo, pageCount - 1);
@@ -332,10 +335,12 @@ function inkList() {
   $('inkPick').oninput = e => { S.ink = e.target.value; schedule(); };
   $('inkPick').onchange = () => inkList();
 }
-function showTab(id) {
+function showTab(id, noScroll) {
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === id);
-  for (const t of ['text', 'font', 'paper', 'fine']) $('tab-' + t).hidden = t !== id;
-  const top = $('tab-' + id).getBoundingClientRect().top;
+  const panel = id === 'text' && S.mode === 'blatt' ? 'blatt' : id;
+  for (const t of ['text', 'blatt', 'font', 'paper', 'fine']) $('tab-' + t).hidden = t !== panel;
+  if (noScroll) return;
+  const top = $('tab-' + panel).getBoundingClientRect().top;
   if (top < 110) scrollBy(0, top - 130);
 }
 const fmt = { gap: v => `${String(v).replace('.', ',')} mm`, size: v => `${v} %`, mess: v => `${v} %`, space: v => `${v} %`, pen: v => `${Number(v).toFixed(2).replace('.', ',')} mm` };
@@ -360,8 +365,8 @@ function bind() {
     catch { $('txt').focus(); $('paste').textContent = 'Lange tippen → Einsetzen'; setTimeout(() => { $('paste').textContent = 'Einfügen'; }, 3000); }
   };
   $('clear').onclick = () => { $('txt').value = ''; S.text = ''; schedule(); $('txt').focus(); };
-  $('prevPage').onclick = () => { pageNo = Math.max(0, pageNo - 1); renderAll(); };
-  $('nextPage').onclick = () => { pageNo = Math.min(pageCount - 1, pageNo + 1); renderAll(); };
+  $('prevPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.max(0, pageNo - 1); renderAll(); };
+  $('nextPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.min(pageCount - 1, pageNo + 1); renderAll(); };
   $('zoom').onclick = () => { zoom = !zoom; $('desk').classList.toggle('zoom', zoom); $('zoom').textContent = zoom ? 'Ganze Seite' : 'Vergrößern'; $('desk').scrollTop = 0; renderAll(); };
   $('shuffle').onclick = () => { S.seed = (S.seed * 31 + 17) % 100003; schedule(); };
   paperList(); inkList();
@@ -401,13 +406,15 @@ async function saveFile(name, blob, fallbackName) {
   return { ok: true, name };
 }
 function baseName() {
+  if (S.mode === 'blatt' && WS.pages.length) return WS.name || 'Arbeitsblatt';
   const first = normText(S.text).split('\n').find(l => l.trim()) || 'Handschrift';
   return first.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 40).trim() || 'Handschrift';
 }
 
 // ---------- PDF ----------
 const n2 = v => (Math.round(v * 100) / 100).toString();
-const X = x => n2(x * PT), Y = y => n2((PH - y) * PT);
+let pageH = PH; // Höhe der Seite, die gerade geschrieben wird (Arbeitsblätter können andere Maße haben)
+const X = x => n2(x * PT), Y = y => n2((pageH - y) * PT);
 const rgbOf = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 const rgbStr = h => rgbOf(h).map(n2).join(' ');
 function pathOps(pts) {
@@ -463,15 +470,25 @@ async function pdfBytes(objs) {
   push(te.encode(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info 2 0 R >>\nstartxref\n${xref}\n%%EOF\n`));
   return new Blob(chunks, { type: 'application/pdf' });
 }
-// opts: { lines: bool, ink: 'none' | 'content' | 'annot', plain: bool (unkomprimiert, für GoodNotes-Papier) }
+// opts: { lines: bool, ink: 'none' | 'content' | 'annot', plain: bool (unkomprimiert, für GoodNotes-Papier),
+//         bg: [{ w, h, iw, ih, jpeg }] je Seite – Arbeitsblatt als Hintergrundbild statt Papier (lines = Bild mit ausgeben) }
 async function buildPdf(pages, o, opts) {
   const hex = 'FEFF' + [...baseName()].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
   const objs = ['', `<< /Title <${hex}> /Creator (Schriftly) /Producer (Schriftly) >>`, ''];
   const pageRefs = [];
-  const W = n2(PW * PT), H = n2(PH * PT), wpt = n2(o.pen * PT), col = rgbStr(o.ink);
+  const wpt = n2(o.pen * PT), col = rgbStr(o.ink);
   const inkHead = `${col} RG ${wpt} w 1 J 1 j\n`;
-  for (const page of pages) {
-    let content = paperOps(o, opts.lines);
+  for (const [pi, page] of pages.entries()) {
+    const bg = opts.bg?.[pi];
+    pageH = bg ? bg.h : PH;
+    const W = n2((bg ? bg.w : PW) * PT), H = n2(pageH * PT);
+    let content = '', res = '';
+    if (!bg) content = paperOps(o, opts.lines);
+    else if (opts.lines) {
+      objs.push({ dict: `/Type /XObject /Subtype /Image /Width ${bg.iw} /Height ${bg.ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`, data: bg.jpeg });
+      res = `/XObject << /Im0 ${objs.length} 0 R >> `;
+      content = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q\n`;
+    }
     const annots = [];
     if (opts.ink === 'content') content += inkHead + page.map(g => g.map(pathOps).join('')).join('') + 'S\n';
     const pageId = objs.length + 1;
@@ -491,9 +508,10 @@ async function buildPdf(pages, o, opts) {
         objs.push(`<< /Type /Annot /Subtype /Ink /Rect [${rect}] /InkList [${ink}] /C [${col}] /CA 1 /BS << /W ${wpt} /S /S >> /F 4 /P ${pageId} 0 R /T (Schriftly) /AP << /N ${apId} 0 R >> >>`);
       }
     }
-    objs[pageId - 1] = `<< /Type /Page /Parent 3 0 R /MediaBox [0 0 ${W} ${H}] /Resources << >> /Contents ${contentId} 0 R${annots.length ? ` /Annots [${annots.map(a => a + ' 0 R').join(' ')}]` : ''} >>`;
+    objs[pageId - 1] = `<< /Type /Page /Parent 3 0 R /MediaBox [0 0 ${W} ${H}] /Resources << ${res}>> /Contents ${contentId} 0 R${annots.length ? ` /Annots [${annots.map(a => a + ' 0 R').join(' ')}]` : ''} >>`;
     pageRefs.push(pageId);
   }
+  pageH = PH;
   objs[0] = '<< /Type /Catalog /Pages 3 0 R >>';
   objs[2] = `<< /Type /Pages /Kids [${pageRefs.map(p => p + ' 0 R').join(' ')}] /Count ${pageRefs.length} >>`;
   return pdfBytes(objs);
@@ -629,29 +647,32 @@ const GN = (() => {
     return cmds;
   }
   // Aufbau wie eine aus GoodNotes exportierte Notiz: Dokument, Papier-Anhang, Papier-Vorlage, Seiten, Suchindex, Vorschaubild.
-  function build(pages, o, paperPdf, title, thumb) {
+  // papers: [{ pdf, w, h }] – ein Papier für alle Seiten (normaler Text) oder eins je Seite (Arbeitsblatt, w/h in mm).
+  function build(pages, o, papers, title, thumb) {
     const now = Date.now(), device = rand63();
     let clock = 2000000000000n + BigInt(rand32() & 0xfffffff);
     const tick = () => (clock += 1n + BigInt(rand32() & 15));
-    const did = uuid(), folder = uuid(), aid = uuid(), fileId = uuid(), tid = uuid();
-    const size = [PW * U, PH * U];
+    const did = uuid(), folder = uuid();
+    const atts = papers.map(p => ({ ...p, aid: uuid(), fileId: uuid(), tid: uuid() }));
     const ink = [...rgbOf(o.ink), 1];
     const events = [];
     // Dokument
     events.push([s(1, did), s(30, [s(1, did), s(2, lww(title, 1)), s(3, lww(folder, 1)), s(6, lww('P', 1)), s(7, lww(folder, 1)), s(9, 'auto'),
       d(10, now), s(11, uuid()), v(13, device), v(14, tick()), s(17, ''), s(18, ''), s(19, [s(2, stamp(1))]), v(20, SCHEMA)])]);
-    // Papier als PDF-Anhang
-    events.push([s(1, aid), s(6, [s(1, aid), s(2, fileId), v(5, paperPdf.length), s(6, did), d(10, now), s(11, uuid()),
-      s(12, [v(1, 1), v(2, 1)]), v(14, device), v(15, tick()), v(16, SCHEMA)])]);
-    // Papier-Vorlage, die alle Seiten benutzen
-    events.push([s(1, tid), s(2, [s(1, did), s(2, tid), s(4, aid), v(5, 1), s(8, point(...size)), d(10, now), s(11, uuid()),
-      s(12, [s(2, stamp(1))]), s(13, [s(2, stamp(1))]), v(15, device), v(16, tick()), s(17, [s(2, stamp(1))]), s(19, [s(2, stamp(1))]), v(21, SCHEMA)])]);
+    for (const { aid, fileId, tid, pdf, w, h } of atts) {
+      // Papier als PDF-Anhang
+      events.push([s(1, aid), s(6, [s(1, aid), s(2, fileId), v(5, pdf.length), s(6, did), d(10, now), s(11, uuid()),
+        s(12, [v(1, 1), v(2, 1)]), v(14, device), v(15, tick()), v(16, SCHEMA)])]);
+      // Papier-Vorlage, die die Seiten benutzen
+      events.push([s(1, tid), s(2, [s(1, did), s(2, tid), s(4, aid), v(5, 1), s(8, point(w * U, h * U)), d(10, now), s(11, uuid()),
+        s(12, [s(2, stamp(1))]), s(13, [s(2, stamp(1))]), v(15, device), v(16, tick()), s(17, [s(2, stamp(1))]), s(19, [s(2, stamp(1))]), v(21, SCHEMA)])]);
+    }
     // Seiten
     let key = null, seq = BigInt(now);
     const notes = [];
     const canvas = [s(2, [s(1, rgba([0.8667, 0.8667, 0.8667, 1])), s(2, rgba([1, 1, 1, 1]))])];
-    for (const page of pages) {
-      const pid = uuid(), nid = uuidPlus(pid);
+    for (const [pi, page] of pages.entries()) {
+      const pid = uuid(), nid = uuidPlus(pid), tid = atts[Math.min(pi, atts.length - 1)].tid;
       key = nextKey(key);
       events.push([s(1, pid), s(54, [s(1, did), s(2, pid), s(3, lww(tid, 1)), s(4, lww(key, 1)), d(10, now), s(11, uuid()),
         v(13, device), v(14, tick()), v(15, SCHEMA), s(17, [s(1, canvas), s(2, stamp(1))])])]);
@@ -667,17 +688,17 @@ const GN = (() => {
       notes.push([nid, records]);
     }
     // Suchindex für den Anhang
-    events.push([s(1, aid), s(105, [s(2, did), s(3, aid), d(10, now), s(11, uuid()), v(13, device), v(14, tick()), v(15, SCHEMA)])]);
+    for (const { aid } of atts) events.push([s(1, aid), s(105, [s(2, did), s(3, aid), d(10, now), s(11, uuid()), v(13, device), v(14, tick()), v(15, SCHEMA)])]);
     return zip([
       ['document.info.pb', new Uint8Array()],
-      ['index.search.pb', delimited([[s(1, aid), s(2, `search/${aid}`), v(3, 1)]])],
+      ['index.search.pb', delimited(atts.map(({ aid }) => [s(1, aid), s(2, `search/${aid}`), v(3, 1)]))],
       ['index.notes.pb', delimited(notes.map(([nid]) => [s(1, nid), s(2, `notes/${nid}`)]))],
-      [`search/${aid}`, Uint8Array.from([4, 0x10, 1, 0x1a, 0])],
+      ...atts.map(({ aid }) => [`search/${aid}`, Uint8Array.from([4, 0x10, 1, 0x1a, 0])]),
       ...notes.map(([nid, records]) => [`notes/${nid}`, delimited(records)]),
       ['index.events.pb', delimited(events)],
       ...(thumb ? [['thumbnail.jpg', thumb]] : []),
-      ['index.attachments.pb', delimited([[s(1, aid), s(2, `attachments/${fileId}`)]])],
-      [`attachments/${fileId}`, paperPdf],
+      ['index.attachments.pb', delimited(atts.map(({ aid, fileId }) => [s(1, aid), s(2, `attachments/${fileId}`)]))],
+      ...atts.map(({ fileId, pdf }) => [`attachments/${fileId}`, pdf]),
       ['schema.pb', encode([v(1, SCHEMA)])],
     ]);
   }
@@ -736,26 +757,44 @@ async function run(btn, job) {
   finally { busy = false; btn.disabled = false; b.textContent = old; }
 }
 async function exportGoodnotes() {
+  if (S.mode === 'blatt') {
+    if (wsNeedSheet()) return;
+    const ink = wsInk(), bgs = await wsBackgrounds(), papers = [];
+    for (const bg of bgs) papers.push({ pdf: new Uint8Array(await (await buildPdf([[]], S, { lines: true, ink: 'none', plain: true, bg: [bg] })).arrayBuffer()), w: bg.w, h: bg.h });
+    const tc = document.createElement('canvas');
+    tc.width = 353; tc.height = Math.round(353 * WS.pages[0].h / WS.pages[0].w);
+    wsRender(tc, 0);
+    const thumb = new Uint8Array(await (await new Promise(r => tc.toBlob(r, 'image/jpeg', 0.8))).arrayBuffer());
+    const name = baseName() + '.goodnotes';
+    return report(await saveFile(name, new Blob([GN.build(ink, S, papers, baseName(), thumb)], { type: 'application/octet-stream' }), name + '.zip'), 'gn');
+  }
   const pages = layout(S);
   const paper = new Uint8Array(await (await buildPdf([[]], S, { lines: true, ink: 'none', plain: true })).arrayBuffer());
   const tc = document.createElement('canvas');
   tc.width = 353; tc.height = 499;
   renderPage(tc, pages[0], S, true);
   const thumb = new Uint8Array(await (await new Promise(r => tc.toBlob(r, 'image/jpeg', 0.8))).arrayBuffer());
-  const data = GN.build(pages, S, paper, baseName(), thumb);
+  const data = GN.build(pages, S, [{ pdf: paper, w: PW, h: PH }], baseName(), thumb);
   const name = baseName() + '.goodnotes';
   report(await saveFile(name, new Blob([data], { type: 'application/octet-stream' }), name + '.zip'), 'gn');
 }
 async function exportPdf() {
+  if (S.mode === 'blatt') {
+    if (wsNeedSheet()) return;
+    const blob = await buildPdf(wsInk(), S, { lines: S.withPaper, ink: S.annot ? 'annot' : 'content', bg: await wsBackgrounds() });
+    return report(await saveFile(baseName() + '.pdf', blob), 'pdf');
+  }
   const blob = await buildPdf(layout(S), S, { lines: S.withPaper, ink: S.annot ? 'annot' : 'content' });
   report(await saveFile(baseName() + '.pdf', blob), 'pdf');
 }
 async function exportPng() {
-  const pages = layout(S), files = [];
+  const blatt = S.mode === 'blatt';
+  if (blatt && wsNeedSheet()) return;
+  const pages = blatt ? WS.pages : layout(S), files = [];
   for (const [i, pg] of pages.entries()) {
     const cv = document.createElement('canvas');
-    cv.width = 1654; cv.height = 2339;
-    renderPage(cv, pg, S, true);
+    if (blatt) { cv.width = Math.round(pg.w / PW * 1654); cv.height = Math.round(cv.width * pg.h / pg.w); wsRender(cv, i); }
+    else { cv.width = 1654; cv.height = 2339; renderPage(cv, pg, S, true); }
     const b = await new Promise(r => cv.toBlob(r, 'image/png'));
     files.push([`${baseName()}${pages.length > 1 ? ' ' + (i + 1) : ''}.png`, new Uint8Array(await b.arrayBuffer())]);
     cv.width = cv.height = 0;
@@ -764,6 +803,276 @@ async function exportPng() {
     ? await saveFile(files[0][0], new Blob([files[0][1]], { type: 'image/png' }))
     : await saveFile(baseName() + ' Bilder.zip', new Blob([zip(files)], { type: 'application/zip' }));
   report(r, 'png');
+}
+
+// ---------- Arbeitsblatt ausfüllen ----------
+// Ein hochgeladenes PDF oder Foto wird das Papier. Auf jede Stelle kann man tippen und dort ein Textfeld anlegen,
+// das in Handschrift erscheint. Felder in mm ab oben links der jeweiligen Seite: { id, page, x, y, w, h, size, text, seed }.
+// Gespeichert wird alles im Browser (IndexedDB „schriftlytest“), nichts wird hochgeladen.
+const WS = { name: '', pages: [], fields: [], sel: null };
+const WS_MAX_PAGES = 30, WS_DPI = 200, WS_MAXPX = 2800;
+const idb = (() => {
+  let db = null;
+  const open = () => db ||= new Promise((res, rej) => {
+    const r = indexedDB.open('schriftlytest', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('blatt');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  const tx = async (mode, fn) => {
+    const d = await open();
+    return new Promise((res, rej) => { const t = d.transaction('blatt', mode), q = fn(t.objectStore('blatt')); t.oncomplete = () => res(q.result); t.onerror = () => rej(t.error); });
+  };
+  return { get: k => tx('readonly', st => st.get(k)).catch(() => null), set: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => { }) };
+})();
+let wsSaveT = 0;
+const wsSave = () => { clearTimeout(wsSaveT); wsSaveT = setTimeout(() => idb.set('felder', WS.fields), 400); };
+const loadImg = blob => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('Bild lässt sich nicht öffnen')); im.src = URL.createObjectURL(blob); });
+const canvasJpeg = cv => new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88));
+async function pageFromCanvas(cv, w, h) {
+  const blob = await canvasJpeg(cv);
+  return { w, h, iw: cv.width, ih: cv.height, blob, img: await loadImg(blob) };
+}
+function whiteCanvas(w, h) {
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+  return [cv, ctx];
+}
+let pdfjs = null;
+async function pdfPages(file, progress) {
+  if (!pdfjs) {
+    pdfjs = await import('./pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.min.mjs', document.baseURI).href;
+  }
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: 'pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: 'pdfjs/standard_fonts/', isEvalSupported: false }).promise;
+  const out = [], n = Math.min(doc.numPages, WS_MAX_PAGES);
+  for (let i = 1; i <= n; i++) {
+    progress(`Seite ${i} von ${n} wird gelesen …`);
+    const pg = await doc.getPage(i), vp1 = pg.getViewport({ scale: 1 });
+    const vp = pg.getViewport({ scale: Math.min(WS_DPI / 72, WS_MAXPX / Math.max(vp1.width, vp1.height)) });
+    const [cv, ctx] = whiteCanvas(Math.round(vp.width), Math.round(vp.height));
+    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+    out.push(await pageFromCanvas(cv, vp1.width * PTMM, vp1.height * PTMM));
+    cv.width = cv.height = 0;
+  }
+  doc.destroy();
+  return { pages: out, cut: doc.numPages > n };
+}
+// Foto: so breit wie ein A4-Blatt (quer: so breit wie A4 quer), Höhe nach Seitenverhältnis
+async function photoPage(file) {
+  const im = await loadImg(file);
+  const sc = Math.min(1, WS_MAXPX / Math.max(im.naturalWidth, im.naturalHeight));
+  const [cv, ctx] = whiteCanvas(Math.round(im.naturalWidth * sc), Math.round(im.naturalHeight * sc));
+  ctx.drawImage(im, 0, 0, cv.width, cv.height);
+  URL.revokeObjectURL(im.src);
+  const w = cv.width > cv.height ? PH : PW;
+  return pageFromCanvas(cv, w, w * cv.height / cv.width);
+}
+async function wsUpload(file) {
+  if (!file) return;
+  const info = $('wsInfo'), say = t => { info.textContent = t; info.hidden = !t; };
+  const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (!pdf && !/^image\//.test(file.type) && !/\.(jpe?g|png|heic|heif|webp|gif)$/i.test(file.name)) return say('Bitte ein PDF oder ein Foto wählen.');
+  say('Arbeitsblatt wird geladen …');
+  try {
+    const r = pdf ? await pdfPages(file, say) : { pages: [await photoPage(file)] };
+    if (!r.pages.length) return say('In diesem PDF sind keine Seiten.');
+    WS.name = file.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 40) || 'Arbeitsblatt';
+    WS.pages = r.pages; WS.fields = []; WS.sel = null; pageNo = 0; wsEditState(null);
+    idb.set('seiten', { name: WS.name, pages: WS.pages.map(({ img, ...p }) => p) });
+    idb.set('felder', []);
+    say(r.cut ? `Es werden nur die ersten ${WS_MAX_PAGES} Seiten gezeigt.` : '');
+    wsPanel(); renderAll();
+  } catch (e) {
+    console.error(e);
+    say('Das Arbeitsblatt ließ sich nicht öffnen. ' + (pdf ? 'Ist das PDF vielleicht mit einem Passwort geschützt?' : 'Versuch es mit einem anderen Foto (JPG oder PNG).'));
+  }
+}
+async function wsRestore() {
+  const [saved, fields] = await Promise.all([idb.get('seiten'), idb.get('felder')]);
+  if (!saved?.pages?.length) return;
+  try {
+    WS.pages = await Promise.all(saved.pages.map(async p => ({ ...p, img: await loadImg(p.blob) })));
+    WS.name = saved.name || 'Arbeitsblatt';
+    WS.fields = Array.isArray(fields) ? fields.filter(f => f && f.page < WS.pages.length) : [];
+  } catch { WS.pages = []; }
+}
+const wsField = id => WS.fields.find(f => f.id === id);
+function fieldXh(fl) { return fl.size * 0.42 * (FONTS.find(f => f.id === S.font)?.scale || 1); }
+// Buchstaben eines Felds (gleiches Layout wie der normale Text, nur im Rechteck des Felds)
+function fieldGlyphs(fl) {
+  if (!fl.text.trim()) return [];
+  const pages = layout({ ...S, text: fl.text, seed: fl.seed, area: { left: fl.x + 0.8, right: fl.x + fl.w - 0.8, first: fl.y + fl.size * 0.72, step: fl.size, xh: fieldXh(fl) } });
+  const glyphs = pages.flat();
+  // Feld wächst mit, wenn der Text nicht hineinpasst
+  let bottom = 0;
+  for (const g of glyphs) for (const st of g) for (const [, y] of st) bottom = Math.max(bottom, y);
+  const need = bottom - fl.y + fl.size * 0.15;
+  if (need > fl.h) fl.h = need;
+  return glyphs;
+}
+const wsInk = () => WS.pages.map((_, i) => WS.fields.filter(f => f.page === i).flatMap(fieldGlyphs));
+function renderWs() {
+  const has = WS.pages.length > 0;
+  $('sheetWrap').hidden = !has;
+  $('wsEmpty').hidden = has;
+  $('wsEdit').hidden = !has;
+  $('sampleNote').hidden = true;
+  pageCount = Math.max(1, WS.pages.length);
+  pageNo = Math.min(pageNo, pageCount - 1);
+  $('count').textContent = has ? `Seite ${pageNo + 1} von ${pageCount}` : 'Kein Arbeitsblatt';
+  $('prevPage').disabled = pageNo === 0;
+  $('nextPage').disabled = pageNo >= pageCount - 1;
+  if (!has) return;
+  const pg = WS.pages[pageNo], desk = $('desk'), cv = $('sheet');
+  const aw = desk.clientWidth - 36, ah = desk.clientHeight - 36;
+  const w = zoom ? Math.max(120, aw) : Math.max(120, Math.min(aw, ah * pg.w / pg.h));
+  cv.style.width = w + 'px'; cv.style.height = w * pg.h / pg.w + 'px';
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), pw = Math.round(w * dpr), ph = Math.round(pw * pg.h / pg.w);
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  const ctx = cv.getContext('2d'), f = cv.width / pg.w;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(pg.img, 0, 0, cv.width, cv.height);
+  drawInk(ctx, WS.fields.filter(fl => fl.page === pageNo).flatMap(fieldGlyphs), S, f);
+  wsLayer();
+}
+// Rahmen über den Feldern (zum Antippen, Verschieben, Größe ändern)
+const wsEls = new Map();
+function wsLayer() {
+  const layer = $('wsLayer'), pg = WS.pages[pageNo];
+  const here = WS.fields.filter(fl => fl.page === pageNo);
+  for (const [id, el] of wsEls) if (!here.some(fl => fl.id === id)) { el.remove(); wsEls.delete(id); }
+  for (const fl of here) {
+    let el = wsEls.get(fl.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'wf'; el.dataset.id = fl.id;
+      el.innerHTML = '<span class="wf-h" title="Größe ändern"></span>';
+      layer.append(el); wsEls.set(fl.id, el);
+    }
+    Object.assign(el.style, { left: fl.x / pg.w * 100 + '%', top: fl.y / pg.h * 100 + '%', width: fl.w / pg.w * 100 + '%', height: fl.h / pg.h * 100 + '%' });
+    el.classList.toggle('sel', WS.sel === fl.id);
+    el.classList.toggle('empty', !fl.text.trim());
+  }
+}
+function wsSelect(id, focus) {
+  const prev = WS.sel && wsField(WS.sel);
+  if (prev && prev.id !== id && !prev.text.trim()) WS.fields = WS.fields.filter(f => f !== prev);
+  WS.sel = id;
+  const fl = id && wsField(id);
+  wsEditState(fl);
+  if (fl) {
+    $('wsText').value = fl.text;
+    if (focus) $('wsText').focus({ preventScroll: true });
+  } else $('wsText').blur();
+  wsSave(); renderAll();
+}
+// Das Eingabefeld unter der Vorschau bleibt stehen (sonst springt das Blatt), ist aber ohne gewähltes Feld gesperrt
+function wsEditState(fl) {
+  $('wsText').disabled = !fl;
+  $('wsText').placeholder = fl ? 'Was soll hier stehen?' : 'Tippe zuerst auf eine Stelle im Blatt, an der du schreiben willst.';
+  if (!fl) $('wsText').value = '';
+  for (const id of ['wsSmaller', 'wsBigger', 'wsDel', 'wsDone']) $(id).disabled = !fl;
+}
+function wsBind() {
+  const layer = $('wsLayer');
+  const pgMM = () => WS.pages[pageNo];
+  let drag = null, dragged = false;
+  // Tippen auf eine freie Stelle: neues Feld dort anlegen
+  layer.addEventListener('click', e => {
+    if (dragged) { dragged = false; return; }
+    const fe = e.target.closest('.wf');
+    if (fe) { wsSelect(fe.dataset.id, true); return; }
+    const pg = pgMM(), r = layer.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width * pg.w, py = (e.clientY - r.top) / r.height * pg.h;
+    const size = WS.lastSize || 8;
+    const x = Math.max(0, px - 1), y = Math.max(0, Math.min(pg.h - size, py - size * 0.6));
+    const fl = { id: Math.random().toString(36).slice(2, 10), page: pageNo, x, y, w: Math.max(15, Math.min(90, pg.w - x - 6)), h: size, size, text: '', seed: Math.floor(Math.random() * 100000) };
+    WS.fields.push(fl);
+    wsSelect(fl.id, true);
+  });
+  layer.addEventListener('pointerdown', e => {
+    dragged = false;
+    const fe = e.target.closest('.wf');
+    if (!fe) return;
+    const fl = wsField(fe.dataset.id), r = layer.getBoundingClientRect();
+    drag = { fl, size: !!e.target.closest('.wf-h'), sx: e.clientX, sy: e.clientY, k: pgMM().w / r.width, o: { x: fl.x, y: fl.y, w: fl.w, h: fl.h }, moved: false };
+    fe.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  layer.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = (e.clientX - drag.sx) * drag.k, dy = (e.clientY - drag.sy) * drag.k, { fl, o } = drag, pg = pgMM();
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return;
+    if (!drag.moved) { drag.moved = true; if (WS.sel !== fl.id) wsSelect(fl.id, false); }
+    if (drag.size) {
+      fl.w = Math.max(8, Math.min(pg.w - fl.x, o.w + dx));
+      fl.h = Math.max(fl.size * 0.8, Math.min(pg.h - fl.y, o.h + dy));
+    } else {
+      fl.x = Math.max(-fl.w + 5, Math.min(pg.w - 5, o.x + dx));
+      fl.y = Math.max(0, Math.min(pg.h - 4, o.y + dy));
+    }
+    schedule();
+  });
+  const end = () => { if (drag?.moved) { dragged = true; wsSave(); } drag = null; };
+  layer.addEventListener('pointerup', end);
+  layer.addEventListener('pointercancel', end);
+  $('wsText').addEventListener('input', e => { const fl = wsField(WS.sel); if (!fl) return; fl.text = e.target.value; wsSave(); schedule(); });
+  $('wsText').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); wsSelect(null); } });
+  const resize = d => () => { const fl = wsField(WS.sel); if (!fl) return; fl.size = Math.max(3, Math.min(25, Math.round((fl.size + d) * 2) / 2)); WS.lastSize = fl.size; fl.h = Math.max(fl.h, fl.size); wsSave(); schedule(); };
+  $('wsSmaller').onclick = resize(-0.5);
+  $('wsBigger').onclick = resize(0.5);
+  $('wsDel').onclick = () => { WS.fields = WS.fields.filter(f => f.id !== WS.sel); wsSelect(null); };
+  $('wsDone').onclick = () => wsSelect(null);
+  for (const id of ['wsFile', 'wsFile2']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; wsUpload(f); };
+  // Am Computer: Datei auf die Vorschau ziehen
+  $('desk').addEventListener('dragover', e => { if (S.mode === 'blatt') e.preventDefault(); });
+  $('desk').addEventListener('drop', e => { if (S.mode !== 'blatt') return; e.preventDefault(); wsUpload(e.dataTransfer.files[0]); });
+  let armed = 0;
+  $('wsClear').onclick = () => {
+    if (Date.now() - armed > 3000) { armed = Date.now(); $('wsClear').textContent = 'Wirklich alle Felder löschen?'; setTimeout(() => { $('wsClear').textContent = 'Alle Felder löschen'; }, 3000); return; }
+    WS.fields = []; WS.sel = null; wsEditState(null); $('wsClear').textContent = 'Alle Felder löschen'; wsSave(); renderAll();
+  };
+  for (const b of $('mode').children) b.onclick = () => setMode(b.dataset.m);
+}
+function wsPanel() {
+  const has = WS.pages.length > 0;
+  $('wsLoaded').hidden = !has;
+  if (has) $('wsName').textContent = `${WS.name} · ${WS.pages.length} ${WS.pages.length === 1 ? 'Seite' : 'Seiten'}`;
+}
+function setMode(m) {
+  S.mode = m === 'blatt' ? 'blatt' : 'text';
+  const blatt = S.mode === 'blatt';
+  for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.m === S.mode);
+  $('tabs').querySelector('[data-tab=paper]').hidden = blatt;
+  $('tabs').querySelector('[data-tab=text]').textContent = blatt ? 'Blatt' : 'Text';
+  $('size').closest('.sl').hidden = blatt;
+  $('wsLayer').hidden = !blatt;
+  if (!blatt) { $('sheetWrap').hidden = false; $('wsEmpty').hidden = true; $('wsEdit').hidden = true; if (WS.sel) wsSelect(null); }
+  wsEditState(WS.sel && wsField(WS.sel));
+  $('withPaperLabel').textContent = blatt ? 'Arbeitsblatt mit ins PDF (aus: nur deine Schrift, z. B. zum Bedrucken des echten Blatts)' : 'Papier mit ins PDF';
+  const cur = $('tabs').querySelector('[aria-selected=true]')?.dataset.tab;
+  showTab(blatt && cur === 'paper' ? 'text' : cur || 'text', true);
+  wsPanel();
+  pageNo = 0;
+  schedule();
+}
+// Export-Hilfen für das Arbeitsblatt
+async function wsBackgrounds() {
+  return Promise.all(WS.pages.map(async p => ({ w: p.w, h: p.h, iw: p.iw, ih: p.ih, jpeg: new Uint8Array(await p.blob.arrayBuffer()) })));
+}
+function wsRender(cv, i) {
+  const pg = WS.pages[i], ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(pg.img, 0, 0, cv.width, cv.height);
+  drawInk(ctx, WS.fields.filter(fl => fl.page === i).flatMap(fieldGlyphs), S, cv.width / pg.w);
+}
+function wsNeedSheet() {
+  if (WS.pages.length) return false;
+  status('Lade zuerst ein Arbeitsblatt hoch (Reiter <b>Blatt</b>).');
+  return true;
 }
 
 // ---------- Eigene Handschrift aufnehmen ----------
@@ -960,24 +1269,29 @@ function route() {
 async function start() {
   bind();
   recBind();
+  wsBind();
+  setMode(S.mode);
   $('exportFromFine').onclick = () => $('openExport').click();
   $('openExport').onclick = () => { $('status').classList.remove('show'); $('exportVeil').classList.add('open'); };
   $('closeExport').onclick = () => $('exportVeil').classList.remove('open');
   $('exportVeil').onclick = e => { if (e.target === $('exportVeil')) $('exportVeil').classList.remove('open'); };
-  addEventListener('keydown', e => { if (e.key === 'Escape') { $('exportVeil').classList.remove('open'); if ($('rec').classList.contains('open')) $('recClose').click(); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape') { if (WS.sel && !$('exportVeil').classList.contains('open') && !$('rec').classList.contains('open')) wsSelect(null); $('exportVeil').classList.remove('open'); if ($('rec').classList.contains('open')) $('recClose').click(); } });
   $('ownCta').onclick = openRecorder;
   addEventListener('hashchange', route); route();
   $('xGn').onclick = e => run(e.currentTarget, exportGoodnotes);
   $('xPdf').onclick = e => run(e.currentTarget, exportPdf);
   $('xPng').onclick = e => run(e.currentTarget, exportPng);
+  const restored = wsRestore();
   try { F = await (await fetch('fonts.json?v=2')).json(); }
   catch { $('count').textContent = 'Schriften fehlen – Seite neu laden'; return; }
+  await restored;
+  wsPanel();
   fontList();
   renderAll();
   renderDemos();
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', fontList);
   new MutationObserver(fontList).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
-window.Schriftly = { layout: o => layout({ ...S, ...o }), buildPdf, GN, S };
+window.Schriftly = { layout: o => layout({ ...S, ...o }), buildPdf, GN, S, WS };
 start();
 }

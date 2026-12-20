@@ -401,7 +401,8 @@ function fontList() {
     ['Schreibschrift', list.filter(f => f.join)],
   ].filter(g => g[1].length);
   const menu = $('fonts'), btn = $('fontBtn');
-  menu.innerHTML = groups.map(([t, fs]) => `<h4>${t}</h4>` + fs.map(f => `<button type="button" class="fopt" data-v="${f.id}" aria-pressed="${S.font === f.id}"><span><b>${f.name}</b><small>${f.desc}</small></span><canvas width="500" height="100"></canvas>${CHECK}</button>`).join('')).join('');
+  const notes = { 'Echte Handschriften': 'Von echten Menschen geschrieben – jeder Buchstabe sieht jedes Mal etwas anders aus.', 'Sauber und gleichmäßig': 'Wie ordentlich mit dem Apple Pencil geschrieben.', 'Schreibschrift': 'Verbundene Buchstaben.' };
+  menu.innerHTML = groups.map(([t, fs]) => `<div class="fgroup"><h4>${t}<span>${fs.length}</span></h4>${notes[t] ? `<p>${notes[t]}</p>` : ''}<div class="fgrid">` + fs.map(f => `<button type="button" class="fopt" data-v="${f.id}" aria-pressed="${S.font === f.id}"><b>${f.name}</b><small>${f.desc}</small>${CHECK}<canvas width="720" height="120"></canvas></button>`).join('') + '</div></div>').join('');
   const color = getComputedStyle(btn).color;
   const show = () => {
     const f = list.find(f => f.id === S.font) || list[0];
@@ -412,7 +413,7 @@ function fontList() {
   show();
   btn.onclick = () => open(menu.hidden);
   for (const b of menu.querySelectorAll('[data-v]')) {
-    sample(b.querySelector('canvas'), b.dataset.v, color, 'So schreibe ich');
+    sample(b.querySelector('canvas'), b.dataset.v, color);
     b.onclick = () => {
       S.font = b.dataset.v;
       for (const c of menu.querySelectorAll('[data-v]')) c.setAttribute('aria-pressed', c === b);

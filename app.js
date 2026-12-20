@@ -1033,7 +1033,10 @@ async function pdfPages(file, progress) {
     const vp = pg.getViewport({ scale: WS_DPI / 72 * Math.min(aw / vp1.width, ah / vp1.height) });
     const [cv, ctx] = whiteCanvas(Math.round(vp.width), Math.round(vp.height));
     await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-    out.push(await a4Page(cv, cv.width, cv.height));
+    const page = await a4Page(cv, cv.width, cv.height);
+    // gedruckter Text der Seite (hilft der KI beim Lesen)
+    try { page.text = (await pg.getTextContent()).items.map(t => t.str + (t.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').trim().slice(0, 6000); } catch { }
+    out.push(page);
     cv.width = cv.height = 0;
   }
   doc.destroy();
@@ -1176,6 +1179,64 @@ function wsAutoFill() {
   WS.sel = null; wsEditState(null); wsSave();
   pageNo = spots[0][0];
   say(`<b>${n} ${n === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (answers.length > spots.length ? `${answers.length - spots.length} passten nicht mehr aufs Blatt – tippe für sie auf eine freie Stelle.` : spots.length > answers.length ? (spots.length - answers.length === 1 ? 'Eine Schreibstelle ist noch frei.' : `${spots.length - answers.length} Schreibstellen sind noch frei.`) : '') + ' Stimmt etwas nicht? Antippen, verschieben oder Text ändern.');
+  renderAll();
+}
+
+// ---------- KI: Arbeitsblatt automatisch ausfüllen ----------
+// Jede Seite wird verkleinert und mit roten Nummern an den freien Schreibstellen an den KI-Helfer geschickt
+// (Cloudflare Worker „schriftly-ki“, Quelltext in ki/). Nichts wird dort gespeichert.
+const KI_URL = 'https://schriftly-ki.schriftly.workers.dev/ausfuellen';
+function kiImage(pg, spots) {
+  const W = 1100, sc = W / pg.w, H = Math.round(pg.h * sc);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(pg.img, 0, 0, W, H);
+  ctx.font = 'bold 20px sans-serif'; ctx.textBaseline = 'middle';
+  spots.forEach((b, i) => {
+    const t = `[${i + 1}]`, tw = ctx.measureText(t).width, x = b.x0 * sc + 4, y = (b.lines[0] - Math.min(b.step, 8) * 0.5) * sc;
+    ctx.fillStyle = '#fff'; ctx.fillRect(x - 3, y - 12, tw + 6, 24);
+    ctx.fillStyle = '#e00'; ctx.fillText(t, x, y);
+  });
+  const url = cv.toDataURL('image/jpeg', 0.8); cv.width = cv.height = 0;
+  return url;
+}
+const kiFree = (i, b) => !WS.fields.some(f => !f.auto && f.page === i && f.x < b.x1 && f.x + f.w > b.x0 && f.y < b.lines[b.lines.length - 1] && f.y + f.h > b.lines[0] - b.step);
+async function wsKi() {
+  const btn = $('wsKi'), say = t => { $('wsKiInfo').innerHTML = t; $('wsKiInfo').hidden = !t; };
+  if (!WS.pages.length) return say('Lade zuerst ein Arbeitsblatt hoch.');
+  const name = $('wsMe').value.trim();
+  S.wsMe = name; store.set('schriftlytest.v2', S);
+  const datum = new Date().toLocaleDateString('de-DE');
+  btn.disabled = true;
+  const filled = [];
+  let fehler = '', alle = 0;
+  try {
+    for (let i = 0; i < WS.pages.length; i++) {
+      const pg = WS.pages[i], spots = wsSpots(pg).filter(b => kiFree(i, b));
+      if (!spots.length) continue;
+      alle += spots.length;
+      say(`<span class="spin"></span> Die KI liest ${WS.pages.length > 1 ? `Seite ${i + 1} von ${WS.pages.length}` : 'dein Arbeitsblatt'} … (dauert etwa 10–30 Sekunden)`);
+      const stellen = spots.map((b, j) => { const size = Math.round(b.step * 10) / 10; return { nr: j + 1, zeilen: b.lines.length, zeichen: Math.round((b.x1 - b.x0) / (size * 0.5) * b.lines.length) }; });
+      let r;
+      try {
+        const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bild: kiImage(pg, spots), stellen, text: pg.text || '' }) });
+        r = await res.json();
+        if (!res.ok) throw new Error(r.fehler || 'Fehler');
+      } catch (e) { fehler = e.message && e.message !== 'Failed to fetch' && e.message !== 'Fehler' ? e.message : 'Die KI ist gerade nicht erreichbar. Bitte prüfe dein Internet und versuch es nochmal.'; break; }
+      spots.forEach((b, j) => {
+        let t = String(r.antworten?.[j + 1] ?? '').replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
+        if (t) filled.push([i, spotField(b, i, t)]);
+      });
+    }
+  } finally { btn.disabled = false; }
+  if (!alle) return say('Auf dem Blatt habe ich keine freien Schreiblinien gefunden. Tippe einfach auf die Stellen, an denen du schreiben willst.');
+  if (!filled.length) return say(fehler || 'Die KI hat leider keine Antworten gefunden. Füge deine Antworten unten selbst ein oder tippe aufs Blatt.');
+  // frühere automatische Felder ersetzen, eigene bleiben
+  WS.fields = WS.fields.filter(f => !f.auto).concat(filled.map(x => x[1]));
+  WS.sel = null; wsEditState(null); wsSave();
+  pageNo = filled[0][0];
+  say(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? fehler + ' ' : '') + '<b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.');
   renderAll();
 }
 
@@ -1324,6 +1385,8 @@ function wsBind() {
   layer.addEventListener('pointercancel', end);
   $('wsText').addEventListener('input', e => { const fl = wsField(WS.sel); if (!fl) return; fl.text = e.target.value; wsSave(); schedule(); });
   $('wsAuto').onclick = wsAutoFill;
+  $('wsKi').onclick = wsKi;
+  $('wsMe').value = S.wsMe || '';
   $('wsAllPaste').onclick = async () => { try { $('wsAll').value = await navigator.clipboard.readText(); } catch { $('wsAll').focus(); } };
   $('wsText').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); wsSelect(null); } });
   const resize = d => () => { const fl = wsField(WS.sel); if (!fl) return; fl.size = Math.max(3, Math.min(25, Math.round((fl.size + d) * 2) / 2)); WS.lastSize = fl.size; fl.h = Math.max(fl.h, fl.size); wsSave(); schedule(); };

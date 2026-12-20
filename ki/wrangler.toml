@@ -1,0 +1,14 @@
+# KI-Helfer für die Testseite: füllt Arbeitsblätter aus (Cloudflare Workers AI)
+# Hochladen: im Ordner ki:  npx wrangler deploy
+name = "schriftly-ki"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+# Zähler gegen zu viele Anfragen (je Gerät/IP und insgesamt pro Tag)
+[[kv_namespaces]]
+binding = "ZAEHLER"
+id = "631a495e7e5b44dfb9e1b76103062b0f"

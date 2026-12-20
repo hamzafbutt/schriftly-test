@@ -225,7 +225,18 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .autobox textarea{width:100%;min-height:120px;border:0;border-radius:10px;background:var(--fill);padding:10px 12px;font:inherit;font-size:16px;color:var(--ink);resize:vertical;box-sizing:border-box}
 .autobox .row2{margin-top:10px}
 .autobox .primary{min-height:48px;border-radius:10px;flex:1.6}
-#wsAutoInfo{margin:10px 0 0;color:var(--ink)}
+#wsAutoInfo,#wsKiInfo{margin:10px 0 0;color:var(--ink)}
+.kibox input{width:100%;box-sizing:border-box;border:0;border-radius:10px;background:var(--fill);padding:12px;font:inherit;font-size:16px;color:var(--ink);margin:0 0 10px}
+.kibox .primary{width:100%}
+.kibox .kinote{margin:10px 0 0;font-size:13px}
+details.autobox summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between}
+details.autobox summary::-webkit-details-marker{display:none}
+details.autobox summary::after{content:'›';font-size:24px;color:var(--sec);transition:transform .2s}
+details.autobox[open] summary::after{transform:rotate(90deg)}
+details.autobox summary h4{margin:0}
+details.autobox[open] summary{margin-bottom:8px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--sep);border-top-color:var(--acc,#0a84ff);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:4px}
+@keyframes spin{to{transform:rotate(360deg)}}
 .wf{position:absolute;border:1.5px dashed rgba(0,122,255,.5);border-radius:4px;cursor:move;touch-action:none}
 .wf.empty{background:rgba(0,122,255,.08)}
 .wf.sel{border:2px solid var(--acc);background:rgba(0,122,255,.06)}
@@ -281,13 +292,21 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
         <p id="wsInfo" role="status" hidden></p>
         <div id="wsLoaded" hidden>
           <p class="sub" style="margin:0">Geladen: <span id="wsName"></span></p>
-          <div class="autobox">
-            <h4>Automatisch ausfüllen</h4>
-            <p>Füge alle Antworten auf einmal ein – nummeriert (<b>1.</b>, <b>2.</b> …) oder mit einer Leerzeile dazwischen. Schriftly findet die Schreiblinien auf dem Blatt und trägt die Antworten der Reihe nach ein.</p>
+          <div class="autobox kibox">
+            <h4>✨ Mit KI ausfüllen</h4>
+            <p>Die KI liest die Aufgaben und schreibt Antworten auf die Linien – in deiner gewählten Handschrift.</p>
+            <input id="wsMe" type="text" autocomplete="name" placeholder="Dein Name (für „Name:“ – freiwillig)">
+            <button class="primary" id="wsKi" type="button">Mit KI ausfüllen</button>
+            <p id="wsKiInfo" role="status" hidden></p>
+            <p class="kinote">Die KI kann sich irren, bitte alles nachlesen. Dafür wird ein Bild des Blatts kurz an den KI-Dienst von Cloudflare geschickt und nicht gespeichert.</p>
+          </div>
+          <details class="autobox">
+            <summary><h4>Eigene Antworten einfügen</h4></summary>
+            <p>Alle Antworten auf einmal einfügen – nummeriert (<b>1.</b>, <b>2.</b> …) oder mit einer Leerzeile dazwischen. Sie kommen der Reihe nach auf die Schreiblinien.</p>
             <textarea id="wsAll" placeholder="1. Die Zelle&#10;2. Zellkern, Zellmembran, Mitochondrien&#10;3. …"></textarea>
             <div class="row2"><button class="gbtn" id="wsAllPaste" type="button">Einfügen</button><button class="primary" id="wsAuto" type="button">Antworten eintragen</button></div>
             <p id="wsAutoInfo" role="status" hidden></p>
-          </div>
+          </details>
           <p class="lab">Oder selbst eintragen</p>
           <ol class="wsteps">
             <li><b>Tippe aufs Blatt</b>, wo du schreiben willst. Auf einer Schreiblinie (blass blau) sitzt die Schrift gleich genau auf den Linien.</li>
@@ -493,7 +512,9 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
     <h3>Verantwortlich</h3>
     <p><span class="blank">Vor- und Nachname, Anschrift, E-Mail-Adresse</span></p>
     <h3>Kurz gesagt</h3>
-    <p>Schriftly verarbeitet deine Texte ausschließlich in deinem Browser. Texte, Einstellungen und deine aufgenommene Handschrift werden nicht an uns oder Dritte übertragen. Es gibt keine Cookies, kein Tracking, keine Werbung und kein Konto.</p>
+    <p>Schriftly verarbeitet deine Texte ausschließlich in deinem Browser. Texte, Einstellungen und deine aufgenommene Handschrift werden nicht an uns oder Dritte übertragen. Es gibt keine Cookies, kein Tracking, keine Werbung und kein Konto. Nur wenn du beim Arbeitsblatt auf „Mit KI ausfüllen“ tippst, wird ein Bild des Blatts übertragen (siehe unten).</p>
+    <h3>KI-Ausfüllhilfe (freiwillig)</h3>
+    <p>Tippst du auf „Mit KI ausfüllen“, schickt dein Browser ein verkleinertes Bild der Arbeitsblatt-Seite, bei PDFs auch deren gedruckten Text, an einen Dienst bei Cloudflare, Inc. (Cloudflare Workers AI). Dort beantwortet ein KI-Modell die Aufgaben; das Ergebnis geht an deinen Browser zurück. Bild und Text werden dabei nicht gespeichert. Damit niemand den Dienst überlastet, wird je IP-Adresse ein Tageszähler geführt, der nach etwa einem Tag gelöscht wird. Deinen Namen trägt dein Browser selbst ein; er wird nicht übertragen. Rechtsgrundlage ist deine Einwilligung durch das Antippen (Art. 6 Abs. 1 lit. a DSGVO). Cloudflare kann Daten auch in den USA verarbeiten.</p>
     <h3>Speicherung auf deinem Gerät</h3>
     <p>Damit deine Einstellungen, deine eigene Handschrift und ein hochgeladenes Arbeitsblatt samt Feldern beim nächsten Besuch noch da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage und IndexedDB). Diese Daten verlassen dein Gerät nicht. Du kannst sie jederzeit löschen, indem du die Websitedaten in deinem Browser entfernst oder in der Handschrift-Aufnahme „Alles löschen“ wählst.</p>
     <h3>Hosting und Server-Logfiles</h3>
@@ -616,7 +637,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

@@ -402,7 +402,8 @@ function fontList() {
   ].filter(g => g[1].length);
   const menu = $('fonts'), btn = $('fontBtn');
   const notes = { 'Echte Handschriften': 'Von echten Menschen geschrieben – jeder Buchstabe sieht jedes Mal etwas anders aus.', 'Sauber und gleichmäßig': 'Wie ordentlich mit dem Apple Pencil geschrieben.', 'Schreibschrift': 'Verbundene Buchstaben.' };
-  menu.innerHTML = groups.map(([t, fs]) => `<div class="fgroup"><h4>${t}<span>${fs.length}</span></h4>${notes[t] ? `<p>${notes[t]}</p>` : ''}<div class="fgrid">` + fs.map(f => `<button type="button" class="fopt" data-v="${f.id}" aria-pressed="${S.font === f.id}"><b>${f.name}</b><small>${f.desc}</small>${CHECK}<canvas width="720" height="120"></canvas></button>`).join('') + '</div></div>').join('');
+  // Gruppen zum Aufklappen; offen ist nur die Gruppe mit der gewählten Schrift
+  menu.innerHTML = groups.map(([t, fs]) => `<details class="fgroup"${fs.some(f => f.id === S.font) ? ' open' : ''}><summary><h4>${t}<span>${fs.length}</span></h4></summary>${notes[t] ? `<p>${notes[t]}</p>` : ''}<div class="fgrid">` + fs.map(f => `<button type="button" class="fopt" data-v="${f.id}" aria-pressed="${S.font === f.id}"><b>${f.name}</b><small>${f.desc}</small>${CHECK}<canvas width="480" height="80"></canvas></button>`).join('') + '</div></details>').join('');
   const color = getComputedStyle(btn).color;
   const show = () => {
     const f = list.find(f => f.id === S.font) || list[0];

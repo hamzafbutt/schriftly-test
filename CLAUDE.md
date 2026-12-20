@@ -12,7 +12,7 @@ Schriftly verwandelt getippten Text in Handschrift: als radierbare GoodNotes-Dat
 3. **Veröffentlichen:** Änderungen auf `main` pushen. GitHub Pages zeigt `main` nach 1–2 Minuten an. Bei jeder Änderung an `app.js` die Zahl in `<script src="app.js?v=…">` in `index.html` erhöhen, sonst lädt der Browser die alte Datei.
 4. **Die Nutzerin programmiert nicht.** Auf Deutsch, kurz und einfach antworten. Kleine Schritte, nach jedem Schritt sagen, was sich geändert hat, und den Link zur Testseite nennen.
 5. **Lizenzhinweise in der Fußzeile und im README bleiben stehen** (Pflicht: UJIpenchars2 steht unter CC BY 4.0).
-6. **Die echte Seite ist mit Zugangscode gesperrt** („Bald verfügbar“, Code: `schriftly soon`). Dort liegt nur die Sperrseite `index.html` und die verschlüsselte `schriftly.enc`. Beim Übernehmen nie `app.js`/`fonts.json` unverschlüsselt dorthin kopieren, sondern mit `node werkzeug/verschluesseln.mjs <Ordner> "schriftly soon"` (im Repository `schriftly`) neu verschlüsseln. Die Testseite bleibt auf Wunsch offen.
+6. **Die echte Seite ist mit Zugangscode gesperrt** („Bald verfügbar“; den Code kennt die Nutzerin, er steht absichtlich nirgends im Repository). Dort liegt nur die Sperrseite `index.html` und die verschlüsselte `schriftly.enc`. Beim Übernehmen nie `app.js`/`fonts.json` unverschlüsselt dorthin kopieren, sondern mit `node werkzeug/verschluesseln.mjs <Ordner> "<Code>"` (im Repository `schriftly`) neu verschlüsseln. Die Testseite bleibt auf Wunsch offen.
 
 ## Aufbau
 

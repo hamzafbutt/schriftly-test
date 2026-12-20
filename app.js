@@ -113,13 +113,17 @@ function paperShapes(o) {
   const mm = a => a.map(v => v * PTMM);
   return { fill: c.paper, color: c.line, rects: rects.map(mm), dots: dots.map(mm) };
 }
-// Grundlinien: Mitte der Linie bzw. Punktreihe
+// Grundlinien: Mitte der Linie bzw. Punktreihe. last = tiefste Grundlinie, die auf der Seite noch benutzt wird:
+// bei liniertem Papier genau die letzte Linie der GoodNotes-Vorlage, sonst so, dass Unterlängen noch aufs Blatt passen.
 function lineSpec(o) {
-  const k = PAPERS[o.paper];
-  if (k.ruled) return { first: (k.ruled.first + 0.25) * PTMM, step: k.ruled.step * PTMM };
-  if (k.grid) return { first: (k.grid * 3 - 0.25) * PTMM, step: k.grid * PTMM };
-  if (k.dots) return { first: k.dots * 3 * PTMM, step: k.dots * PTMM };
-  return { first: 20, step: o.gap };
+  const k = PAPERS[o.paper], H = PH * PT;
+  if (k.ruled) {
+    const n = Math.floor((H - 13.2 - 0.5 - k.ruled.first) / k.ruled.step);
+    return { first: (k.ruled.first + 0.25) * PTMM, step: k.ruled.step * PTMM, last: (k.ruled.first + n * k.ruled.step + 0.25) * PTMM };
+  }
+  if (k.grid) return { first: (k.grid * 3 - 0.25) * PTMM, step: k.grid * PTMM, last: PH - 5 };
+  if (k.dots) return { first: k.dots * 3 * PTMM, step: k.dots * PTMM, last: PH - 5 };
+  return { first: 20, step: o.gap, last: PH - 10 };
 }
 
 // ---------- Layout ----------
@@ -130,16 +134,17 @@ function layout(o) {
   const m = o.mess / 100, font = FONTS.find(f => f.id === o.font), join = font?.join, real = font?.real || o.font === 'own';
   // o.area: eigener Bereich (Feld auf einem Arbeitsblatt) mit { left, right, first, step, xh } in mm, ohne Seitenumbruch
   const A = o.area;
-  const { first, step } = A || lineSpec(o);
+  const spec = A || lineSpec(o), { first, step } = spec;
   const xh = A ? A.xh : step * o.size / 100 * (font?.scale || 1), k = xh / 100;
-  const left = A ? A.left : 15, right = A ? A.right : PW - 12, bottom = A ? Infinity : PH - 10;
+  const left = A ? A.left : 15, right = A ? A.right : PW - 12, bottom = A ? Infinity : spec.last + 0.01;
   const spaceW = 0.85 * xh * o.space / 100;
   const pages = [[]];
   let line = 0, base = 0, slope = 0, wave = 0, x = left, used = false;
+  let fresh = false; // gerade eine neue Seite begonnen: Leerzeilen oben auf der Seite weglassen
 
   const startLine = () => {
     base = first + line * step;
-    if (base > bottom) { pages.push([]); line = 0; base = first; }
+    if (base > bottom) { pages.push([]); line = 0; base = first; fresh = true; }
     slope = N() * 0.005 * m;
     wave = rnd() * 6.3;
     base += N() * 0.12 * m;
@@ -157,7 +162,7 @@ function layout(o) {
     ul = null;
   };
   const newLine = () => { flushUL(); line++; startLine(); };
-  const newPage = () => { flushUL(); if (pages[pages.length - 1].length) { pages.push([]); line = 0; base = first; startLine(); line = 0; } };
+  const newPage = () => { flushUL(); if (pages[pages.length - 1].length) { pages.push([]); line = 0; base = first; startLine(); line = 0; fresh = true; } };
   startLine();
 
   // Breite: die breiteste Variante, damit ein Wort sicher in die Zeile passt
@@ -194,7 +199,8 @@ function layout(o) {
   };
 
   for (let para of normText(o.text).split('\n')) {
-    if (!para.trim()) { if (used) newLine(); newLine(); continue; }
+    if (!para.trim()) { if (fresh && !used && line === 0) continue; if (used) newLine(); newLine(); continue; }
+    fresh = false;
     if (/^\s*-{3,}\s*$/.test(para)) { if (used) newLine(); newPage(); continue; }
     hs = /^\s*#/.test(para) ? 1.22 : 1;
     if (hs > 1) para = para.replace(/^\s*#+\s*/, '');
@@ -846,7 +852,7 @@ async function exportPng() {
 // das in Handschrift erscheint. Felder in mm ab oben links der jeweiligen Seite: { id, page, x, y, w, h, size, text, seed }.
 // Gespeichert wird alles im Browser (IndexedDB „schriftlytest“), nichts wird hochgeladen.
 const WS = { name: '', pages: [], fields: [], sel: null };
-const WS_MAX_PAGES = 30, WS_DPI = 200, WS_MAXPX = 2800;
+const WS_MAX_PAGES = 30, WS_DPI = 200;
 const idb = (() => {
   let db = null;
   const open = () => db ||= new Promise((res, rej) => {
@@ -865,9 +871,17 @@ let wsSaveT = 0;
 const wsSave = () => { clearTimeout(wsSaveT); wsSaveT = setTimeout(() => idb.set('felder', WS.fields), 400); };
 const loadImg = blob => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('Bild lässt sich nicht öffnen')); im.src = URL.createObjectURL(blob); });
 const canvasJpeg = cv => new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88));
-async function pageFromCanvas(cv, w, h) {
+// Jede Seite wird genau A4 wie in GoodNotes (hoch oder quer, je nach Vorlage); das Blatt wird mittig eingepasst.
+async function a4Page(src, sw, sh) {
+  const land = sw > sh, w = land ? PH : PW, h = land ? PW : PH;
+  const [cv, ctx] = whiteCanvas(Math.round(w / 25.4 * WS_DPI), Math.round(h / 25.4 * WS_DPI));
+  const sc = Math.min(cv.width / sw, cv.height / sh), dw = sw * sc, dh = sh * sc;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
   const blob = await canvasJpeg(cv);
-  return { w, h, iw: cv.width, ih: cv.height, blob, img: await loadImg(blob) };
+  const page = { w, h, iw: cv.width, ih: cv.height, blob, img: await loadImg(blob) };
+  cv.width = cv.height = 0;
+  return page;
 }
 function whiteCanvas(w, h) {
   const cv = document.createElement('canvas');
@@ -887,24 +901,23 @@ async function pdfPages(file, progress) {
   for (let i = 1; i <= n; i++) {
     progress(`Seite ${i} von ${n} wird gelesen …`);
     const pg = await doc.getPage(i), vp1 = pg.getViewport({ scale: 1 });
-    const vp = pg.getViewport({ scale: Math.min(WS_DPI / 72, WS_MAXPX / Math.max(vp1.width, vp1.height)) });
+    // so groß rendern, wie die Seite später auf A4 erscheint (200 dpi)
+    const land = vp1.width > vp1.height, aw = (land ? PH : PW) * PT, ah = (land ? PW : PH) * PT;
+    const vp = pg.getViewport({ scale: WS_DPI / 72 * Math.min(aw / vp1.width, ah / vp1.height) });
     const [cv, ctx] = whiteCanvas(Math.round(vp.width), Math.round(vp.height));
     await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-    out.push(await pageFromCanvas(cv, vp1.width * PTMM, vp1.height * PTMM));
+    out.push(await a4Page(cv, cv.width, cv.height));
     cv.width = cv.height = 0;
   }
   doc.destroy();
   return { pages: out, cut: doc.numPages > n };
 }
-// Foto: so breit wie ein A4-Blatt (quer: so breit wie A4 quer), Höhe nach Seitenverhältnis
+// Foto: auf A4 eingepasst
 async function photoPage(file) {
   const im = await loadImg(file);
-  const sc = Math.min(1, WS_MAXPX / Math.max(im.naturalWidth, im.naturalHeight));
-  const [cv, ctx] = whiteCanvas(Math.round(im.naturalWidth * sc), Math.round(im.naturalHeight * sc));
-  ctx.drawImage(im, 0, 0, cv.width, cv.height);
+  const page = await a4Page(im, im.naturalWidth, im.naturalHeight);
   URL.revokeObjectURL(im.src);
-  const w = cv.width > cv.height ? PH : PW;
-  return pageFromCanvas(cv, w, w * cv.height / cv.width);
+  return page;
 }
 async function wsUpload(file) {
   if (!file) return;

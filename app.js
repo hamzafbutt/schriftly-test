@@ -1075,6 +1075,110 @@ async function wsRestore() {
     WS.fields = Array.isArray(fields) ? fields.filter(f => f && f.page < WS.pages.length) : [];
   } catch { WS.pages = []; }
 }
+
+// ---------- Arbeitsblatt: Schreibstellen erkennen und Antworten verteilen ----------
+// Sucht waagerechte Linien, über denen frei ist (Schreiblinien, Lücken „______“), und fasst untereinanderliegende
+// zu Blöcken zusammen. Ergebnis je Seite: [{ x0, x1, lines: [y…], step }] in mm.
+function wsSpots(pg) {
+  if (pg.spots) return pg.spots;
+  const sc = Math.min(1, 1240 / pg.iw), W = Math.round(pg.iw * sc), H = Math.round(pg.ih * sc), k = pg.w / W;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(pg.img, 0, 0, W, H);
+  const px = ctx.getImageData(0, 0, W, H).data; cv.width = cv.height = 0;
+  const dark = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) dark[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) < 200 ? 1 : 0;
+  const minLen = 14 / k, minSeg = 3 / k; // Linien mindestens 14 mm lang
+  // 1. Waagerechte Stücke je Pixelzeile; leicht schräge Linien (Foto) bestehen aus versetzten Stücken
+  //    in benachbarten Zeilen – die werden zu einer Linie verkettet.
+  const lines = [];
+  let active = [];
+  for (let y = 0; y < H; y++) {
+    active = active.filter(l => y - l.last <= 2);
+    let x0 = -1, gap = 0;
+    for (let x = 0; x <= W; x++) {
+      const d = x < W && dark[y * W + x];
+      if (d) { if (x0 < 0) x0 = x; gap = 0; continue; }
+      if (x0 < 0 || ++gap <= 3) continue;
+      const x1 = x - gap;
+      if (x1 - x0 >= minSeg) {
+        const l = active.find(l => x0 <= l.x1 + 4 && x1 >= l.x0 - 4);
+        if (l) { l.x0 = Math.min(l.x0, x0); l.x1 = Math.max(l.x1, x1); l.y1 = y; l.last = y; l.n += x1 - x0; l.sy += (x1 - x0) * y; }
+        else { const nl = { y0: y, y1: y, last: y, x0, x1, n: x1 - x0, sy: (x1 - x0) * y }; lines.push(nl); active.push(nl); }
+      }
+      x0 = -1; gap = 0;
+    }
+  }
+  const darkIn = (x0, x1, y0, y1) => { let n = 0, t = 0; for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) { t++; n += dark[y * W + x]; } return t ? n / t : 1; };
+  const free = [];
+  for (const l of lines) {
+    // dünn genug (Dicke = dunkle Pixel je Spalte), lang genug, höchstens leicht schräg
+    if (l.x1 - l.x0 < minLen || l.n / (l.x1 - l.x0) > 0.75 / k || l.y1 - l.y0 > (l.x1 - l.x0) * 0.04 + 0.75 / k) continue;
+    // Platz darüber frei? Wie hoch ist der freie Raum (höchstens 12 mm)?
+    let room = 0;
+    const step = Math.max(1, Math.round(1 / k));
+    for (let h = 2; (h + step) * k <= 12; h += step) { if (darkIn(l.x0 + 2, l.x1 - 2, l.y0 - h - step, l.y0 - h) > 0.004) break; room = h + step; }
+    if (room * k < 4.5) continue;
+    free.push({ y: l.sy / l.n * k, x0: l.x0 * k, x1: l.x1 * k, room: room * k });
+  }
+  free.sort((a, b) => a.y - b.y || a.x0 - b.x0); // (erst nach Höhe; nebeneinander gilt unten)
+  // 3. Untereinanderliegende Linien mit gleichem Abstand zu Blöcken
+  const blocks = [];
+  for (const f of free) {
+    const b = blocks.find(b => {
+      const last = b.lines[b.lines.length - 1], d = f.y - last;
+      const ov = Math.min(b.x1, f.x1) - Math.max(b.x0, f.x0);
+      return d > 4 && d <= 14 && ov > 0.6 * Math.min(b.x1 - b.x0, f.x1 - f.x0) && (b.lines.length < 2 || Math.abs(d - b.step) < b.step * 0.25);
+    });
+    if (b) { if (b.lines.length === 1) b.step = f.y - b.lines[0]; b.lines.push(f.y); b.x0 = Math.min(b.x0, f.x0); b.x1 = Math.max(b.x1, f.x1); }
+    else blocks.push({ x0: f.x0, x1: f.x1, lines: [f.y], step: Math.min(10, Math.max(6, f.room * 0.85)) });
+  }
+  // Lesereihenfolge: von oben nach unten, fast gleich hohe (schiefes Foto) von links nach rechts
+  pg.spots = blocks.sort((a, b) => Math.abs(a.lines[0] - b.lines[0]) < 3 ? a.x0 - b.x0 : a.lines[0] - b.lines[0]);
+  return pg.spots;
+}
+// Feld genau auf die Linien eines Blocks setzen: Grundlinie knapp über der ersten Linie
+function spotField(b, page, text = '') {
+  const size = Math.round(b.step * 10) / 10;
+  return { id: Math.random().toString(36).slice(2, 10), page, x: b.x0 + 1, y: b.lines[0] - 0.5 - size * 0.72, w: Math.max(10, b.x1 - b.x0 - 2), h: size * b.lines.length, size, text, seed: Math.floor(Math.random() * 100000), auto: true };
+}
+// Eingefügte Antworten aufteilen: nummeriert (1. / 2) / a)), sonst nach Leerzeilen, sonst nach Zeilen
+function splitAnswers(t) {
+  t = t.replace(/\r/g, '').trim();
+  if (!t) return [];
+  // Nummer am Zeilenanfang, danach ein Leerzeichen (damit „20.12.2026“ keine Nummer ist)
+  const lines = t.split('\n'), num = /^\s*(?:Aufgabe\s+|Nr\.?\s*)?(?:\d{1,2}|[a-hA-H])\s*[.):](?:\s+(.*)|$)/;
+  if (lines.filter(l => num.test(l)).length >= 2) {
+    const out = [];
+    let started = false; // Zeilen vor der ersten Nummer (z. B. Name, Datum) sind je eine eigene Antwort
+    for (const l of lines) {
+      const m = l.match(num);
+      if (m) { out.push(m[1] || ''); started = true; }
+      else if (started && l.trim()) out[out.length - 1] += ' ' + l.trim();
+      else if (!started) out.push(l);
+    }
+    return out.map(s => s.trim()).filter(Boolean);
+  }
+  const paras = t.split(/\n\s*\n/);
+  return (paras.length > 1 ? paras.map(p => p.replace(/\s*\n\s*/g, ' ')) : lines).map(s => s.trim()).filter(Boolean);
+}
+function wsAutoFill() {
+  const answers = splitAnswers($('wsAll').value), say = t => { $('wsAutoInfo').innerHTML = t; $('wsAutoInfo').hidden = !t; };
+  if (!WS.pages.length) return say('Lade zuerst ein Arbeitsblatt hoch.');
+  if (!answers.length) return say('Füge zuerst deine Antworten ins Feld ein.');
+  // frühere automatische Felder ersetzen, eigene Felder bleiben; besetzte Stellen überspringen
+  WS.fields = WS.fields.filter(f => !f.auto);
+  const spots = [];
+  WS.pages.forEach((pg, i) => { for (const b of wsSpots(pg)) if (!WS.fields.some(f => f.page === i && f.x < b.x1 && f.x + f.w > b.x0 && f.y < b.lines[b.lines.length - 1] && f.y + f.h > b.lines[0] - b.step)) spots.push([i, b]); });
+  if (!spots.length) return say('Auf dem Blatt habe ich keine freien Schreiblinien gefunden. Tippe einfach auf die Stellen, an denen du schreiben willst.');
+  const n = Math.min(spots.length, answers.length);
+  for (let j = 0; j < n; j++) WS.fields.push(spotField(spots[j][1], spots[j][0], answers[j]));
+  WS.sel = null; wsEditState(null); wsSave();
+  pageNo = spots[0][0];
+  say(`<b>${n} ${n === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (answers.length > spots.length ? `${answers.length - spots.length} passten nicht mehr aufs Blatt – tippe für sie auf eine freie Stelle.` : spots.length > answers.length ? (spots.length - answers.length === 1 ? 'Eine Schreibstelle ist noch frei.' : `${spots.length - answers.length} Schreibstellen sind noch frei.`) : '') + ' Stimmt etwas nicht? Antippen, verschieben oder Text ändern.');
+  renderAll();
+}
+
 const wsField = id => WS.fields.find(f => f.id === id);
 function fieldXh(fl) { return fl.size * 0.42 * (FONTS.find(f => f.id === S.font)?.scale || 1); }
 // Buchstaben eines Felds (gleiches Layout wie der normale Text, nur im Rechteck des Felds)
@@ -1116,6 +1220,19 @@ const wsEls = new Map();
 function wsLayer() {
   const layer = $('wsLayer'), pg = WS.pages[pageNo];
   const here = WS.fields.filter(fl => fl.page === pageNo);
+  // erkannte Schreibstellen ganz blass hinterlegen (nur die noch freien)
+  const spotsKey = pageNo + ':' + here.map(f => f.id + f.x + f.y + f.w + f.h).join();
+  if (layer.dataset.spots !== spotsKey) {
+    layer.dataset.spots = spotsKey;
+    for (const el of layer.querySelectorAll('.wspot')) el.remove();
+    for (const b of wsSpots(pg)) {
+      const top = b.lines[0] - b.step * 0.9, bot = b.lines[b.lines.length - 1] + 0.6;
+      if (here.some(f => f.x < b.x1 && f.x + f.w > b.x0 && f.y < bot && f.y + f.h > top)) continue;
+      const el = document.createElement('div'); el.className = 'wspot';
+      Object.assign(el.style, { left: b.x0 / pg.w * 100 + '%', top: top / pg.h * 100 + '%', width: (b.x1 - b.x0) / pg.w * 100 + '%', height: (bot - top) / pg.h * 100 + '%' });
+      layer.prepend(el);
+    }
+  }
   for (const [id, el] of wsEls) if (!here.some(fl => fl.id === id)) { el.remove(); wsEls.delete(id); }
   for (const fl of here) {
     let el = wsEls.get(fl.id);
@@ -1163,8 +1280,17 @@ function wsBind() {
     const pg = pgMM(), r = layer.getBoundingClientRect();
     const px = (e.clientX - r.left) / r.width * pg.w, py = (e.clientY - r.top) / r.height * pg.h;
     const size = WS.lastSize || 8;
-    const x = Math.max(0, px - 1), y = Math.max(0, Math.min(pg.h - size, py - size * 0.6));
-    const fl = { id: Math.random().toString(36).slice(2, 10), page: pageNo, x, y, w: Math.max(15, Math.min(90, pg.w - x - 6)), h: size, size, text: '', seed: Math.floor(Math.random() * 100000) };
+    // Tippen auf oder knapp über eine erkannte Schreiblinie: Feld genau auf die Linien setzen
+    const spot = wsSpots(pg).find(b => px > b.x0 - 3 && px < b.x1 + 3 && py > b.lines[0] - b.step * 1.1 && py < b.lines[b.lines.length - 1] + 2);
+    let fl;
+    if (spot) {
+      const i = Math.max(0, spot.lines.findIndex(y => py < y + 2));
+      fl = spotField({ ...spot, lines: spot.lines.slice(i) }, pageNo);
+      fl.auto = false;
+    } else {
+      const x = Math.max(0, px - 1), y = Math.max(0, Math.min(pg.h - size, py - size * 0.6));
+      fl = { id: Math.random().toString(36).slice(2, 10), page: pageNo, x, y, w: Math.max(15, Math.min(90, pg.w - x - 6)), h: size, size, text: '', seed: Math.floor(Math.random() * 100000) };
+    }
     WS.fields.push(fl);
     wsSelect(fl.id, true);
   });
@@ -1197,6 +1323,8 @@ function wsBind() {
   layer.addEventListener('pointerup', end);
   layer.addEventListener('pointercancel', end);
   $('wsText').addEventListener('input', e => { const fl = wsField(WS.sel); if (!fl) return; fl.text = e.target.value; wsSave(); schedule(); });
+  $('wsAuto').onclick = wsAutoFill;
+  $('wsAllPaste').onclick = async () => { try { $('wsAll').value = await navigator.clipboard.readText(); } catch { $('wsAll').focus(); } };
   $('wsText').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); wsSelect(null); } });
   const resize = d => () => { const fl = wsField(WS.sel); if (!fl) return; fl.size = Math.max(3, Math.min(25, Math.round((fl.size + d) * 2) / 2)); WS.lastSize = fl.size; fl.h = Math.max(fl.h, fl.size); wsSave(); schedule(); };
   $('wsSmaller').onclick = resize(-0.5);

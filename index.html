@@ -210,8 +210,19 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .fsel em,.fc.own em{display:block;margin:1px 0 0;font-size:13px}
 .fsel .chev{position:absolute;right:14px;top:14px;width:22px;height:22px;color:var(--sec);transition:transform .2s}
 .fsel[aria-expanded=true] .chev{transform:rotate(180deg)}
-.fmenu{margin-top:12px;display:grid;gap:8px}
+.fmenu{margin-top:10px;display:grid;gap:4px;background:var(--grp);border-radius:16px;box-shadow:inset 0 0 0 1px var(--sep);padding:8px 8px 10px}
+.fmenu .fopt{box-shadow:none;background:none}
+.fmenu .fopt:hover{background:var(--fill)}
 .fmenu[hidden]{display:none}
+.fsec h4{margin:14px 4px 8px;font-size:13px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;color:var(--sec)}
+.fsec:first-child h4{margin-top:4px}
+.owncard{display:flex;align-items:center;gap:14px;width:100%;margin-top:12px;padding:14px 16px;border:0;border-radius:16px;text-align:left;color:#fff;background:linear-gradient(135deg,#3a8bff,#6d4aff);box-shadow:0 6px 18px rgba(77,80,255,.28);transition:transform .12s}
+.owncard:active{transform:scale(.98)}
+.oc-ic{flex:none;width:46px;height:46px;border-radius:12px;background:rgba(255,255,255,.2);display:grid;place-items:center}
+.oc-t{flex:1;min-width:0}
+.oc-t b{display:block;font-size:17px;font-weight:700}
+.oc-t small{display:block;font-size:13px;opacity:.9;line-height:1.35;margin-top:2px}
+.oc-go{flex:none;font-size:28px;line-height:1;opacity:.85}
 .fgroup{background:var(--grp);border-radius:14px;box-shadow:inset 0 0 0 1px var(--sep);padding:0 10px}
 .fgroup summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:12px 4px;min-height:24px}
 .fgroup summary::-webkit-details-marker{display:none}
@@ -773,7 +784,7 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
   </div>
 </div>
 
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

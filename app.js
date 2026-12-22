@@ -32,10 +32,7 @@ const FONTS = [
   { id: 'r_j', name: 'Noah', desc: 'breit', real: true },
   { id: 'r_l', name: 'Jakob', desc: 'luftig', real: true },
   { id: 'r_f', name: 'Tim', desc: 'unordentlich', real: true },
-  { id: 'e_fein', name: 'Lina', desc: 'klein und clean', scale: 0.88 },
-  { id: 'e_klar', name: 'Hanna', desc: 'klar und ruhig', scale: 0.92 },
   { id: 'e_allure', name: 'Clara', desc: 'elegante Schreibschrift', join: true, scale: 0.75 },
-  { id: 'e_elfin', name: 'Fee', desc: 'verspielt', scale: 0.92 },
   { id: 'schreib', name: 'Anna', desc: 'Schreibschrift', join: true, scale: 0.85 },
 ];
 const INKS = ['#1f3a9e', '#14161f', '#0b63d6', '#6b2a8c', '#c0262d', '#ffffff'];
@@ -453,14 +450,12 @@ function fontList() {
   // Menü: nach Art gruppiert, je Zeile Name, darunter klein die Beschreibung, rechts eine Schriftprobe
   const groups = [
     ['Meine Schrift', list.filter(f => f.id === 'own')],
-    ['Echte Handschriften', list.filter(f => f.real)],
-    ['Sauber und gleichmäßig', list.filter(f => !f.real && !f.join && f.id !== 'own')],
+    ['Handschriften', list.filter(f => f.real)],
     ['Schreibschrift', list.filter(f => f.join)],
   ].filter(g => g[1].length);
   const menu = $('fonts'), btn = $('fontBtn');
-  const notes = { 'Echte Handschriften': 'Von echten Menschen geschrieben – jeder Buchstabe sieht jedes Mal etwas anders aus.', 'Sauber und gleichmäßig': 'Wie ordentlich mit dem Apple Pencil geschrieben.', 'Schreibschrift': 'Verbundene Buchstaben.' };
   // Gruppen zum Aufklappen; offen ist nur die Gruppe mit der gewählten Schrift
-  menu.innerHTML = groups.map(([t, fs]) => `<details class="fgroup"${fs.some(f => f.id === S.font) ? ' open' : ''}><summary><h4>${t}<span>${fs.length}</span></h4></summary>${notes[t] ? `<p>${notes[t]}</p>` : ''}<div class="fgrid">` + fs.map(f => `<button type="button" class="fopt" data-v="${f.id}" aria-pressed="${S.font === f.id}"><b>${f.name}</b><small>${f.desc}</small>${CHECK}<canvas width="480" height="80"></canvas></button>`).join('') + '</div></details>').join('');
+  menu.innerHTML = groups.map(([t, fs]) => `<div class="fsec"><h4>${t}</h4><div class="fgrid">` + fs.map(f => `<button type="button" class="fopt" data-v="${f.id}" aria-pressed="${S.font === f.id}"><b>${f.name}</b><small>${f.desc}</small>${CHECK}<canvas width="480" height="80"></canvas></button>`).join('') + '</div></div>').join('');
   const color = getComputedStyle(btn).color;
   const show = () => {
     const f = list.find(f => f.id === S.font) || list[0];
@@ -479,7 +474,7 @@ function fontList() {
       btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
   }
-  $('ownBox').innerHTML = `<button type="button" class="fc own" id="own"><b>${n ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</b><em>mit Stift oder Finger</em></button>`;
+  $('ownBox').innerHTML = `<button type="button" class="owncard" id="own"><span class="oc-ic" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/><path d="M14 6l3 3"/></svg></span><span class="oc-t"><b>${n ? 'Meine Handschrift bearbeiten' : 'Deine eigene Handschrift'}</b><small>${n ? `${n} Zeichen aufgenommen – tippen zum Weiterschreiben` : 'Jeden Buchstaben einmal schreiben – dann schreibt Schriftly wie du.'}</small></span><span class="oc-go" aria-hidden="true">›</span></button>`;
   $('own').onclick = openRecorder;
 }
 // Format-Auswahl (im Reiter Papier und beim Arbeitsblatt)

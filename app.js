@@ -39,6 +39,7 @@ const FONTS = [
   { id: 'schreib', name: 'Anna', desc: 'Schreibschrift', join: true, scale: 0.85 },
 ];
 const INKS = ['#1f3a9e', '#14161f', '#0b63d6', '#6b2a8c', '#c0262d', '#ffffff'];
+const INK_NAMES = ['Königsblau', 'Schwarz', 'Blau', 'Lila', 'Rot', 'Weiß'];
 
 // GoodNotes-Papier (A4): Maße in Punkten ab der linken oberen Ecke, Linien als 0,5-pt-Balken.
 // Werte nach goodnotes-codec (MIT) bzw. Schriftbot (MIT), mit einer echten GoodNotes-Vorlage abgeglichen.
@@ -420,10 +421,10 @@ const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(
 
 // ---------- Bedienung ----------
 const CHECK = '<svg class="ck" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="currentColor"/><path d="M6 11.5l3.3 3.3L16 8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-function sample(cv, font, color, txt = 'Hallo, so schreibe ich!') {
+function sample(cv, font, color, txt = 'Hallo, so schreibe ich!', lw = cv.width / 150) {
   const ctx = cv.getContext('2d');
   ctx.clearRect(0, 0, cv.width, cv.height);
-  ctx.strokeStyle = color; ctx.lineWidth = cv.width / 260; ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineCap = ctx.lineJoin = 'round';
   let w = 0;
   for (const ch of txt) w += ch === ' ' ? 70 : glyph(ch, font)?.[0] ?? 60;
   const sc = Math.min(cv.height / 260, (cv.width - 16) / w * 0.86);
@@ -474,7 +475,7 @@ function fontList() {
     b.onclick = () => {
       S.font = b.dataset.v;
       for (const c of menu.querySelectorAll('[data-v]')) c.setAttribute('aria-pressed', c === b);
-      show(); open(false); schedule();
+      show(); open(false); inkList(); schedule();
       btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
   }
@@ -510,12 +511,35 @@ function paperList() {
     paperList(); inkList(); schedule();
   };
 }
+// „Abc“ passend in die Karte, mittig
+function inkSample(cv, font, color) {
+  const strokes = []; let x = 0, y0 = 0, y1 = 0;
+  for (const ch of 'Abc') {
+    const g = glyph(ch, font); if (!g) { x += 60; continue; }
+    for (const s of g.slice(1)) { const pts = []; for (let i = 0; i < s.length; i += 2) { pts.push([x + s[i], s[i + 1]]); y0 = Math.min(y0, s[i + 1]); y1 = Math.max(y1, s[i + 1]); } if (pts.length === 1) pts.push([pts[0][0] + 1, pts[0][1]]); strokes.push(pts); }
+    x += g[0];
+  }
+  const W = cv.width, H = cv.height, sc = Math.min(W * 0.78 / x, H * 0.7 / (y1 - y0 || 1));
+  const ox = (W - x * sc) / 2, oy = (H - (y1 - y0) * sc) / 2 - y0 * sc, ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(4, H / 18); ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const pts of strokes) trace(ctx, pts.map(([a, c]) => [ox + a * sc, oy + c * sc]), 1);
+  ctx.stroke();
+}
+// Tinte: kleine Karten mit Schriftprobe in der Farbe, auf dem gewählten Papier
 function inkList() {
-  const custom = !INKS.includes(S.ink);
-  $('inks').innerHTML = INKS.map(c => `<button type="button" class="sw" style="background:${c}" data-v="${c}" aria-label="Tinte ${c}" aria-pressed="${S.ink === c}"></button>`).join('')
-    + `<span class="sw custom" aria-pressed="${custom}" ${custom ? `style="background:${S.ink}"` : ''}><input type="color" id="inkPick" value="${S.ink}" aria-label="Eigene Tintenfarbe"></span>`;
-  for (const b of $('inks').querySelectorAll('button')) b.onclick = () => { S.ink = b.dataset.v; inkList(); schedule(); };
-  $('inkPick').oninput = e => { S.ink = e.target.value; schedule(); };
+  const custom = !INKS.includes(S.ink), pc = PAPER_COLORS[S.pcolor] || {};
+  $('inks').innerHTML = INKS.map((c, i) => `<button type="button" class="ink" data-v="${c}" aria-pressed="${S.ink === c}"><canvas width="168" height="96" style="background:${pc.paper || '#fff'}"></canvas><span>${INK_NAMES[i]}</span>${CHECK}</button>`).join('')
+    + `<label class="ink custom" aria-pressed="${custom}"><i style="${custom ? `background:${S.ink}` : ''}"></i><span>Eigene</span>${CHECK}<input type="color" id="inkPick" value="${S.ink}" aria-label="Eigene Tintenfarbe"></label>`;
+  for (const b of $('inks').querySelectorAll('button')) {
+    const cv = b.querySelector('canvas');
+    // weiße Tinte auf hellem Papier: dunkler Hintergrund, damit man sie sieht
+    if (b.dataset.v === '#ffffff' && !pc.dark) cv.style.background = '#3a3a3c';
+    if (F) inkSample(cv, S.font, b.dataset.v);
+    b.onclick = () => { S.ink = b.dataset.v; inkList(); schedule(); };
+  }
+  $('inkPick').oninput = e => { S.ink = e.target.value; $('inks').querySelector('.custom i').style.background = S.ink; schedule(); };
   $('inkPick').onchange = () => inkList();
 }
 function showTab(id, noScroll) {
@@ -2196,6 +2220,7 @@ async function start() {
   await restored;
   wsPanel();
   fontList();
+  inkList();
   renderAll();
   renderDemos();
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', fontList);

@@ -1292,7 +1292,7 @@ async function wsUpload(file, raw = false) {
     wsLastPhoto = pdf ? null : file;
     if (!r.pages.length) return say('In diesem PDF sind keine Seiten.');
     WS.name = file.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 40) || 'Arbeitsblatt';
-    WS.pages = r.pages; WS.fields = []; WS.sel = null; pageNo = 0; gptList = null; wsEditState(null); histReset('blatt');
+    WS.pages = r.pages; WS.fields = []; WS.sel = null; pageNo = 0; wsEditState(null); histReset('blatt');
     idb.set('seiten', { name: WS.name, pages: WS.pages.map(({ img, ...p }) => p) });
     idb.set('felder', []);
     say(r.cut ? `Es werden nur die ersten ${WS_MAX_PAGES} Seiten gezeigt.` : '');
@@ -1491,6 +1491,22 @@ function kiImage(pg, spots, crop, start = 1) {
   const url = cv.toDataURL('image/jpeg', 0.8); cv.width = cv.height = 0;
   return url;
 }
+// Eine Stelle, die die KI selbst gefunden hat (Bereich 0–1000 auf der Seite), als Schreibstelle
+function kiBoxSpot(pg, box) {
+  let [y0, x0, y1, x1] = [box[0] / 1000 * pg.h, box[1] / 1000 * pg.w, box[2] / 1000 * pg.h, box[3] / 1000 * pg.w];
+  if (x1 - x0 < 6 || y1 <= y0) return null;
+  if (y1 - y0 < 5) y0 = y1 - 7;
+  const h = y1 - y0;
+  if (h <= 13) { const step = Math.min(8, Math.max(5, h * 0.85)); return { art: 'linie', x0, x1, lines: [y1 - 0.8], step }; }
+  const n = Math.max(1, Math.round((h - 1.5) / 8.5)), step = Math.min(9, (h - 1.5) / n);
+  return { art: 'kasten', x0, x1, step, lines: Array.from({ length: n }, (_, i) => y0 + 0.75 + step * (i + 1) - step * 0.18) };
+}
+const kiOverlap = (a, b) => {
+  const r = s => [s.x0, s.lines[0] - s.step, s.x1, s.lines[s.lines.length - 1]];
+  const [ax0, ay0, ax1, ay1] = r(a), [bx0, by0, bx1, by1] = r(b);
+  const w = Math.min(ax1, bx1) - Math.max(ax0, bx0), h = Math.min(ay1, by1) - Math.max(ay0, by0);
+  return w > 0 && h > 0 && w * h > 0.3 * Math.min((ax1 - ax0) * (ay1 - ay0), (bx1 - bx0) * (by1 - by0));
+};
 const kiFree = (i, b) => !WS.fields.some(f => !f.auto && f.page === i && f.x < b.x1 && f.x + f.w > b.x0 && f.y < b.lines[b.lines.length - 1] && f.y + f.h > b.lines[0] - b.step);
 async function wsKi() {
   const btn = $('wsKi'), say = t => { $('wsKiInfo').innerHTML = t; $('wsKiInfo').hidden = !t; };
@@ -1501,17 +1517,16 @@ async function wsKi() {
   const datum = new Date().toLocaleDateString('de-DE');
   btn.disabled = true;
   const filled = [];
-  let fehler = '', alle = 0;
+  let fehler = '', alle = 0, ki = '';
   try {
     for (let i = 0; i < WS.pages.length; i++) {
       const pg = WS.pages[i], spots = wsSpots(pg).filter(b => kiFree(i, b));
-      if (!spots.length) continue;
       alle += spots.length;
-      say(`<span class="spin"></span> Die KI liest ${WS.pages.length > 1 ? `Seite ${i + 1} von ${WS.pages.length}` : 'dein Arbeitsblatt'} … (dauert etwa 10–30 Sekunden)`);
+      say(`<span class="spin"></span> Die KI liest ${WS.pages.length > 1 ? `Seite ${i + 1} von ${WS.pages.length}` : 'dein Arbeitsblatt'} … (dauert etwa 10–40 Sekunden)`);
       const stellen = spots.map((b, j) => { const size = Math.round(b.step * 10) / 10; return { nr: j + 1, art: b.art, zeilen: b.lines.length, zeichen: Math.round((b.x1 - b.x0) / (size * 0.5) * b.lines.length) }; });
       let r;
       try {
-        const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bild: kiImage(pg, spots), stellen, text: pg.text || '', hinweis: wish }) });
+        const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bild: kiImage(pg, spots), stellen, text: pg.text || '', hinweis: wish, extra: true }) });
         r = await res.json();
         if (!res.ok) throw new Error(r.fehler || 'Fehler');
       } catch (e) { fehler = e.message && e.message !== 'Failed to fetch' && e.message !== 'Fehler' ? e.message : 'Die KI ist gerade nicht erreichbar. Bitte prüfe dein Internet und versuch es nochmal.'; break; }
@@ -1521,6 +1536,14 @@ async function wsKi() {
         t = t.replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
         if (t) filled.push([i, spotField(b, i, t)]);
       });
+      if (r.gemini === 'fehler') ki = 'llama';
+      const all = wsSpots(pg);
+      for (const e of r.extra || []) {
+        const b = kiBoxSpot(pg, e.box), t = e.text.replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
+        if (!b || !t || all.some(s => kiOverlap(s, b)) || WS.fields.some(f => !f.auto && f.page === i && kiOverlap({ x0: f.x, x1: f.x + f.w, lines: [f.y + f.h], step: f.h }, b))) continue;
+        all.push(b); alle++;
+        filled.push([i, spotField(b, i, t)]);
+      }
     }
   } finally { btn.disabled = false; }
   if (!alle) return say('Auf dem Blatt habe ich keine freien Schreiblinien gefunden. Tippe einfach auf die Stellen, an denen du schreiben willst.');
@@ -1529,105 +1552,7 @@ async function wsKi() {
   WS.fields = WS.fields.filter(f => !f.auto).concat(filled.map(x => x[1]));
   WS.sel = null; wsEditState(null); wsSave();
   pageNo = filled[0][0];
-  say(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? fehler + ' ' : '') + '<b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.');
-  renderAll();
-}
-
-// Mit dem eigenen Gemini oder ChatGPT ausfüllen: Bild mit Nummern + fertige Anweisung,
-// die Antwort („1: …“) wird wieder eingefügt und auf die Stellen verteilt.
-const GPT_ART = { linie: 'Schreiblinie', luecke: 'Lücke im Satz – nur das fehlende Wort', kasten: 'Kästchen oder Tabellenfeld', ankreuzen: 'Ankreuzfeld – nur X oder leer' };
-let gptList = null;
-function gptSpots() {
-  const list = [];
-  WS.pages.forEach((pg, i) => { for (const b of wsSpots(pg).filter(b => kiFree(i, b))) list.push({ page: i, b }); });
-  return list;
-}
-function gptSay(t) { $('gptInfo').innerHTML = t; $('gptInfo').hidden = !t; }
-async function gptImage() {
-  if (!WS.pages.length) return gptSay('Lade zuerst ein Arbeitsblatt hoch.');
-  gptList = gptSpots();
-  if (!gptList.length) return gptSay('Auf dem Blatt habe ich keine freien Schreibstellen gefunden. Tippe einfach auf die Stellen, an denen du schreiben willst.');
-  const imgs = [];
-  let n = 1;
-  for (let i = 0; i < WS.pages.length; i++) {
-    const spots = gptList.filter(x => x.page === i).map(x => x.b);
-    if (!spots.length) continue;
-    const im = new Image(); im.src = kiImage(WS.pages[i], spots, null, n); await im.decode();
-    imgs.push(im); n += spots.length;
-  }
-  const gap = 24, W = 1100, H = imgs.reduce((h, im) => h + im.height, 0) + gap * (imgs.length - 1);
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const ctx = cv.getContext('2d'); ctx.fillStyle = '#888'; ctx.fillRect(0, 0, W, H);
-  let y = 0; for (const im of imgs) { ctx.drawImage(im, 0, y); y += im.height + gap; }
-  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88)); cv.width = cv.height = 0;
-  const r = await saveFile((WS.name || 'Arbeitsblatt').replace(/\.[a-z0-9]+$/i, '') + ' mit Nummern.jpg', blob);
-  if (r.ok) { toast(r.shared ? 'Geteilt' : 'Gespeichert'); gptSay(''); }
-  else if (r.code !== 'declined') gptSay('Das Bild konnte nicht gespeichert werden. Versuch es bitte nochmal.');
-}
-function gptPrompt() {
-  gptList ||= gptSpots();
-  const name = $('wsMe').value.trim(), wish = $('wsWish').value.trim();
-  S.wsMe = name; S.wsWish = wish; store.set('schriftlytest.v2', S);
-  const multi = new Set(gptList.map(x => x.page)).size > 1;
-  const stellen = gptList.map((x, j) => {
-    const b = x.b, size = Math.round(b.step * 10) / 10, z = Math.round((b.x1 - b.x0) / (size * 0.5) * b.lines.length);
-    return `[${j + 1}] ${GPT_ART[b.art] || 'Schreibstelle'}` + (b.art === 'ankreuzen' ? '' : `, höchstens etwa ${z} Zeichen`) + (multi ? ` (Seite ${x.page + 1})` : '');
-  });
-  return [
-    'Fülle dieses Arbeitsblatt aus. Auf dem Bild stehen rote Nummern [1], [2], … an den freien Stellen, an denen etwas hingeschrieben werden soll.',
-    '',
-    'Antworte NUR mit einer Liste, eine Zeile pro Nummer, genau so:',
-    '1: Antwort',
-    '2: Antwort',
-    '',
-    'Regeln:',
-    '- Schreibe zu jeder Nummer, was genau an diese Stelle gehört. Lies dazu die Aufgabe, die bei der Nummer steht.',
-    '- Halte dich an die Länge. Keine Erklärungen, keine Rechenwege, kein Fettdruck, keine Aufzählungszeichen.',
-    '- Ankreuzfeld: „X“, wenn es angekreuzt werden soll, sonst nichts hinter den Doppelpunkt.',
-    '- Bei einer Lücke im Satz nur das fehlende Wort.',
-    name ? `- Wo nach dem Namen gefragt ist: ${name}` : '- Wo nach dem Namen gefragt ist: leer lassen.',
-    `- Wo nach dem Datum gefragt ist: ${new Date().toLocaleDateString('de-DE')}`,
-    '- Persönliche Fragen (z. B. über mich, meine Freizeit) beantworte natürlich und passend, wie ein Schüler sie beantworten würde.',
-    wish ? `- Mein Wunsch: ${wish}` : '',
-    '',
-    'Die Stellen:',
-    ...stellen,
-  ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
-}
-async function gptCopy() {
-  if (!WS.pages.length) return gptSay('Lade zuerst ein Arbeitsblatt hoch.');
-  const t = gptPrompt();
-  if (!gptList.length) return gptSay('Auf dem Blatt habe ich keine freien Schreibstellen gefunden.');
-  try { await navigator.clipboard.writeText(t); toast('Anweisung kopiert'); gptSay(''); }
-  catch { $('gptAns').value = t; $('gptAns').select(); gptSay('Kopieren ging nicht automatisch. Die Anweisung steht jetzt im Feld unten – bitte selbst kopieren und das Feld danach leeren.'); }
-}
-function gptParse(t) {
-  const out = {}; let cur = null;
-  for (let l of t.replace(/\r/g, '').split('\n')) {
-    if (/^\s*```/.test(l)) continue;
-    const m = l.match(/^\s*[*_#>-]*\s*(?:\[(\d{1,3})\]|(\d{1,3})\s*[:.)–-])[*_]*\s*(.*)$/);
-    if (m) { cur = +(m[1] || m[2]); out[cur] = m[3]; }
-    else if (cur && l.trim()) out[cur] += ' ' + l.trim();
-  }
-  for (const k in out) out[k] = out[k].replace(/^[*_:\s]+|[*_\s]+$/g, '').replace(/^„(.*)“$|^"(.*)"$/, '$1$2').trim();
-  return out;
-}
-function gptFill() {
-  if (!WS.pages.length) return gptSay('Lade zuerst ein Arbeitsblatt hoch.');
-  const ans = gptParse($('gptAns').value);
-  if (!Object.keys(ans).length) return gptSay('Ich finde keine Antworten. Füge die Antwort der KI ein – sie sollte so aussehen: „1: …“, „2: …“.');
-  gptList ||= gptSpots();
-  const filled = [];
-  gptList.forEach((x, j) => {
-    let t = ans[j + 1] ?? '';
-    if (x.b.art === 'ankreuzen') t = /^\s*(?:[xX✗✘☒✓✔☑]|ja\b|ankreuz)/i.test(t) ? 'X' : '';
-    if (t && !/^[-–—]$|^\(?leer\)?$/i.test(t)) filled.push(spotField(x.b, x.page, t));
-  });
-  if (!filled.length) return gptSay('Die Nummern in der Antwort passen nicht zu diesem Blatt. Hast du das Bild von diesem Blatt geschickt?');
-  WS.fields = WS.fields.filter(f => !f.auto).concat(filled);
-  WS.sel = null; wsEditState(null); wsSave();
-  pageNo = filled[0].page;
-  gptSay(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> <b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.`);
+  say(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? fehler + ' ' : '') + (ki === 'llama' ? 'Gemini war gerade nicht verfügbar, darum hat die einfache KI ausgefüllt. ' : '') + '<b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.');
   renderAll();
 }
 
@@ -1818,20 +1743,15 @@ function wsBind() {
   $('wsText').addEventListener('input', e => { const fl = wsField(WS.sel); if (!fl) return; fl.text = e.target.value; wsSave(); schedule(); });
   $('wsAuto').onclick = wsAutoFill;
   $('wsKi').onclick = wsKi;
-  $('wsGpt').onclick = () => { const s = $('gptSteps'); s.hidden = !s.hidden; $('wsGpt').setAttribute('aria-expanded', !s.hidden); };
-  $('gptImg').onclick = gptImage;
-  $('gptCopy').onclick = gptCopy;
-  $('gptGo').onclick = gptFill;
-  $('gptPaste').onclick = async () => { try { $('gptAns').value = await navigator.clipboard.readText(); } catch { $('gptAns').focus(); } };
   $('wsMe').value = S.wsMe || '';
   $('wsWish').value = S.wsWish || '';
   let armedDel = 0;
   $('wsRemove').onclick = () => {
     if (Date.now() - armedDel > 3000) { armedDel = Date.now(); $('wsRemove').textContent = 'Wirklich entfernen?'; setTimeout(() => { $('wsRemove').textContent = 'Arbeitsblatt entfernen'; }, 3000); return; }
     $('wsRemove').textContent = 'Arbeitsblatt entfernen';
-    WS.pages = []; WS.fields = []; WS.sel = null; WS.name = ''; pageNo = 0; gptList = null; $('gptAns').value = ''; wsEditState(null); histReset('blatt');
+    WS.pages = []; WS.fields = []; WS.sel = null; WS.name = ''; pageNo = 0; wsEditState(null); histReset('blatt');
     idb.set('seiten', null); idb.set('felder', []);
-    for (const id of ['wsKiInfo', 'wsAutoInfo', 'wsInfo', 'gptInfo']) $(id).hidden = true;
+    for (const id of ['wsKiInfo', 'wsAutoInfo', 'wsInfo']) $(id).hidden = true;
     wsPanel(); renderAll();
   };
   $('wsAllPaste').onclick = async () => { try { $('wsAll').value = await navigator.clipboard.readText(); } catch { $('wsAll').focus(); } };

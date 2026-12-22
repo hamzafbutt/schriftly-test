@@ -344,21 +344,6 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .kibox .primary{width:100%}
 .kibox textarea{min-height:64px;margin:0 0 10px}
 .kibox .kinote{margin:10px 0 0;font-size:13px}
-.kibox .kibig{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 14px;min-height:58px}
-.kibox .kibig b{font-size:17px}
-.kibox .kibig small,.kibox .kialt small{font-size:13px;font-weight:500;opacity:.85}
-.kibox .kialt{width:100%;margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:1px;min-height:52px}
-.gptsteps{margin:12px 0 0;padding:0;list-style:none;counter-reset:st}
-.gptsteps li{counter-increment:st;position:relative;padding:0 0 14px 38px;font-size:15px;color:var(--sec)}
-.gptsteps li b{color:var(--ink)}
-.gptsteps li::before{content:counter(st);position:absolute;left:0;top:-2px;width:26px;height:26px;border-radius:50%;background:var(--blue,#007aff);color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
-.gptsteps .gbtn{display:flex;width:100%;justify-content:center;align-items:center;color:var(--ink);font-weight:650;margin-top:8px;min-height:44px;box-sizing:border-box;text-decoration:none}
-.gptsteps .gptlinks{display:flex;gap:8px}
-.gptsteps .gptlinks .gbtn{flex:1}
-.gptsteps textarea{margin:8px 0 0;min-height:110px}
-.gptsteps .row2{display:flex;gap:8px;margin-top:8px}
-.gptsteps .row2 .gbtn{margin-top:0;flex:1}
-#gptInfo{margin:4px 0 0;color:var(--ink)}
 details.autobox summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between}
 details.autobox summary::-webkit-details-marker{display:none}
 details.autobox summary::after{content:'›';font-size:24px;color:var(--sec);transition:transform .2s}
@@ -477,21 +462,10 @@ details.autobox[open] summary{margin-bottom:8px}
             <h4>✨ Mit KI ausfüllen</h4>
             
             <input id="wsMe" type="text" autocomplete="name" placeholder="Dein Name (für „Name:“ – freiwillig)">
-            <textarea id="wsWish" rows="2" placeholder="Wunsch an die KI (freiwillig), z. B. kurz antworten, Klasse 7"></textarea>
-            <button class="primary kibig" id="wsGpt" type="button" aria-expanded="false" aria-controls="gptSteps"><b>Mit Gemini oder ChatGPT</b><small>gratis mit deinem Konto · beste Ergebnisse</small></button>
-            <ol class="gptsteps" id="gptSteps" hidden>
-              <li><b>Bild speichern.</b> Es zeigt dein Blatt mit roten Nummern an den Schreibstellen.<button class="gbtn" id="gptImg" type="button">Bild speichern</button></li>
-              <li><b>Anweisung kopieren.</b> Darin steht genau, was die KI tun soll.<button class="gbtn" id="gptCopy" type="button">Anweisung kopieren</button></li>
-              <li><b>Gemini oder ChatGPT öffnen,</b> Bild und Anweisung einfügen und abschicken.<span class="gptlinks"><a class="gbtn" href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a><a class="gbtn" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a></span></li>
-              <li><b>Antwort der KI kopieren</b> und hier einfügen:
-                <textarea id="gptAns" placeholder="1: Lea Müller&#10;2: 22.12.2026&#10;3: Berlin&#10;…"></textarea>
-                <span class="row2"><button class="gbtn" id="gptPaste" type="button">Einfügen</button><button class="primary" id="gptGo" type="button">Antworten eintragen</button></span>
-              </li>
-            </ol>
-            <p id="gptInfo" role="status" hidden></p>
-            <button class="gbtn kialt" id="wsKi" type="button">Schnell mit der Schriftly-KI <small>ohne Konto, aber schwächer</small></button>
+            <textarea id="wsWish" rows="3" placeholder="Was soll die KI wissen? (freiwillig)&#10;z. B. Klasse 6, ich spiele Fußball, kurze Antworten"></textarea>
+            <button class="primary" id="wsKi" type="button">Mit KI ausfüllen</button>
             <p id="wsKiInfo" role="status" hidden></p>
-            <p class="kinote">Bitte alles nachlesen – die KI kann sich irren. Bei Gemini oder ChatGPT schickst du das Bild selbst dorthin. Bei der Schriftly-KI geht es kurz an Cloudflare (<a href="#datenschutz">Datenschutz</a>).</p>
+            <p class="kinote">Bitte alles nachlesen – die KI kann sich irren. Ein Bild des Blatts geht dafür an Google Gemini – bitte nichts Vertrauliches (<a href="#datenschutz">Datenschutz</a>).</p>
           </div>
           <details class="autobox">
             <summary><h4>Eigene Antworten einfügen</h4></summary>
@@ -694,7 +668,7 @@ details.autobox[open] summary{margin-bottom:8px}
     <h3>Konto (freiwillig)</h3>
     <p>Wer ein Konto anlegt, speichert damit seine eigene Handschrift, um sie auf mehreren Geräten zu nutzen. Gespeichert werden der Benutzername, das Passwort nur als verschlüsselter Prüfwert (PBKDF2), die eigene Handschrift und eine Sitzungskennung (90 Tage). Bei Anmeldung mit Google oder Apple erhalten wir von dort eine Kennung, den Vornamen und, falls freigegeben, die E-Mail-Adresse. Die Daten liegen bei Cloudflare, Inc. (Cloudflare Workers und KV-Speicher); der Speicherort kann dabei auch außerhalb der EU liegen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO. Mit „Konto löschen“ werden alle Daten sofort gelöscht.</p>
     <h3>KI-Ausfüllhilfe (freiwillig)</h3>
-    <p>Tippst du auf „Mit KI ausfüllen“, schickt dein Browser ein verkleinertes Bild der Arbeitsblatt-Seite, bei PDFs auch deren gedruckten Text, an einen Dienst bei Cloudflare, Inc. (Cloudflare Workers AI). Dort beantwortet ein KI-Modell die Aufgaben; das Ergebnis geht an deinen Browser zurück. Bild und Text werden dabei nicht gespeichert. Damit niemand den Dienst überlastet, wird je IP-Adresse ein Tageszähler geführt, der nach etwa einem Tag gelöscht wird. Deinen Namen trägt dein Browser selbst ein; er wird nicht übertragen. Rechtsgrundlage ist deine Einwilligung durch das Antippen (Art. 6 Abs. 1 lit. a DSGVO). Cloudflare kann Daten auch in den USA verarbeiten.</p>
+    <p>Tippst du auf „Mit KI ausfüllen“ (oder auf ✨ bei einer Antwort), schickt dein Browser ein verkleinertes Bild der Arbeitsblatt-Seite, bei PDFs auch deren gedruckten Text, und deinen Wunsch an die KI an einen Dienst bei Cloudflare, Inc. (Cloudflare Workers). Von dort gehen Bild und Text an Google Gemini (Google LLC / Google Ireland Ltd.), das die Aufgaben beantwortet; ist Gemini nicht erreichbar, beantwortet sie ein KI-Modell bei Cloudflare (Workers AI). Das Ergebnis geht an deinen Browser zurück. Schriftly speichert Bild und Text nicht. <b>Wichtig:</b> Schriftly nutzt die kostenlose Stufe von Gemini. Dabei kann Google die übermittelten Inhalte zur Verbesserung seiner Dienste verwenden und von Menschen prüfen lassen – schicke deshalb keine Blätter mit vertraulichen Angaben. Damit niemand den Dienst überlastet, wird je IP-Adresse ein Tageszähler geführt, der nach etwa einem Tag gelöscht wird. Deinen Namen trägt dein Browser selbst ein; er wird nicht übertragen (außer du schreibst ihn in den Wunsch). Rechtsgrundlage ist deine Einwilligung durch das Antippen (Art. 6 Abs. 1 lit. a DSGVO). Cloudflare und Google können Daten auch in den USA verarbeiten.</p>
     <h3>Speicherung auf deinem Gerät</h3>
     <p>Damit deine Einstellungen, deine eigene Handschrift und ein hochgeladenes Arbeitsblatt samt Feldern beim nächsten Besuch noch da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage und IndexedDB). Diese Daten verlassen dein Gerät nicht. Du kannst sie jederzeit löschen, indem du die Websitedaten in deinem Browser entfernst oder in der Handschrift-Aufnahme „Alles löschen“ wählst.</p>
     <h3>Hosting und Server-Logfiles</h3>
@@ -827,7 +801,7 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
   </div>
 </div>
 
-<script src="app.js?v=35"></script>
+<script src="app.js?v=36"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

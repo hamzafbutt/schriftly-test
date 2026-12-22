@@ -1043,27 +1043,146 @@ async function pdfPages(file, progress) {
   doc.destroy();
   return { pages: out, cut: doc.numPages > n };
 }
-// Foto: auf A4 eingepasst
-async function photoPage(file) {
+// ---------- Foto gerade richten ----------
+// Sucht das helle Blatt im Foto (größte helle Fläche), nimmt seine vier Ecken, zieht es per
+// Perspektive gerade auf die Seitengröße und gleicht ungleichmäßiges Licht aus („wie gescannt“).
+function findPaper(src, sw, sh) {
+  const sc = Math.min(1, 360 / Math.max(sw, sh)), w = Math.max(8, Math.round(sw * sc)), h = Math.max(8, Math.round(sh * sc));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(src, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h).data; cv.width = cv.height = 0;
+  const g = new Uint8Array(w * h), hist = new Array(256).fill(0);
+  for (let i = 0; i < w * h; i++) { const v = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) | 0; g[i] = v; hist[v]++; }
+  // Schwelle nach Otsu
+  let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sB = 0, wB = 0, best = 0, thr = 128;
+  for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = w * h - wB; if (!wF) break; sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) ** 2; if (v > best) { best = v; thr = t; } }
+  // größte zusammenhängende helle Fläche
+  const lab = new Int32Array(w * h), st = [];
+  let bestN = 0, bestL = 0, L = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (lab[i] || g[i] <= thr) continue;
+    L++; let n = 0; st.push(i); lab[i] = L;
+    while (st.length) {
+      const j = st.pop(), x = j % w, y = (j - x) / w; n++;
+      for (const k of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, y > 0 ? j - w : -1, y < h - 1 ? j + w : -1]) if (k >= 0 && !lab[k] && g[k] > thr) { lab[k] = L; st.push(k); }
+    }
+    if (n > bestN) { bestN = n; bestL = L; }
+  }
+  // Blatt muss deutlich da sein, aber nicht schon das ganze Bild füllen (dann ist es ein Scan)
+  if (bestN < w * h * 0.15 || bestN > w * h * 0.9) return null;
+  let tl, tr, br, bl, a = Infinity, b = -Infinity, c = -Infinity, d = Infinity;
+  for (let i = 0; i < w * h; i++) {
+    if (lab[i] !== bestL) continue;
+    const x = i % w, y = (i - x) / w;
+    if (x + y < a) { a = x + y; tl = [x, y]; } if (x + y > b) { b = x + y; br = [x, y]; }
+    if (x - y > c) { c = x - y; tr = [x, y]; } if (x - y < d) { d = x - y; bl = [x, y]; }
+  }
+  const q = [tl, tr, br, bl];
+  // Prüfen: Viereck ohne Knick, Winkel ungefähr rechtwinklig, Fläche passt zur hellen Fläche
+  let area = 0;
+  for (let i = 0; i < 4; i++) {
+    const [p0, p1, p2] = [q[(i + 3) % 4], q[i], q[(i + 1) % 4]];
+    const v1 = [p0[0] - p1[0], p0[1] - p1[1]], v2 = [p2[0] - p1[0], p2[1] - p1[1]];
+    const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) || 1);
+    if (Math.abs(cos) > 0.5) return null;
+    area += p1[0] * p2[1] - p2[0] * p1[1];
+  }
+  if (Math.abs(area) / 2 < bestN * 0.85) return null;
+  return q.map(([x, y]) => [(x + 0.5) / sc, (y + 0.5) / sc]);
+}
+// Homographie: bildet die Ecken des Ziels (0,0)…(W,H) auf die Ecken im Foto ab
+function homography(W, H, q) {
+  const from = [[0, 0], [W, 0], [W, H], [0, H]], A = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = from[i], [u, v] = q[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u]);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y, v]);
+  }
+  for (let c = 0; c < 8; c++) { // Gauß-Elimination
+    let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]];
+    for (let r = 0; r < 8; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < 9; k++) A[r][k] -= f * A[c][k]; }
+  }
+  return A.map((r, i) => r[8] / r[i]).concat(1);
+}
+async function straightenPhoto(im, sw, sh) {
+  const q = findPaper(im, sw, sh);
+  if (!q) return null;
+  // Seitenverhältnis des Blatts: passt es ungefähr zur gewählten Seitengröße, genau diese nehmen
+  const top = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), bot = Math.hypot(q[2][0] - q[3][0], q[2][1] - q[3][1]);
+  const lef = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]), rig = Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]);
+  const F = FORMATS[S.format] || FORMATS.a4, land = (top + bot) > (lef + rig);
+  const pw = land ? F.h : F.w, ph = land ? F.w : F.h;
+  let ratio = (lef + rig) / (top + bot);
+  if (Math.abs(ratio / (ph / pw) - 1) < 0.2) ratio = ph / pw;
+  const W = Math.round(pw / 25.4 * WS_DPI), H = Math.round(W * ratio);
+  // Foto höchstens 2600 px groß einlesen
+  const k = Math.min(1, 2600 / Math.max(sw, sh)), iw = Math.round(sw * k), ih = Math.round(sh * k);
+  const [scv, sctx] = whiteCanvas(iw, ih);
+  sctx.drawImage(im, 0, 0, iw, ih);
+  const s = sctx.getImageData(0, 0, iw, ih).data; scv.width = scv.height = 0;
+  const m = homography(W, H, q.map(([x, y]) => [x * k, y * k]));
+  const [cv, ctx] = whiteCanvas(W, H);
+  const out = ctx.createImageData(W, H), o = out.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const z = m[6] * x + m[7] * y + 1, u = (m[0] * x + m[1] * y + m[2]) / z, v = (m[3] * x + m[4] * y + m[5]) / z;
+    const x0 = Math.min(iw - 2, Math.max(0, u | 0)), y0 = Math.min(ih - 2, Math.max(0, v | 0)), fx = Math.min(1, Math.max(0, u - x0)), fy = Math.min(1, Math.max(0, v - y0));
+    const i = (y0 * iw + x0) * 4, j = (y * W + x) * 4;
+    for (let c = 0; c < 3; c++) o[j + c] = (s[i + c] * (1 - fx) + s[i + 4 + c] * fx) * (1 - fy) + (s[i + iw * 4 + c] * (1 - fx) + s[i + iw * 4 + 4 + c] * fx) * fy;
+    o[j + 3] = 255;
+  }
+  // Licht ausgleichen: Hintergrund (ohne Schrift) grob schätzen und herausrechnen
+  const bw = Math.max(4, Math.round(W / 24)), bh = Math.max(4, Math.round(H / 24));
+  ctx.putImageData(out, 0, 0);
+  const [bcv, bctx] = whiteCanvas(bw, bh);
+  bctx.drawImage(cv, 0, 0, bw, bh);
+  const bd = bctx.getImageData(0, 0, bw, bh), b0 = bd.data.slice(), b1 = bd.data;
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) for (let c = 0; c < 3; c++) {
+    let mx = 0;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = Math.min(bw - 1, Math.max(0, x + dx)), yy = Math.min(bh - 1, Math.max(0, y + dy)); mx = Math.max(mx, b0[(yy * bw + xx) * 4 + c]); }
+    b1[(y * bw + x) * 4 + c] = mx;
+  }
+  bctx.putImageData(bd, 0, 0);
+  const [gcv, gctx] = whiteCanvas(W, H);
+  gctx.imageSmoothingQuality = 'high';
+  gctx.drawImage(bcv, 0, 0, W, H);
+  const bg = gctx.getImageData(0, 0, W, H).data;
+  bcv.width = bcv.height = gcv.width = gcv.height = 0;
+  for (let i = 0; i < o.length; i += 4) for (let c = 0; c < 3; c++) {
+    const v = o[i + c] / Math.max(40, bg[i + c]) * 255;
+    o[i + c] = v > 232 ? 255 : v; // fast weiß → weiß
+  }
+  ctx.putImageData(out, 0, 0);
+  return cv;
+}
+// Foto: gerade gerichtet (wenn ein Blatt erkannt wird), sonst nur auf die Seite eingepasst
+async function photoPage(file, raw) {
   const im = await loadImg(file);
-  const page = await a4Page(im, im.naturalWidth, im.naturalHeight);
+  const flat = raw ? null : await straightenPhoto(im, im.naturalWidth, im.naturalHeight).catch(e => (console.warn(e), null));
+  const page = flat ? await a4Page(flat, flat.width, flat.height) : await a4Page(im, im.naturalWidth, im.naturalHeight);
+  if (flat) { page.flat = true; flat.width = flat.height = 0; }
   URL.revokeObjectURL(im.src);
   return page;
 }
-async function wsUpload(file) {
+let wsLastPhoto = null;
+async function wsUpload(file, raw = false) {
   if (!file) return;
   const info = $('wsInfo'), say = t => { info.textContent = t; info.hidden = !t; };
   const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   if (!pdf && !/^image\//.test(file.type) && !/\.(jpe?g|png|heic|heif|webp|gif)$/i.test(file.name)) return say('Bitte ein PDF oder ein Foto wählen.');
   say('Arbeitsblatt wird geladen …');
   try {
-    const r = pdf ? await pdfPages(file, say) : { pages: [await photoPage(file)] };
+    const r = pdf ? await pdfPages(file, say) : { pages: [await photoPage(file, raw)] };
+    wsLastPhoto = pdf ? null : file;
     if (!r.pages.length) return say('In diesem PDF sind keine Seiten.');
     WS.name = file.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 40) || 'Arbeitsblatt';
     WS.pages = r.pages; WS.fields = []; WS.sel = null; pageNo = 0; wsEditState(null);
     idb.set('seiten', { name: WS.name, pages: WS.pages.map(({ img, ...p }) => p) });
     idb.set('felder', []);
     say(r.cut ? `Es werden nur die ersten ${WS_MAX_PAGES} Seiten gezeigt.` : '');
+    if (r.pages[0].flat) { info.innerHTML = 'Foto wurde gerade gerichtet und aufgehellt. <button type="button" class="linkbtn" id="wsRaw">Original verwenden</button>'; info.hidden = false; $('wsRaw').onclick = () => wsUpload(wsLastPhoto, true); }
     wsPanel(); renderAll();
   } catch (e) {
     console.error(e);
@@ -1187,7 +1306,7 @@ function wsSpots(pg) {
 // Feld genau auf die Linien eines Blocks setzen: Grundlinie knapp über der ersten Linie
 function spotField(b, page, text = '') {
   const size = Math.round(b.step * 10) / 10;
-  return { id: Math.random().toString(36).slice(2, 10), page, x: b.x0 + 1, y: b.lines[0] - 0.5 - size * 0.72, w: Math.max(10, b.x1 - b.x0 - 2), h: size * b.lines.length, size, text, seed: Math.floor(Math.random() * 100000), auto: true };
+  return { id: Math.random().toString(36).slice(2, 10), page, x: b.x0 + 1, y: b.lines[0] - 0.5 - size * 0.72, w: Math.max(10, b.x1 - b.x0 - 2), h: size * b.lines.length, size, text, seed: Math.floor(Math.random() * 100000), art: b.art || 'linie', auto: true };
 }
 // Eingefügte Antworten aufteilen: nummeriert (1. / 2) / a)), sonst nach Leerzeilen, sonst nach Zeilen
 function splitAnswers(t) {
@@ -1230,12 +1349,14 @@ function wsAutoFill() {
 // Jede Seite wird verkleinert und mit roten Nummern an den freien Schreibstellen an den KI-Helfer geschickt
 // (Cloudflare Worker „schriftly-ki“, Quelltext in ki/). Nichts wird dort gespeichert.
 const KI_URL = 'https://schriftly-ki.schriftly.workers.dev/ausfuellen';
-function kiImage(pg, spots) {
-  const W = 1100, sc = W / pg.w, H = Math.round(pg.h * sc);
+function kiImage(pg, spots, crop) {
+  // crop = [oben, unten] in mm: nur dieser Streifen der Seite (für eine einzelne Aufgabe)
+  const W = 1100, sc = W / pg.w, c0 = crop ? Math.max(0, crop[0]) : 0, c1 = crop ? Math.min(pg.h, crop[1]) : pg.h, H = Math.round((c1 - c0) * sc);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
-  ctx.drawImage(pg.img, 0, 0, W, H);
+  ctx.translate(0, -c0 * sc);
+  ctx.drawImage(pg.img, 0, 0, W, Math.round(pg.h * sc));
   ctx.font = 'bold 20px sans-serif'; ctx.textBaseline = 'middle';
   spots.forEach((b, i) => {
     const t = `[${i + 1}]`, small = b.art === 'ankreuzen';
@@ -1290,6 +1411,42 @@ async function wsKi() {
   pageNo = filled[0][0];
   say(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? fehler + ' ' : '') + '<b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.');
   renderAll();
+}
+
+// Eine einzelne Antwort von der KI neu schreiben lassen (kürzer, länger, einfacher, anders)
+const KI_REDO = {
+  kuerzer: a => `WICHTIG: Die neue Antwort muss KÜRZER sein als die alte (gleicher Inhalt, weniger Wörter, gern nur Stichworte). Alte Antwort: „${a}“`,
+  laenger: (a, n) => `WICHTIG: Die neue Antwort muss LÄNGER sein als die alte. Nimm die alte Antwort und hänge einen kurzen erklärenden Satz an (insgesamt höchstens ${n} Zeichen). Alte Antwort: „${a}“`,
+  einfacher: a => `Schreib diese Antwort in einfacheren Worten, wie ein jüngeres Kind: „${a}“`,
+  neu: a => a ? `Schreib eine andere, neue Antwort. Nicht diese: „${a}“` : 'Schreib eine passende Antwort.',
+};
+async function wsKiRedo(mode) {
+  const fl = wsField(WS.sel), say = t => { $('wsKiMsg').textContent = t; $('wsKiMsg').hidden = !t; };
+  if (!fl) return;
+  const pg = WS.pages[fl.page], n = Math.max(1, Math.round(fl.h / fl.size));
+  const spot = { art: fl.art === 'ankreuzen' ? 'linie' : fl.art || 'linie', x0: fl.x, x1: fl.x + fl.w, step: fl.size, lines: Array.from({ length: n }, (_, i) => fl.y + fl.size * (0.72 + i) + 0.5) };
+  const btns = [...$('wsKiBar').querySelectorAll('button')];
+  btns.forEach(b => b.disabled = true);
+  say('Die KI schreibt neu …');
+  try {
+    const wish = [($('wsWish').value || '').trim(), KI_REDO[mode](fl.text.trim(), Math.round(fl.w / (fl.size * 0.5) * (n + 1)))].filter(Boolean).join(' – ');
+    const stelle = { nr: 1, art: spot.art, zeilen: n, zeichen: Math.round(fl.w / (fl.size * 0.5) * (mode === 'laenger' ? n + 1 : n)) };
+    // Nur der Ausschnitt mit dieser Aufgabe: etwas Platz über dem Feld (dort steht die Frage), bis knapp darunter
+    const crop = [fl.y - 32, fl.y + fl.h + 4];
+    const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bild: kiImage(pg, [spot], crop), stellen: [stelle], hinweis: wish }) });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.fehler || 'Fehler');
+    const t = String(r.antworten?.[1] ?? '').replace(/\{NAME\}/g, ($('wsMe').value || '').trim()).replace(/\{DATUM\}/g, new Date().toLocaleDateString('de-DE')).replace(/\{KLASSE\}/g, '').trim();
+    if (!t) throw new Error('Die KI hatte keine neue Antwort. Versuch es nochmal.');
+    if (WS.sel !== fl.id) return say('');
+    WS.undo = { id: fl.id, text: fl.text };
+    fl.text = t; $('wsText').value = t; WS.headUpd?.();
+    wsSave(); schedule();
+    say('');
+    $('wsKiUndo').hidden = false;
+  } catch (e) {
+    say(e.message && !/fetch|^Fehler$/.test(e.message) ? e.message : 'Die KI ist gerade nicht erreichbar. Bitte nochmal versuchen.');
+  } finally { btns.forEach(b => b.disabled = false); }
 }
 
 const wsField = id => WS.fields.find(f => f.id === id);
@@ -1379,7 +1536,10 @@ function wsEditState(fl) {
   $('wsText').disabled = !fl;
   $('wsText').placeholder = fl ? 'Was soll hier stehen?' : 'Tippe zuerst auf eine Stelle im Blatt, an der du schreiben willst.';
   if (!fl) $('wsText').value = '';
-  for (const id of ['wsSmaller', 'wsBigger', 'wsHead', 'wsDel', 'wsDone']) $(id).disabled = !fl;
+  for (const id of ['wsSmaller', 'wsBigger', 'wsHead', 'wsDel', 'wsDone', 'wsKiBtn']) $(id).disabled = !fl;
+  // KI-Leiste nur für Felder mit Text, die keine Ankreuzfelder sind
+  $('wsKiBtn').hidden = !!fl && fl.art === 'ankreuzen';
+  if (!fl || WS.undo?.id !== fl?.id) { $('wsKiBar').hidden = true; $('wsKiUndo').hidden = true; $('wsKiMsg').hidden = true; }
   WS.headUpd?.();
 }
 function wsBind() {
@@ -1458,6 +1618,9 @@ function wsBind() {
   keepFocus($('wsHead'));
   $('wsHead').onclick = () => toggleHeading($('wsText'));
   WS.headUpd = headState($('wsText'), $('wsHead'));
+  $('wsKiBtn').onclick = () => { $('wsKiBar').hidden = !$('wsKiBar').hidden; $('wsKiBtn').setAttribute('aria-expanded', !$('wsKiBar').hidden); };
+  for (const b of $('wsKiBar').querySelectorAll('[data-redo]')) b.onclick = () => wsKiRedo(b.dataset.redo);
+  $('wsKiUndo').onclick = () => { const fl = WS.undo && wsField(WS.undo.id); if (!fl) return; fl.text = WS.undo.text; $('wsText').value = fl.text; WS.undo = null; $('wsKiUndo').hidden = true; wsSave(); schedule(); };
   $('wsDel').onclick = () => { WS.fields = WS.fields.filter(f => f.id !== WS.sel); wsSelect(null); };
   $('wsDone').onclick = () => wsSelect(null);
   for (const id of ['wsFile', 'wsFile2']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; wsUpload(f); };

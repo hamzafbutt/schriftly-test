@@ -211,6 +211,9 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
   #count{font-size:15px}
   .pvbar .primary{padding:0 14px}
   #wsEdit{padding:8px 10px}
+  #wsEdit .gbtn .lg{display:none}
+  #wsEdit .gbtn .sm{display:inline}
+  #wsKiBar .gbtn{padding:0 10px!important;font-size:15px}
   #wsEdit textarea{height:52px;font-size:16px}
   #wsEdit .gbtn{min-height:40px;padding:0 10px}
   #wsEdit .row2{flex-wrap:nowrap;gap:6px}
@@ -236,6 +239,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .autobox textarea{width:100%;min-height:120px;border:0;border-radius:10px;background:var(--fill);padding:10px 12px;font:inherit;font-size:16px;color:var(--ink);resize:vertical;box-sizing:border-box}
 .autobox .row2{margin-top:10px}
 .autobox .primary{min-height:48px;border-radius:10px;flex:1.6}
+.linkbtn{border:0;background:none;padding:0;font:inherit;color:var(--acc);text-decoration:underline;cursor:pointer}
 #wsAutoInfo,#wsKiInfo{margin:10px 0 0;color:var(--ink)}
 .kibox input{width:100%;box-sizing:border-box;border:0;border-radius:10px;background:var(--fill);padding:12px;font:inherit;font-size:16px;color:var(--ink);margin:0 0 10px}
 .kibox .primary{width:100%}
@@ -264,6 +268,12 @@ details.autobox[open] summary{margin-bottom:8px}
 #wsEdit .gbtn{min-height:44px;padding:0 14px}
 #wsEdit .primary{margin-left:auto}
 #wsEdit [disabled]{opacity:.45}
+#wsKiBar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+#wsKiBar span{font-weight:600;font-size:15px;margin-right:2px}
+#wsKiBar .gbtn{min-height:36px!important;padding:0 12px!important;border-radius:18px}
+#wsKiBar p{flex-basis:100%;margin:2px 0 0;font-size:14px;color:var(--sec)}
+#wsKiBar[hidden]{display:none}
+#wsEdit .sm{display:none}
 #wsEdit textarea[disabled]{opacity:1;color:var(--sec)}
 .upl{cursor:pointer;justify-content:center}
 #wsInfo{margin:12px 0 0;font-size:15px}
@@ -388,8 +398,9 @@ details.autobox[open] summary{margin-bottom:8px}
       </div>
       <p id="sampleNote">Beispieltext – ersetze ihn durch deinen eigenen.</p>
       <div id="wsEdit" hidden>
+        <div id="wsKiBar" hidden><span>✨ KI:</span><button class="gbtn" type="button" data-redo="kuerzer">kürzer</button><button class="gbtn" type="button" data-redo="laenger">länger</button><button class="gbtn" type="button" data-redo="einfacher">einfacher</button><button class="gbtn" type="button" data-redo="neu">neu</button><button class="gbtn" type="button" id="wsKiUndo" hidden>↶ zurück</button><p id="wsKiMsg" role="status" hidden></p></div>
         <textarea id="wsText" placeholder="Was soll hier stehen?" aria-label="Text für dieses Feld" spellcheck="true"></textarea>
-        <div class="row2"><button class="gbtn" id="wsSmaller" type="button" aria-label="Schrift kleiner">A−</button><button class="gbtn" id="wsBigger" type="button" aria-label="Schrift größer">A+</button><button class="gbtn" id="wsHead" type="button" title="Zeile als Überschrift (größer, unterstrichen)"><u>Überschrift</u></button><button class="gbtn" id="wsDel" type="button" style="color:#ff3b30">Löschen</button><button class="primary" id="wsDone" type="button">Fertig</button></div>
+        <div class="row2"><button class="gbtn" id="wsSmaller" type="button" aria-label="Schrift kleiner">A−</button><button class="gbtn" id="wsBigger" type="button" aria-label="Schrift größer">A+</button><button class="gbtn" id="wsHead" type="button" title="Zeile als Überschrift (größer, unterstrichen)" aria-label="Überschrift"><u class="lg">Überschrift</u><u class="sm">Ü</u></button><button class="gbtn" id="wsKiBtn" type="button" aria-expanded="false" title="Antwort von der KI ändern lassen">✨</button><button class="gbtn" id="wsDel" type="button" style="color:#ff3b30" aria-label="Löschen"><span class="lg">Löschen</span><svg class="sm" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><button class="primary" id="wsDone" type="button">Fertig</button></div>
       </div>
     </div>
   </div>
@@ -650,7 +661,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

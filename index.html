@@ -10,7 +10,7 @@
 <meta property="og:title" content="Schriftly – Text in Handschrift umwandeln">
 <meta property="og:description" content="Getippter Text wird Handschrift: radierbar in GoodNotes, als PDF oder Bild. Kostenlos, ohne Anmeldung.">
 <meta property="og:type" content="website">
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%20%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%233a8bff%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%234f46e5%22/%3E%3C/linearGradient%3E%3C/defs%3E%0A%20%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Cg%20transform%3D%22rotate%2840%2032%2032%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223.6%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22M24%2013h16l4%2013-12%2024-12-24z%22/%3E%0A%20%20%20%20%3Cpath%20d%3D%22M24%2019h16%22/%3E%0A%20%20%20%20%3Cpath%20d%3D%22M32%2050V33%22/%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2232%22%20cy%3D%2230%22%20r%3D%222.6%22%20fill%3D%22%23fff%22%20stroke%3D%22none%22/%3E%0A%20%20%3C/g%3E%0A%20%20%3Cpath%20d%3D%22M12%2052c5-3%209-1%2013-3%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%20opacity%3D%22.85%22/%3E%0A%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%0A%20%20%3Cdefs%3E%3ClinearGradient%20id=%22g%22%20x1=%220%22%20y1=%220%22%20x2=%221%22%20y2=%221%22%3E%3Cstop%20offset=%220%22%20stop-color=%22%234c8dff%22/%3E%3Cstop%20offset=%22.55%22%20stop-color=%22%235b5cf6%22/%3E%3Cstop%20offset=%221%22%20stop-color=%22%238b4cf0%22/%3E%3C/linearGradient%3E%3C/defs%3E%0A%20%20%3Crect%20width=%2264%22%20height=%2264%22%20rx=%2215%22%20fill=%22url%28%23g%29%22/%3E%0A%20%20%3Cpath%20d=%22M7%2051c3-4%206-5%207-2s-2%205%201%205%204.5-3%209.5-12.5%22%20fill=%22none%22%20stroke=%22%23fff%22%20stroke-width=%223.2%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%20opacity=%22.92%22/%3E%0A%20%20%3Cg%20transform=%22rotate%2842%2036%2028%29%22%3E%0A%20%20%20%20%3Crect%20x=%2228%22%20y=%225%22%20width=%2216%22%20height=%227%22%20rx=%222.2%22%20fill=%22%23fff%22/%3E%0A%20%20%20%20%3Cpath%20d=%22M28%2014.5h16l2.6%209.5L36%2045%2025.4%2024z%22%20fill=%22%23fff%22/%3E%0A%20%20%20%20%3Cpath%20d=%22M36%2044V30%22%20stroke=%22url%28%23g%29%22%20stroke-width=%222.4%22%20stroke-linecap=%22round%22/%3E%0A%20%20%20%20%3Ccircle%20cx=%2236%22%20cy=%2227.5%22%20r=%223%22%20fill=%22url%28%23g%29%22/%3E%0A%20%20%3C/g%3E%0A%3C/svg%3E">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script>try{var t=localStorage.getItem("schriftlytest.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
@@ -43,10 +43,13 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 .ehead .mode button{display:flex;align-items:center;gap:12px;text-align:left;min-height:72px;padding:10px 16px;border-radius:16px;font-weight:400}
 .ehead .mode button b{display:block;font-size:17px;font-weight:650}
 .ehead .mode button small{font-size:13px}
-.ehead .mode .ei{font-size:28px;line-height:1}
+.ehead .mode .ei{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,#4c8dff,#5b5cf6);box-shadow:0 3px 10px rgba(80,90,250,.3)}
+.ehead .mode .ei svg{width:26px;height:26px}
+.ehead .mode .ei-b{background:linear-gradient(135deg,#a259ff,#e0479e);box-shadow:0 3px 10px rgba(200,80,200,.28)}
+.ehead .mode button[aria-pressed=false] .ei{filter:saturate(.75)}
 .ehead .mode button[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 8%,var(--grp))}
 .ehead .mode button[aria-pressed=true] b{color:var(--acc)}
-@media(max-width:759px){.ehead .mode button{min-height:64px;padding:8px 12px;gap:8px}.ehead .mode .ei{font-size:22px}.ehead .mode button b{font-size:15px}.ehead h1{font-size:24px;margin-bottom:12px}}
+@media(max-width:759px){.ehead .mode button{min-height:64px;padding:8px 12px;gap:8px}.ehead .mode .ei{width:36px;height:36px;border-radius:10px}.ehead .mode .ei svg{width:22px;height:22px}.ehead .mode button b{font-size:15px}.ehead h1{font-size:24px;margin-bottom:12px}}
 @media(max-width:380px){.ehead .mode .ei{display:none}}
 .emore{margin-top:18px;background:var(--grp);border-radius:14px;box-shadow:inset 0 0 0 1px var(--sep);padding:0 14px}
 .emore summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:14px 2px;font-weight:600}
@@ -120,15 +123,15 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 <header id="nav">
   <div class="wrap">
     <a class="brand" href="#"><svg width="34" height="34" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a8bff"/><stop offset="1" stop-color="#4f46e5"/></linearGradient></defs>
+  <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4c8dff"/><stop offset=".55" stop-color="#5b5cf6"/><stop offset="1" stop-color="#8b4cf0"/></linearGradient></defs>
   <rect width="64" height="64" rx="15" fill="url(#lg)"/>
-  <g transform="rotate(40 32 32)" fill="none" stroke="#fff" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M24 13h16l4 13-12 24-12-24z"/>
-    <path d="M24 19h16"/>
-    <path d="M32 50V33"/>
-    <circle cx="32" cy="30" r="2.6" fill="#fff" stroke="none"/>
+  <path d="M7 51c3-4 6-5 7-2s-2 5 1 5 4.5-3 9.5-12.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity=".92"/>
+  <g transform="rotate(42 36 28)">
+    <rect x="28" y="5" width="16" height="7" rx="2.2" fill="#fff"/>
+    <path d="M28 14.5h16l2.6 9.5L36 45 25.4 24z" fill="#fff"/>
+    <path d="M36 44V30" stroke="url(#lg)" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="36" cy="27.5" r="3" fill="url(#lg)"/>
   </g>
-  <path d="M12 52c5-3 9-1 13-3" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/>
 </svg>Schriftly<span style="font-size:12px;font-weight:700;background:#ff9500;color:#fff;border-radius:6px;padding:2px 7px;margin-left:4px">TEST</span></a>
     <nav aria-label="Hauptnavigation" class="enav"><a href="#fragen">Hilfe</a></nav>
     <button type="button" class="kbtn" id="kontoBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="kontoLabel">Anmelden</span></button>
@@ -415,6 +418,9 @@ details.autobox[open] summary{margin-bottom:8px}
 .xopt[open] summary::after{transform:rotate(90deg)}
 .xopt .tg{padding:8px 14px}
 .xopt .tg+.tg::before{left:14px}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);z-index:60;display:flex;align-items:center;gap:10px;padding:12px 20px 12px 14px;border-radius:30px;background:light-dark(#1c1c1e,#f2f2f7);color:light-dark(#fff,#000);font-weight:650;font-size:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast i{width:26px;height:26px;border-radius:50%;background:#34c759;display:grid;place-items:center}
 </style>
 <section id="generator" aria-label="Generator">
   <div class="ehead">
@@ -422,8 +428,8 @@ details.autobox[open] summary{margin-bottom:8px}
     <p class="etag">Radierbar in GoodNotes · als PDF oder Bild · kostenlos</p>
     <div class="vn" aria-hidden="true"><span class="vn-a">Ich lerne Mathe.</span><span class="vn-arrow">→</span><span class="vn-b" id="vnHand"></span></div>
     <div class="mode" id="mode" role="group" aria-label="Was möchtest du machen?">
-      <button type="button" data-m="text" aria-pressed="true"><span class="ei" aria-hidden="true">✍️</span><span><b>Text schreiben</b><small>Tippen oder einfügen</small></span></button>
-      <button type="button" data-m="blatt" aria-pressed="false"><span class="ei" aria-hidden="true">📄</span><span><b>Arbeitsblatt ausfüllen</b><small>PDF oder Foto · mit KI</small></span></button>
+      <button type="button" data-m="text" aria-pressed="true"><span class="ei ei-t" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5l4.5 4.5L10 18.5H5.5V14z"/><path d="M13 6.5l4.5 4.5"/><path d="M4 21.5h16" opacity=".7"/></svg></span><span><b>Text schreiben</b><small>Tippen oder einfügen</small></span></button>
+      <button type="button" data-m="blatt" aria-pressed="false"><span class="ei ei-b" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3h8l4 4v6"/><path d="M13.5 3v4h4"/><path d="M5.5 3v18h7"/><path d="M8.5 11h6M8.5 15h3"/><path d="M18 15.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="#fff" stroke-width="1.2"/></svg></span><span><b>Arbeitsblatt ausfüllen</b><small>PDF oder Foto · mit KI</small></span></button>
     </div>
   </div>
   <div class="gen" id="gen">
@@ -678,15 +684,15 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
 <footer>
   <div class="wrap">
     <b style="color:var(--ink)"><svg width="22" height="22" aria-hidden="true" style="vertical-align:-5px;margin-right:6px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs><linearGradient id="lg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a8bff"/><stop offset="1" stop-color="#4f46e5"/></linearGradient></defs>
+  <defs><linearGradient id="lg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4c8dff"/><stop offset=".55" stop-color="#5b5cf6"/><stop offset="1" stop-color="#8b4cf0"/></linearGradient></defs>
   <rect width="64" height="64" rx="15" fill="url(#lg2)"/>
-  <g transform="rotate(40 32 32)" fill="none" stroke="#fff" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M24 13h16l4 13-12 24-12-24z"/>
-    <path d="M24 19h16"/>
-    <path d="M32 50V33"/>
-    <circle cx="32" cy="30" r="2.6" fill="#fff" stroke="none"/>
+  <path d="M7 51c3-4 6-5 7-2s-2 5 1 5 4.5-3 9.5-12.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity=".92"/>
+  <g transform="rotate(42 36 28)">
+    <rect x="28" y="5" width="16" height="7" rx="2.2" fill="#fff"/>
+    <path d="M28 14.5h16l2.6 9.5L36 45 25.4 24z" fill="#fff"/>
+    <path d="M36 44V30" stroke="url(#lg2)" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="36" cy="27.5" r="3" fill="url(#lg2)"/>
   </g>
-  <path d="M12 52c5-3 9-1 13-3" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/>
 </svg>Schriftly</b>
     <div class="links"><a href="#generator">Generator</a><a href="#fragen">Fragen</a><a href="#impressum">Impressum</a><a href="#datenschutz">Datenschutz</a></div>
     <p>Handschriften aus der Sammlung UJIpenchars2 (F. Prat, M. Castro, D. Llorens, A. Marzal, J. Vilar; CC BY 4.0, doi:10.24432/C5FG8S), aufbereitet von Schriftbot (MIT). Weitere Schriften: EMS Felix, EMS Readability, EMS Elfin und EMS Allure (Sheldon B. Michaels; EMS Allure nach Allura von Rob Leuschke/TypeSETit; alle SIL Open Font License) und Hershey Script aus dem Paket hersheytext (MIT). Papiermaße und GoodNotes-Format nach Schriftbot (MIT) und goodnotes-codec (MIT). PDFs werden mit pdf.js von Mozilla gelesen (Apache License 2.0, mit Schriften von Foxit und Liberation). GoodNotes, Notes Plus und Notability sind Marken ihrer jeweiligen Inhaber; Schriftly ist mit ihnen nicht verbunden.</p>
@@ -791,7 +797,7 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
   </div>
 </div>
 
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

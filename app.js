@@ -977,7 +977,16 @@ function simplify(pts, tol = 0.02) {
 // ---------- Export ----------
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function status(html) { const el = $('status'); el.innerHTML = html; el.classList.add('show'); }
+let toastT = 0;
+function toast(text) {
+  let el = document.querySelector('.toast');
+  if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.append(el); }
+  el.innerHTML = '<i aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>' + esc(text);
+  requestAnimationFrame(() => el.classList.add('show'));
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600);
+}
 function report(r, kind) {
+  if (r.ok) toast(r.shared ? 'Geteilt' : 'Gespeichert');
   if (r.ok && r.renamed) return status(`<b>Gespeichert als „${esc(r.name)}“.</b> Claude lässt beim Speichern die Endung .goodnotes nicht zu, deshalb hängt hinten „.zip“ dran. So öffnest du sie in GoodNotes:<ol><li>Dateien-App öffnen, die Datei lange drücken, <b>Umbenennen</b>.</li><li>„.zip“ am Ende löschen, sodass sie auf <b>.goodnotes</b> endet. Siehst du keine Endungen, schalte sie in den Darstellungsoptionen der Dateien-App ein („Alle Endungen einblenden“).</li><li>Datei antippen → GoodNotes öffnet sie.</li></ol>Auf deiner eigenen Webseite entfällt das, dort kommt direkt eine .goodnotes-Datei heraus.`);
   if (r.ok) {
     if (kind === 'gn') return status(r.shared ? '<b>Fertig.</b> Wenn du im Teilen-Menü GoodNotes gewählt hast, liegt das Dokument jetzt dort.' : `<b>Gespeichert: „${esc(r.name)}“.</b> In GoodNotes: <b>+</b> → <b>Importieren</b> und die Datei wählen – oder in der Dateien-App antippen.`);

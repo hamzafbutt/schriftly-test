@@ -349,11 +349,49 @@ details.autobox[open] summary{margin-bottom:8px}
 .wsteps{margin:16px 0 0;padding-left:22px;color:var(--sec);font-size:16px}
 .wsteps li{margin:6px 0}
 .wsteps b{color:var(--ink)}
+/* ---------- Feinschliff: Handschrift oben, Blättern, Speichern ---------- */
+.hw{color:var(--acc);white-space:nowrap}
+.hw svg{display:inline-block;overflow:visible}
+.hw path,.vn-b path{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;opacity:0;animation:hwdraw var(--t) linear var(--d) forwards}
+@keyframes hwdraw{from{opacity:1;stroke-dashoffset:1}to{opacity:1;stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.hw path,.vn-b path{opacity:1;stroke-dashoffset:0}}
+.vn{display:flex;align-items:center;justify-content:center;gap:10px;max-width:520px;margin:0 auto 18px}
+.vn-a,.vn-b{flex:1 1 0;min-width:0;height:50px;border-radius:12px;display:flex;align-items:center;justify-content:center;padding:0 12px;font-size:15px}
+.vn-a{background:var(--grp);box-shadow:inset 0 0 0 1px var(--sep);color:var(--ink);white-space:nowrap}
+.vn-b{background:#fff;color:#1f3a9e;box-shadow:0 1px 2px rgba(0,0,0,.15),0 4px 14px rgba(0,0,0,.08)}
+.vn-b{padding:5px 12px}
+.vn-b svg{width:100%;height:100%;overflow:visible}
+.vn-arrow{flex:none;color:var(--sec);font-size:20px}
+@media(max-width:759px){.vn{margin-bottom:14px}.vn-a,.vn-b{height:44px;font-size:14px;padding:0 8px}}
+.pvbar.one #prevPage,.pvbar.one #nextPage,.pvbar.one #count{display:none}
+.pvbar.one .zoomgrp{margin-left:0}
+#undoBtn[disabled]{display:none}
+#desk{touch-action:pan-x pan-y}
+@media(max-width:759px){.preview{height:66vh}#desk{padding:6px}}
+.xprev{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 16px 4px}
+#xThumb{height:150px;width:auto;border-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.2),0 6px 20px rgba(0,0,0,.12);background:#fff}
+#xInfo{font-size:13px;color:var(--sec)}
+.xtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 16px}
+.xt{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 6px 14px;border:0;border-radius:14px;background:var(--grp);box-shadow:inset 0 0 0 1px var(--sep);text-align:center;transition:transform .12s,box-shadow .12s}
+.xt:hover{box-shadow:inset 0 0 0 2px var(--acc)}
+.xt:active{transform:scale(.97)}
+.xt .ic{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:14px;margin-bottom:2px}
+.xt b{font-size:16px;font-weight:650}
+.xt small{font-size:12px;color:var(--sec);line-height:1.3}
+.xt[disabled]{opacity:.55}
+.xopt{margin:12px 16px 0;background:var(--grp);border-radius:12px;box-shadow:inset 0 0 0 1px var(--sep)}
+.xopt summary{list-style:none;cursor:pointer;padding:12px 14px;font-size:15px;display:flex;justify-content:space-between}
+.xopt summary::-webkit-details-marker{display:none}
+.xopt summary::after{content:'›';color:var(--sec);font-size:20px;line-height:1;transition:transform .2s}
+.xopt[open] summary::after{transform:rotate(90deg)}
+.xopt .tg{padding:8px 14px}
+.xopt .tg+.tg::before{left:14px}
 </style>
 <section id="generator" aria-label="Generator">
   <div class="ehead">
-    <h1>Getippter Text wird Handschrift.</h1>
+    <h1>Getippter Text wird <span class="hw" id="hwWord">Handschrift.</span></h1>
     <p class="etag">Radierbar in GoodNotes · als PDF oder Bild · kostenlos</p>
+    <div class="vn" aria-hidden="true"><span class="vn-a">Ich lerne Mathe.</span><span class="vn-arrow">→</span><span class="vn-b" id="vnHand"></span></div>
     <div class="mode" id="mode" role="group" aria-label="Was möchtest du machen?">
       <button type="button" data-m="text" aria-pressed="true"><span class="ei" aria-hidden="true">✍️</span><span><b>Text schreiben</b><small>Tippen oder einfügen</small></span></button>
       <button type="button" data-m="blatt" aria-pressed="false"><span class="ei" aria-hidden="true">📄</span><span><b>Arbeitsblatt ausfüllen</b><small>PDF oder Foto · mit KI</small></span></button>
@@ -603,10 +641,10 @@ details.autobox[open] summary{margin-bottom:8px}
 
 <style>
 footer{border-top:.5px solid var(--sep);background:var(--grp);font-size:14px;color:var(--sec)}
-footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;padding-top:28px;padding-bottom:36px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:10px 28px;padding-top:22px;padding-bottom:28px}
 footer .links{display:flex;gap:18px;flex-wrap:wrap}
 footer .links a{color:var(--ink);text-decoration:none}
-footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
+footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900px;opacity:.75}
 </style>
 <footer>
   <div class="wrap">
@@ -649,14 +687,17 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
 <div class="veil" id="exportVeil">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="expTitle">
     <header><b id="expTitle">Speichern</b><button class="txtbtn" id="closeExport" type="button">Fertig</button></header>
+    <div class="xprev"><canvas id="xThumb" width="10" height="14"></canvas><span id="xInfo"></span></div>
     <h2>Wähle, wo du weiterschreibst</h2>
-    <div class="grp" style="margin:0 16px">
-      <button class="exp" id="xGn" type="button"><span class="ic" style="background:#5856d6">GN</span><span><b>GoodNotes</b><small>Jeder Strich radierbar – zum Öffnen am iPad, iPhone oder Mac</small></span></button>
-      <button class="exp" id="xPdf" type="button"><span class="ic" style="background:#ff3b30">PDF</span><span><b>PDF</b><small>Für Notes Plus, Notability, PDF Expert und andere</small></span></button>
+    <div class="xtiles">
+      <button class="xt" id="xGn" type="button" title="Jeder Strich radierbar – zum Öffnen am iPad, iPhone oder Mac"><span class="ic" style="background:#5856d6">GN</span><b>GoodNotes</b><small>radierbar</small></button>
+      <button class="xt" id="xPdf" type="button" title="Für Notes Plus, Notability, PDF Expert und andere"><span class="ic" style="background:#ff3b30">PDF</span><b>PDF</b><small>für alle Apps</small></button>
+      <button class="xt" id="xPng" type="button" title="Eine Seite als PNG, mehrere Seiten als ZIP"><span class="ic" style="background:#34c759">PNG</span><b>Bild</b><small>zum Teilen</small></button>
+    </div>
+    <details class="xopt"><summary>PDF-Optionen</summary>
       <label class="tg"><span>Buchstaben als Stift-Anmerkungen (in vielen Apps radierbar)</span><input type="checkbox" id="annot" checked></label>
       <label class="tg"><span id="withPaperLabel">Papier mit ins PDF</span><input type="checkbox" id="withPaper" checked></label>
-      <button class="exp" id="xPng" type="button"><span class="ic" style="background:#34c759">PNG</span><span><b>Bild</b><small>Eine Seite als PNG, mehrere Seiten als ZIP</small></span></button>
-    </div>
+    </details>
     <div id="status" role="status"></div>
   </div>
 </div>
@@ -721,7 +762,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

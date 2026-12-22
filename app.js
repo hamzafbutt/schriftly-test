@@ -341,6 +341,43 @@ function zoomBind() {
   const end = e => { if (e.touches.length < 2) pinch = null; };
   d.addEventListener('touchend', end); d.addEventListener('touchcancel', end);
   d.addEventListener('gesturestart', e => e.preventDefault());
+  // Doppelt tippen: vergrößern / wieder ganze Seite (nicht beim Arbeitsblatt, dort setzt Tippen ein Feld)
+  const toggleZoom = (x, y) => setZoom(zoomF > 1.05 ? 1 : 2, x, y);
+  let lastTap = 0, lx = 0, ly = 0, moved = false, t0 = 0, sw = null;
+  d.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { sw = null; return; }
+    moved = false; t0 = Date.now();
+    const t = e.touches[0];
+    sw = S.mode !== 'blatt' && pageCount > 1 && d.scrollWidth <= d.clientWidth + 2 ? { x: t.clientX, y: t.clientY, dx: 0, on: false } : null;
+  }, { passive: true });
+  // Wischen nach links/rechts: nächste/vorige Seite
+  d.addEventListener('touchmove', e => {
+    moved = true;
+    if (!sw || e.touches.length !== 1) return;
+    const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+    if (!sw.on) {
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.3) sw.on = true;
+      else { if (Math.abs(dy) > 12) sw = null; return; }
+    }
+    e.preventDefault(); sw.dx = dx;
+    const edge = (dx > 0 && pageNo === 0) || (dx < 0 && pageNo >= pageCount - 1), m = edge ? dx / 4 : dx;
+    $('sheetWrap').style.transform = `translateX(${m}px) rotate(${m / 70}deg)`;
+  }, { passive: false });
+  d.addEventListener('touchend', e => {
+    if (sw?.on) {
+      const dx = sw.dx, el = $('sheetWrap'); sw = null;
+      const dir = dx < -60 && pageNo < pageCount - 1 ? 1 : dx > 60 && pageNo > 0 ? -1 : 0;
+      if (dir) { el.style.transform = ''; goPage(pageNo + dir, dir); }
+      else { el.style.transition = 'transform .2s'; el.style.transform = ''; setTimeout(() => { el.style.transition = ''; }, 220); }
+      return;
+    }
+    sw = null;
+    if (S.mode === 'blatt' || moved || e.touches.length || Date.now() - t0 > 300) return;
+    const t = e.changedTouches[0], r = d.getBoundingClientRect(), x = t.clientX - r.left, y = t.clientY - r.top, now = Date.now();
+    if (now - lastTap < 320 && Math.hypot(x - lx, y - ly) < 40) { e.preventDefault(); lastTap = 0; toggleZoom(x, y); }
+    else { lastTap = now; lx = x; ly = y; }
+  });
+  d.addEventListener('dblclick', e => { if (S.mode === 'blatt') return; const r = d.getBoundingClientRect(); toggleZoom(e.clientX - r.left, e.clientY - r.top); });
 }
 function renderAll() {
   if (!F) return;
@@ -365,7 +402,19 @@ function renderAll() {
   $('prevPage').disabled = pageNo === 0;
   $('nextPage').disabled = pageNo >= pageCount - 1;
   $('sampleNote').hidden = S.text !== SAMPLE;
+  pvNav(); heroHand();
 }
+// Seite wechseln, mit kurzem Wisch wie beim Umblättern
+function goPage(n, dir) {
+  if (WS.sel) wsSelect(null);
+  n = Math.max(0, Math.min(pageCount - 1, n));
+  if (n === pageNo) return;
+  pageNo = n; renderAll(); $('desk').scrollTop = 0;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    $('sheetWrap').animate([{ transform: `translateX(${dir * 70}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+function pvNav() { document.querySelector('.pvbar').classList.toggle('one', pageCount < 2 || (S.mode === 'blatt' && !WS.pages.length)); }
+
 let raf = 0;
 const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderAll(); store.set('schriftlytest.v2', S); }); };
 
@@ -508,8 +557,8 @@ function bind() {
   $('pBtn').onclick = () => insertPageBreak($('txt'));
   headState($('txt'), $('hBtn'));
   $('clear').onclick = () => { textBefore(); $('txt').value = ''; S.text = ''; schedule(); snapNow('text'); $('txt').focus(); };
-  $('prevPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.max(0, pageNo - 1); renderAll(); };
-  $('nextPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.min(pageCount - 1, pageNo + 1); renderAll(); };
+  $('prevPage').onclick = () => goPage(pageNo - 1, -1);
+  $('nextPage').onclick = () => goPage(pageNo + 1, 1);
   zoomBind();
 
   $('shuffle').onclick = () => { S.seed = (S.seed * 31 + 17) % 100003; schedule(); };
@@ -1514,6 +1563,7 @@ function renderWs() {
   $('count').title = has ? `Seite ${pageNo + 1} von ${pageCount}` : 'Kein Arbeitsblatt';
   $('prevPage').disabled = pageNo === 0;
   $('nextPage').disabled = pageNo >= pageCount - 1;
+  pvNav(); heroHand();
   if (!has) return;
   const pg = WS.pages[pageNo], cv = $('sheet');
   sizeSheet(pg.h / pg.w);
@@ -2007,6 +2057,55 @@ function handText(ctx, text, font, x, base, sc, color, width) {
   }
   ctx.stroke();
 }
+// ---------- Startseite: Handschrift zum Zuschauen ----------
+// Zeichnet Text als SVG, Strich für Strich animiert. k = Höhe von 100 Schrift-Einheiten in em.
+function handSvg(text, font, { lead = 0, k = 0.5, sw = 8, underline = false, speed = 2400, fit = false } = {}) {
+  const strokes = []; let x = 0, minY = -100, maxY = 0;
+  for (const ch of text) {
+    if (ch === ' ') { x += 70; continue; }
+    const g = glyph(ch, font);
+    if (!g) { x += 60; continue; }
+    for (const s of g.slice(1)) {
+      const pts = []; for (let i = 0; i < s.length; i += 2) pts.push([x + s[i], s[i + 1]]);
+      if (pts.length === 1) pts.push([pts[0][0] + 1, pts[0][1]]);
+      for (const p of pts) { minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); }
+      strokes.push(pts);
+    }
+    x += g[0];
+  }
+  if (underline) { const y = maxY + 22; strokes.push([[-6, y + 3], [x * 0.45, y - 4], [x + 6, y + 1]]); maxY = y + 4; }
+  const r = v => Math.round(v * 10) / 10;
+  let t = lead, out = '';
+  for (const pts of strokes) {
+    let d = `M${r(pts[0][0])} ${r(pts[0][1])}`, len = 0;
+    for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (pts.length === 2) d += `L${r(pts[1][0])} ${r(pts[1][1])}`;
+    else {
+      for (let i = 1; i < pts.length - 1; i++) { const [a, b] = pts[i], [c, e] = pts[i + 1]; d += `Q${r(a)} ${r(b)} ${r((a + c) / 2)} ${r((b + e) / 2)}`; }
+      const l = pts[pts.length - 1]; d += `L${r(l[0])} ${r(l[1])}`;
+    }
+    const dur = Math.max(0.04, len / speed);
+    out += `<path pathLength="1" d="${d}" style="--d:${t.toFixed(2)}s;--t:${dur.toFixed(2)}s"/>`;
+    t += dur + 0.03;
+  }
+  const p = sw * 1.5, vh = maxY - minY + 2 * p;
+  const html = `<svg aria-hidden="true" viewBox="${r(-p)} ${r(minY - p)} ${r(x + 2 * p)} ${r(vh)}" ${fit ? '' : `style="height:${(vh / 100 * k).toFixed(3)}em;vertical-align:${(-(maxY + p) / 100 * k).toFixed(3)}em"`} stroke-width="${sw}">${out}</svg>`;
+  return { html, end: t };
+}
+let heroFont = null;
+function heroHand() {
+  const w = $('hwWord'), v = $('vnHand');
+  if (!F || !w || heroFont === S.font) return;
+  const first = heroFont === null;
+  heroFont = S.font;
+  let lead = 0;
+  if (first) {
+    const h = handSvg('Handschrift.', 'r_a', { k: 0.52, sw: 8, underline: true, lead: 0.15 });
+    w.innerHTML = '<span class="sr">Handschrift.</span>' + h.html;
+    lead = h.end + 0.25;
+  }
+  v.innerHTML = handSvg('Ich lerne Mathe.', S.font, { sw: 7, lead, speed: 3200, fit: true }).html;
+}
 function textWidth(text, font) { let w = 0; for (const ch of text) w += ch === ' ' ? 70 : glyph(ch, font)?.[0] ?? 60; return w; }
 function renderDemos() {
   if (!F) return;
@@ -2074,7 +2173,15 @@ async function start() {
   kontoBind();
   setMode(S.mode);
   $('exportFromFine').onclick = () => $('openExport').click();
-  $('openExport').onclick = () => { $('status').classList.remove('show'); $('exportVeil').classList.add('open'); };
+  $('openExport').onclick = () => {
+    $('status').classList.remove('show');
+    // kleines Vorschaubild der aktuellen Seite
+    const src = $('sheet'), th = $('xThumb'), show = !$('sheetWrap').hidden && src.width > 0;
+    th.hidden = !show;
+    if (show) { th.height = 300; th.width = Math.round(300 * src.width / src.height); th.getContext('2d').drawImage(src, 0, 0, th.width, th.height); }
+    $('xInfo').textContent = show ? (pageCount === 1 ? '1 Seite' : `${pageCount} Seiten`) : '';
+    $('exportVeil').classList.add('open');
+  };
   $('closeExport').onclick = () => $('exportVeil').classList.remove('open');
   $('exportVeil').onclick = e => { if (e.target === $('exportVeil')) $('exportVeil').classList.remove('open'); };
   addEventListener('keydown', e => { if (e.key === 'Escape') { if (WS.sel && !$('exportVeil').classList.contains('open') && !$('rec').classList.contains('open')) wsSelect(null); $('exportVeil').classList.remove('open'); if ($('rec').classList.contains('open')) $('recClose').click(); } });

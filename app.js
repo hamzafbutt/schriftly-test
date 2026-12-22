@@ -569,7 +569,7 @@ function bind() {
   for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => showTab(b.dataset.go);
   $('paste').onclick = async () => {
     try { const t = await navigator.clipboard.readText(); if (t) { textBefore(); $('txt').value = t; S.text = t; pageNo = 0; schedule(); snapNow('text'); } }
-    catch { $('txt').focus(); $('paste').textContent = 'Lange tippen → Einsetzen'; setTimeout(() => { $('paste').textContent = 'Einfügen'; }, 3000); }
+    catch { const pb = $('paste'), old = pb.innerHTML; $('txt').focus(); pb.textContent = 'Lange tippen → Einsetzen'; setTimeout(() => { pb.innerHTML = old; }, 3000); }
   };
   keepFocus($('hBtn')); keepFocus($('pBtn'));
   $('hBtn').onclick = () => toggleHeading($('txt'));

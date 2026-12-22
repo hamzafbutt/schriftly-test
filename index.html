@@ -226,6 +226,10 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 #desk{flex:1;min-height:0;display:flex;overflow:auto;padding:18px;-webkit-overflow-scrolling:touch}
 #desk>*{margin:auto}
 .zoomgrp{display:flex;gap:4px;margin-left:6px}
+#undoBtn{font-size:22px;margin-left:4px}
+#count{white-space:nowrap}
+@media(max-width:420px){.pvbar{gap:4px!important}.pvbar .nav{width:38px!important}.zoomgrp{margin-left:2px}.pvbar .primary{padding:0 12px!important}}
+#undoBtn[disabled]{opacity:.35}
 .zoomgrp .nav{font-size:22px;font-weight:500}
 #nav .sm{display:none}
 @media(max-width:420px){#nav .lg{display:none}#nav .sm{display:inline}}
@@ -378,6 +382,7 @@ details.autobox[open] summary{margin-bottom:8px}
         <details class="emore"><summary>Mehr Einstellungen</summary>
         <div class="grp">
           <div class="sl"><div><label for="size">Schriftgröße</label><output id="sizeO"></output></div><input type="range" id="size" min="25" max="60" step="1" value="42"></div>
+          <div class="sl"><div><label for="nat">Natürlich</label><output id="natO"></output></div><input type="range" id="nat" min="0" max="100" step="1" value="40"></div>
           <div class="sl"><div><label for="mess">Unordentlich</label><output id="messO"></output></div><input type="range" id="mess" min="0" max="100" step="1" value="30"></div>
           <div class="sl"><div><label for="space">Wortabstand</label><output id="spaceO"></output></div><input type="range" id="space" min="50" max="200" step="5" value="100"></div>
           <div class="sl"><div><label for="pen">Stiftstärke</label><output id="penO"></output></div><input type="range" id="pen" min="0.25" max="1" step="0.05" value="0.45"></div>
@@ -409,6 +414,7 @@ details.autobox[open] summary{margin-bottom:8px}
         <span id="count"></span>
         <button class="nav" id="nextPage" type="button" aria-label="Nächste Seite">›</button>
         <span class="zoomgrp"><button class="nav" id="zoomOut" type="button" aria-label="Verkleinern" title="Verkleinern (oder mit zwei Fingern)">−</button><button class="nav" id="zoomIn" type="button" aria-label="Vergrößern" title="Vergrößern (oder mit zwei Fingern)">+</button></span>
+        <button class="nav" id="undoBtn" type="button" aria-label="Rückgängig" title="Rückgängig (⌘/Strg + Z)" disabled>↶</button>
         <button class="primary" id="openExport" type="button">Speichern</button>
       </div>
       <div id="desk">
@@ -674,7 +680,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

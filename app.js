@@ -65,7 +65,7 @@ const SAMPLE = `# Die Französische Revolution
 Im Jahr 1789 begann in Frankreich eine Revolution, die ganz Europa verändern sollte. Der Staat war hoch verschuldet, und die Bauern litten unter Abgaben und schlechten Ernten.
 
 Am 14. Juli stürmten die Pariser die Bastille. Wenig später erklärte die Nationalversammlung die Menschen- und Bürgerrechte: Freiheit, Gleichheit und Brüderlichkeit.`;
-const DEF = { mode: 'text', format: 'a4', quer: false, font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, space: 100, pen: 0.45, ink: INKS[0], seed: 7, text: SAMPLE, annot: true, withPaper: true };
+const DEF = { mode: 'text', format: 'a4', quer: false, font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, nat: 40, space: 100, pen: 0.45, ink: INKS[0], seed: 7, text: SAMPLE, annot: true, withPaper: true };
 
 // ---------- Speicher (darf fehlen) ----------
 const store = {
@@ -163,7 +163,11 @@ function lineSpec(o) {
 function layout(o) {
   const rnd = mulberry(o.seed * 9973 + 1);
   const N = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.732;
-  const m = o.mess / 100, font = FONTS.find(f => f.id === o.font), join = font?.join, real = font?.real || o.font === 'own';
+  const m0 = o.mess / 100, font = FONTS.find(f => f.id === o.font), join = font?.join, real = font?.real || o.font === 'own';
+  // „Natürlich“: Zeilen steigen leicht nach rechts, der linke Rand wandert ein wenig, und gegen Ende
+  // wird die Schrift etwas unruhiger – wie bei jemandem, der länger schreibt.
+  const nat = (o.nat ?? 0) / 100, total = Math.max(1, normText(o.text).length);
+  let m = m0, done = 0, pageLine = 0;
   // o.area: eigener Bereich (Feld auf einem Arbeitsblatt) mit { left, right, first, step, xh } in mm, ohne Seitenumbruch
   const A = o.area;
   const spec = A || lineSpec(o), { first, step } = spec;
@@ -177,10 +181,11 @@ function layout(o) {
   const startLine = () => {
     base = first + line * step;
     if (base > bottom) { pages.push([]); line = 0; base = first; fresh = true; }
-    slope = N() * 0.005 * m;
+    slope = N() * 0.005 * m - nat * 0.0035 * (0.5 + rnd());
     wave = rnd() * 6.3;
     base += N() * 0.12 * m;
-    x = left + Math.abs(N()) * 0.6 * m;
+    pageLine = line;
+    x = left + Math.abs(N()) * 0.6 * m + nat * Math.min(2.5, pageLine * 0.05) * (0.7 + 0.6 * rnd());
     used = false;
   };
   // Überschrift (# …): etwas größer und von Hand unterstrichen
@@ -240,6 +245,8 @@ function layout(o) {
       if (!word) { x += spaceW; continue; }
       const w = [...word].reduce((a, ch) => a + adv(ch), 0);
       if (used && x + w > right) newLine();
+      done += word.length + 1;
+      m = m0 + nat * (0.12 + 0.35 * Math.min(1, done / total)) * Math.max(0.3, m0);
       const wordDy = N() * 0.07 * m * xh, wordSlant = N() * 0.025 * m, wordSize = 1 + N() * 0.025 * m;
       for (const ch of word) {
         if (w > right - left && x + adv(ch) > right && used) newLine();
@@ -470,12 +477,17 @@ function showTab(id, noScroll) {
   const top = $('tab-' + panel).getBoundingClientRect().top;
   if (top < 110) scrollBy(0, top - 130);
 }
-const fmt = { gap: v => `${String(v).replace('.', ',')} mm`, size: v => `${v} %`, mess: v => `${v} %`, space: v => `${v} %`, pen: v => `${Number(v).toFixed(2).replace('.', ',')} mm` };
+const fmt = { gap: v => `${String(v).replace('.', ',')} mm`, size: v => `${v} %`, mess: v => `${v} %`, nat: v => `${v} %`, space: v => `${v} %`, pen: v => `${Number(v).toFixed(2).replace('.', ',')} mm` };
 function bind() {
   $('txt').value = S.text;
-  $('txt').addEventListener('input', e => { S.text = e.target.value; followEnd = e.target.selectionStart >= e.target.value.trimEnd().length; schedule(); });
+  $('txt').addEventListener('input', e => { S.text = e.target.value; followEnd = e.target.selectionStart >= e.target.value.trimEnd().length; schedule(); clearTimeout(histT); histT = setTimeout(() => snapNow('text'), 700); });
+  histReset('text');
+  if ($('undoBtn')) $('undoBtn').onclick = undo;
+  // Strg/⌘ + Z außerhalb von Eingabefeldern
+  addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !/^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); undo(); } });
   for (const k of Object.keys(fmt)) {
     const el = $(k);
+    if (!el) continue;
     el.value = S[k];
     const show = () => { $(k + 'O').textContent = fmt[k](el.value); };
     show();
@@ -488,14 +500,14 @@ function bind() {
   for (const b of $('tabs').children) b.onclick = () => showTab(b.dataset.tab);
   for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => showTab(b.dataset.go);
   $('paste').onclick = async () => {
-    try { const t = await navigator.clipboard.readText(); if (t) { $('txt').value = t; S.text = t; pageNo = 0; schedule(); } }
+    try { const t = await navigator.clipboard.readText(); if (t) { textBefore(); $('txt').value = t; S.text = t; pageNo = 0; schedule(); snapNow('text'); } }
     catch { $('txt').focus(); $('paste').textContent = 'Lange tippen → Einsetzen'; setTimeout(() => { $('paste').textContent = 'Einfügen'; }, 3000); }
   };
   keepFocus($('hBtn')); keepFocus($('pBtn'));
   $('hBtn').onclick = () => toggleHeading($('txt'));
   $('pBtn').onclick = () => insertPageBreak($('txt'));
   headState($('txt'), $('hBtn'));
-  $('clear').onclick = () => { $('txt').value = ''; S.text = ''; schedule(); $('txt').focus(); };
+  $('clear').onclick = () => { textBefore(); $('txt').value = ''; S.text = ''; schedule(); snapNow('text'); $('txt').focus(); };
   $('prevPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.max(0, pageNo - 1); renderAll(); };
   $('nextPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.min(pageCount - 1, pageNo + 1); renderAll(); };
   zoomBind();
@@ -995,8 +1007,33 @@ const idb = (() => {
   };
   return { get: k => tx('readonly', st => st.get(k)).catch(() => null), set: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => { }) };
 })();
+// ---------- Rückgängig ----------
+// Je Modus ein Stapel früherer Zustände (Text bzw. Felder des Arbeitsblatts). Tippen wird zu Schritten gebündelt.
+const HIST = { text: [], blatt: [] }, lastSnap = { text: null, blatt: null };
+let histT = 0;
+const snapOf = mode => mode === 'text' ? S.text : JSON.stringify(WS.fields);
+function snapNow(mode) {
+  const cur = snapOf(mode);
+  if (lastSnap[mode] === null) lastSnap[mode] = cur;
+  else if (cur !== lastSnap[mode]) { HIST[mode].push(lastSnap[mode]); if (HIST[mode].length > 80) HIST[mode].shift(); lastSnap[mode] = cur; }
+  undoUpd();
+}
+function histReset(mode) { HIST[mode] = []; lastSnap[mode] = snapOf(mode); undoUpd(); }
+function undoUpd() { const b = $('undoBtn'); if (b) b.disabled = !HIST[S.mode === 'blatt' ? 'blatt' : 'text'].length; }
+// Text: vor einer Änderung per Knopf (Leeren, Einfügen …) den Stand sichern
+function textBefore() { clearTimeout(histT); snapNow('text'); }
+function undo() {
+  const mode = S.mode === 'blatt' ? 'blatt' : 'text';
+  if (mode === 'text') textBefore(); else { clearTimeout(wsSaveT); snapNow('blatt'); }
+  const prev = HIST[mode].pop();
+  if (prev == null) return undoUpd();
+  lastSnap[mode] = prev;
+  if (mode === 'text') { S.text = prev; $('txt').value = prev; schedule(); }
+  else { WS.fields = JSON.parse(prev); WS.sel = null; wsEditState(null); idb.set('felder', WS.fields); renderAll(); }
+  undoUpd();
+}
 let wsSaveT = 0;
-const wsSave = () => { clearTimeout(wsSaveT); wsSaveT = setTimeout(() => idb.set('felder', WS.fields), 400); };
+const wsSave = () => { clearTimeout(wsSaveT); wsSaveT = setTimeout(() => { snapNow('blatt'); idb.set('felder', WS.fields); }, 400); };
 const loadImg = blob => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('Bild lässt sich nicht öffnen')); im.src = URL.createObjectURL(blob); });
 const canvasJpeg = cv => new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88));
 // Jede Seite wird genau A4 wie in GoodNotes (hoch oder quer, je nach Vorlage); das Blatt wird mittig eingepasst.
@@ -1178,7 +1215,7 @@ async function wsUpload(file, raw = false) {
     wsLastPhoto = pdf ? null : file;
     if (!r.pages.length) return say('In diesem PDF sind keine Seiten.');
     WS.name = file.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 40) || 'Arbeitsblatt';
-    WS.pages = r.pages; WS.fields = []; WS.sel = null; pageNo = 0; wsEditState(null);
+    WS.pages = r.pages; WS.fields = []; WS.sel = null; pageNo = 0; wsEditState(null); histReset('blatt');
     idb.set('seiten', { name: WS.name, pages: WS.pages.map(({ img, ...p }) => p) });
     idb.set('felder', []);
     say(r.cut ? `Es werden nur die ersten ${WS_MAX_PAGES} Seiten gezeigt.` : '');
@@ -1197,6 +1234,7 @@ async function wsRestore() {
     WS.name = saved.name || 'Arbeitsblatt';
     WS.fields = Array.isArray(fields) ? fields.filter(f => f && f.page < WS.pages.length) : [];
   } catch { WS.pages = []; }
+  histReset('blatt');
 }
 
 // ---------- Arbeitsblatt: Schreibstellen erkennen und Antworten verteilen ----------
@@ -1605,7 +1643,7 @@ function wsBind() {
   $('wsRemove').onclick = () => {
     if (Date.now() - armedDel > 3000) { armedDel = Date.now(); $('wsRemove').textContent = 'Wirklich entfernen?'; setTimeout(() => { $('wsRemove').textContent = 'Arbeitsblatt entfernen'; }, 3000); return; }
     $('wsRemove').textContent = 'Arbeitsblatt entfernen';
-    WS.pages = []; WS.fields = []; WS.sel = null; WS.name = ''; pageNo = 0; wsEditState(null);
+    WS.pages = []; WS.fields = []; WS.sel = null; WS.name = ''; pageNo = 0; wsEditState(null); histReset('blatt');
     idb.set('seiten', null); idb.set('felder', []);
     for (const id of ['wsKiInfo', 'wsAutoInfo', 'wsInfo']) $(id).hidden = true;
     wsPanel(); renderAll();
@@ -1656,6 +1694,7 @@ function setMode(m) {
   showTab(blatt && cur === 'paper' ? 'text' : cur || 'text', true);
   wsPanel();
   pageNo = 0;
+  undoUpd();
   schedule();
 }
 // Export-Hilfen für das Arbeitsblatt

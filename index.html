@@ -187,6 +187,10 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 textarea{display:block;width:100%;min-height:300px;border:0;background:transparent;padding:16px 18px;resize:vertical;font-size:18px;line-height:1.5;outline:none}
 .row2{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .fmtbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.fmtbar .gbtn{display:inline-flex;align-items:center;gap:8px;min-height:50px;padding:0 18px;border-radius:12px;font-size:17px;font-weight:750;color:var(--ink);background:var(--fill);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 22%,transparent)}
+.fmtbar .gbtn u{text-decoration-thickness:2.5px;text-underline-offset:4px}
+.fmtbar .gbtn svg{flex:none}
+.fmtbar .gbtn:active{transform:scale(.97)}
 .gbtn[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--acc);color:var(--acc)}
 .gbtn{border:0;background:var(--fill);border-radius:10px;min-height:48px;padding:0 18px;font-size:16px;font-weight:500}
 .next{width:100%;margin-top:20px;min-height:54px;font-size:17px;justify-content:center;border-radius:12px}
@@ -415,7 +419,7 @@ details.autobox[open] summary{margin-bottom:8px}
 
       <div class="tabp" id="tab-text" role="tabpanel">
         <h3><label for="txt">Dein Text</label></h3>
-        <div class="fmtbar"><button class="gbtn" id="hBtn" type="button" title="Macht die Zeile, in der du gerade bist, zur Überschrift"><u>Überschrift</u></button><button class="gbtn" id="pBtn" type="button" title="Ab hier beginnt eine neue Seite">Neue Seite</button></div>
+        <div class="fmtbar"><button class="gbtn" id="hBtn" type="button" title="Macht die Zeile, in der du gerade bist, zur Überschrift"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 4v16M15 4v16M5 12h10M19 9v11"/></svg><u>Überschrift</u></button><button class="gbtn" id="pBtn" type="button" title="Ab hier beginnt eine neue Seite"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 11v6M9 14h6"/></svg>Neue Seite</button></div>
         <div class="grp"><textarea id="txt" spellcheck="true" placeholder="Text eintippen oder einfügen …"></textarea></div>
         <div class="row2"><button class="gbtn" id="paste" type="button">Einfügen</button><button class="gbtn" id="clear" type="button">Leeren</button></div>
       </div>
@@ -769,7 +773,7 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
   </div>
 </div>
 
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

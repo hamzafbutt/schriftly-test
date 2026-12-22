@@ -1357,14 +1357,17 @@ function wsSpots(pg) {
     const step = Math.max(1, Math.round(1 / k));
     for (let h = 2; (h + step) * k <= 12; h += step) { if (darkIn(l.x0 + 2, l.x1 - 2, l.y0 - h - step, l.y0 - h) > 0.004) break; room = h + step; }
     if (room * k < 4.5) continue;
+    // direkt darunter Schrift? Dann ist es die Oberkante einer (fetten) Textzeile, keine Schreiblinie
+    if (darkIn(l.x0 + 2, l.x1 - 2, l.y1 + Math.round(0.5 / k), l.y1 + Math.round(2 / k)) > 0.06) continue;
     free.push({ y: l.sy / l.n * k, x0: l.x0 * k, x1: l.x1 * k, room: room * k });
   }
   free.sort((a, b) => a.y - b.y || a.x0 - b.x0); // (erst nach Höhe; nebeneinander gilt unten)
   // 2. Kästchen, Tabellenfelder und Ankreuzfelder: zwei waagerechte Linien übereinander,
   //    dazwischen senkrechte Linien als Seiten, innen leer.
-  const hl = lines.filter(l => l.x1 - l.x0 >= minSeg && l.n / (l.x1 - l.x0) <= 0.75 / k && l.y1 - l.y0 <= (l.x1 - l.x0) * 0.04 + 0.75 / k).map(l => ({ y: l.sy / l.n, x0: l.x0, x1: l.x1 })).sort((a, b) => a.y - b.y);
+  // (Tabellen: wo zwei Kästchen-Ränder aufeinanderliegen, ist die Linie doppelt so dick)
+  const hl = lines.filter(l => l.x1 - l.x0 >= minSeg && l.n / (l.x1 - l.x0) <= 1.3 / k && l.y1 - l.y0 <= (l.x1 - l.x0) * 0.04 + 1.3 / k).map(l => ({ y: l.sy / l.n, x0: l.x0, x1: l.x1 })).sort((a, b) => a.y - b.y);
   const colDark = (x, y0, y1) => { let n = 0; for (let y = y0; y < y1; y++) n += (dark[y * W + x - 1] | dark[y * W + x] | dark[y * W + x + 1]); return n / Math.max(1, y1 - y0); };
-  const cells = [];
+  const cells = [], allCells = [];
   for (const t of hl) {
     // nächste ähnlich lange Linie darunter (kurze Striche von Buchstaben zählen nicht)
     const b = hl.find(b => b.y - t.y >= 2.5 / k && Math.min(b.x1, t.x1) - Math.max(b.x0, t.x0) >= 3 / k && Math.min(b.x1 - b.x0, t.x1 - t.x0) / Math.max(b.x1 - b.x0, t.x1 - t.x0) >= 0.6);
@@ -1375,7 +1378,9 @@ function wsSpots(pg) {
     for (let x = ox0; x <= ox1; x++) if (colDark(x, y0, y1) >= 0.9) { const v = vs[vs.length - 1]; if (v && x - v.x1 <= 2) v.x1 = x; else vs.push({ x0: x, x1: x }); }
     for (let i = 0; i + 1 < vs.length; i++) {
       const cx0 = vs[i].x1 + 1, cx1 = vs[i + 1].x0 - 1, w = (cx1 - cx0) * k, h = (b.y - t.y) * k, m = Math.max(1, Math.round(0.8 / k));
-      if (w < 2.5 || darkIn(cx0 + m, cx1 - m, Math.round(t.y) + m + 1, Math.round(b.y) - m) > 0.003) continue;
+      if (w < 2.5) continue;
+      if (w >= 8) allCells.push({ x0: cx0 * k, x1: cx1 * k, y0: t.y * k, y1: b.y * k });
+      if (darkIn(cx0 + m, cx1 - m, Math.round(t.y) + m + 1, Math.round(b.y) - m) > 0.003) continue;
       const kreuz = w <= 9 && h <= 9 && w / h > 0.7 && w / h < 1.4;
       if (!kreuz && (w < 8 || h < 4.5)) continue;
       const c = { x0: cx0 * k, x1: cx1 * k, y0: t.y * k, y1: b.y * k, kreuz };
@@ -1386,7 +1391,7 @@ function wsSpots(pg) {
   // das sind Linien, keine Kästchen. (Tabellen haben Nachbarn in derselben Zeile.)
   const same = (a, b) => Math.abs(a - b) < 1.5;
   const stacked = c => cells.some(o => o !== c && same(o.x0, c.x0) && same(o.x1, c.x1) && (same(o.y0, c.y1) || same(o.y1, c.y0)));
-  const besides = c => cells.some(o => o !== c && same(o.y0, c.y0) && same(o.y1, c.y1) && (Math.abs(o.x0 - c.x1) < 2 || Math.abs(o.x1 - c.x0) < 2));
+  const besides = c => allCells.some(o => o !== c && same(o.y0, c.y0) && same(o.y1, c.y1) && (Math.abs(o.x0 - c.x1) < 2 || Math.abs(o.x1 - c.x0) < 2));
   const boxCells = cells.filter(c => c.kreuz || !stacked(c) || besides(c));
   // Ränder von Kästchen sind keine Schreiblinien
   const edge = (y, x0, x1, c) => (Math.abs(y - c.y1) < 1.2 || Math.abs(y - c.y0) < 1.2) && Math.min(x1, c.x1) - Math.max(x0, c.x0) > 0.5 * Math.min(c.x1 - c.x0, x1 - x0);

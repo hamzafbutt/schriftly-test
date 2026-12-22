@@ -20,5 +20,5 @@ id = "6d790341fae64950857d064a5f163f40"
 
 # Anmelden mit Google / Apple: öffentliche IDs (keine Geheimnisse). Leer = Knopf wird nicht angezeigt.
 [vars]
-GOOGLE_CLIENT_ID = ""
+GOOGLE_CLIENT_ID = "891310600136-u134hsdhgk20jahhccal6r1m9ueg9ho6.apps.googleusercontent.com"
 APPLE_SERVICE_ID = ""

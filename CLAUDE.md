@@ -22,7 +22,7 @@ Schriftly verwandelt getippten Text in Handschrift: als radierbare GoodNotes-Dat
 
 Reines HTML/CSS/JavaScript, kein Build-Schritt, nichts minifizieren.
 
-- `index.html` – Startseite, Generator (Reiter Text / Schrift / Papier / Feinschliff, Vorschau rechts), Abschnitte „So geht's“, GoodNotes, eigene Schrift, Apps, Fragen, Impressum/Datenschutz (Hash-Ansichten `#impressum`, `#datenschutz`, noch mit gelben Platzhaltern), Export-Fenster, Aufnahme-Fenster für die eigene Handschrift.
+- `index.html` – **vereinfachte Oberfläche** (Wunsch der Nutzerin: wenig Kram): oben Überschrift, eine Zeile und zwei große Knöpfe „Text schreiben / Arbeitsblatt ausfüllen“; Generator mit nur drei Reitern Text / Schrift / Papier (Feinschliff steckt unter „Mehr Einstellungen“ im Reiter Schrift, `tab-fine` bleibt leer im Code); unten 5 Fragen. Die alten Abschnitte Start, „So geht's“, GoodNotes, eigene Schrift, Apps sind mit `hidden` ausgeblendet, bleiben aber im Code, weil `app.js` sie anspricht. Außerdem Impressum/Datenschutz (Hash-Ansichten `#impressum`, `#datenschutz`, noch mit gelben Platzhaltern), Export-Fenster, Aufnahme-Fenster für die eigene Handschrift.
 - `app.js` – alles in einem Block, Abschnitte mit `// ---------- … ----------`:
   - **Zeichen:** `variants()` / `glyph()` holen ein Zeichen; echte Handschriften haben 2 Varianten je Zeichen, eine wird zufällig gewählt.
   - **Papier:** GoodNotes-Vorlagen in A4 (`PAPERS`: liniert schmal/breit, kariert, gepunktet, blanko; `PAPER_COLORS`), Maße in Punkt ab oben links.
@@ -33,7 +33,6 @@ Reines HTML/CSS/JavaScript, kein Build-Schritt, nichts minifizieren.
   - **Eigene Handschrift aufnehmen**, **Startseiten-Bilder** (`renderDemos`), **Unterseiten** (`route`).
 - `fonts.json` – Schriften. Schlüssel `r_a`…`r_l` = 12 echte Handschriften (UJIpenchars2, CC BY 4.0, aufbereitet von Schriftbot, MIT), `schreib` = Hershey Script, `felix` = EMS Felix (Ersatz für fehlende Zeichen). Format: `{ font: { zeichen: [[vorschub, [x,y,x,y…], …], …] } }`, x-Höhe ≈ 100 Einheiten, y nach unten, Grundlinie 0. Namen der Schriften (Lena, Paul, Emma …) stehen in `FONTS` in `app.js`.
 - `apple-touch-icon.png`, Logo als SVG direkt in `index.html`.
-- `einfach.html` – **Entwurf** einer vereinfachten Oberfläche (nutzt dasselbe `app.js`, gleiche IDs). Erzeugt aus `index.html`: ohne Startbereich und Erklär-Abschnitte, Wahl „Text / Arbeitsblatt“ oben, nur Reiter Text/Schrift/Papier (Feinschliff unter „Mehr Einstellungen“). Wenn die Nutzerin ihn annimmt, wird er zur neuen `index.html`; sonst löschen.
 
 ## Testen
 

@@ -33,6 +33,7 @@ Reines HTML/CSS/JavaScript, kein Build-Schritt, nichts minifizieren.
   - **Eigene Handschrift aufnehmen**, **Startseiten-Bilder** (`renderDemos`), **Unterseiten** (`route`).
 - `fonts.json` – Schriften. Schlüssel `r_a`…`r_l` = 12 echte Handschriften (UJIpenchars2, CC BY 4.0, aufbereitet von Schriftbot, MIT), `schreib` = Hershey Script, `felix` = EMS Felix (Ersatz für fehlende Zeichen). Format: `{ font: { zeichen: [[vorschub, [x,y,x,y…], …], …] } }`, x-Höhe ≈ 100 Einheiten, y nach unten, Grundlinie 0. Namen der Schriften (Lena, Paul, Emma …) stehen in `FONTS` in `app.js`.
 - `apple-touch-icon.png`, Logo als SVG direkt in `index.html`.
+- `einfach.html` – **Entwurf** einer vereinfachten Oberfläche (nutzt dasselbe `app.js`, gleiche IDs). Erzeugt aus `index.html`: ohne Startbereich und Erklär-Abschnitte, Wahl „Text / Arbeitsblatt“ oben, nur Reiter Text/Schrift/Papier (Feinschliff unter „Mehr Einstellungen“). Wenn die Nutzerin ihn annimmt, wird er zur neuen `index.html`; sonst löschen.
 
 ## Testen
 

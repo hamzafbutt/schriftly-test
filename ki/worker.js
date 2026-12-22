@@ -1,3 +1,4 @@
+import { konto } from './konto.js';
 // Schriftly-KI: liest ein Arbeitsblatt (Bild einer Seite) und schlägt Antworten für die markierten Schreibstellen vor.
 // Die Seite schickt das Bild mit eingezeichneten Nummern [1], [2] … an den Schreibstellen und eine Liste dieser Stellen.
 // Antwort: { antworten: { "1": "…", "2": "…" } }. Nichts wird gespeichert, nur ein Zähler je IP und Tag.
@@ -7,10 +8,13 @@ const PRO_IP = 40, GESAMT = 600; // Seiten pro Tag
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin') || '';
-    const cors = { 'Access-Control-Allow-Origin': ORIGINS.includes(origin) ? origin : ORIGINS[0], 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', 'Vary': 'Origin' };
+    const cors = { 'Access-Control-Allow-Origin': ORIGINS.includes(origin) ? origin : ORIGINS[0], 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', 'Vary': 'Origin' };
     const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    if (new URL(req.url).pathname !== '/ausfuellen' || req.method !== 'POST') return json({ fehler: 'Unbekannte Adresse.' }, 404);
+    const path = new URL(req.url).pathname;
+    // Konto der Testseite (Anmelden, eigene Handschrift speichern)
+    if (path.startsWith('/konto/')) return konto(req, env, path.slice(6), json, (m, st = 400) => json({ fehler: m }, st));
+    if (path !== '/ausfuellen' || req.method !== 'POST') return json({ fehler: 'Unbekannte Adresse.' }, 404);
     if (!ORIGINS.includes(origin)) return json({ fehler: 'Nicht erlaubt.' }, 403);
     // Tageszähler
     const tag = new Date().toISOString().slice(0, 10), ip = req.headers.get('CF-Connecting-IP') || '?';

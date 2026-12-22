@@ -65,6 +65,37 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 .inks{gap:10px}
 .emore .row2{margin-top:14px!important}
 </style>
+<style>
+.kbtn{border:0;background:none;color:var(--ink);display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:15px;min-height:40px;padding:0 10px;border-radius:10px;cursor:pointer;margin-right:-12px;max-width:180px}
+.kbtn:hover{background:light-dark(rgba(0,0,0,.06),rgba(255,255,255,.1))}
+.kbtn svg{width:22px;height:22px;flex:none}
+.kbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#konto .sheet{width:min(440px,100%)}
+.kbody{padding:4px 20px 6px}
+.kbody p{color:var(--sec);font-size:15px;margin:0 0 14px}
+.kbody label{display:block;font-size:14px;color:var(--sec);margin:12px 0 5px}
+.kbody input{width:100%;box-sizing:border-box;min-height:48px;border:0;border-radius:12px;background:var(--grp);box-shadow:inset 0 0 0 1px var(--sep);padding:0 14px;font:inherit;font-size:17px;color:var(--ink)}
+.kbody input:focus{outline:none;box-shadow:inset 0 0 0 2px var(--acc)}
+.kbody .primary{width:100%;justify-content:center;min-height:50px;margin-top:18px;font-size:17px;border-radius:12px}
+.kbody .gbtn{width:100%;margin-top:10px}
+.klinks{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:14px}
+.klinks button{border:0;background:none;color:var(--acc);font:inherit;font-size:15px;padding:6px 0;cursor:pointer}
+.kerr{color:#ff3b30 !important;font-weight:500;margin:12px 0 0 !important;min-height:1em}
+.kcode{font:600 24px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;text-align:center;background:var(--grp);border-radius:12px;padding:16px 8px;margin:6px 0 10px;color:var(--ink);box-shadow:inset 0 0 0 1px var(--sep);user-select:all}
+.kok{display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--ink);margin-top:12px}
+.kok input{width:22px;height:22px;min-height:0;flex:none;margin:0}
+.kme{background:var(--grp);border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:inset 0 0 0 1px var(--sep)}
+.kme b{display:block;font-size:19px;color:var(--ink)}
+.kme small{color:var(--sec);font-size:14px}
+.kbody .primary:disabled{opacity:.4}
+@media(max-width:760px){#nav .kbtn{margin-left:auto}#nav nav.enav{margin-left:0!important}}
+@media(max-width:480px){.kbtn span{display:none}.kbtn{padding:0 8px;margin-right:2px}}
+.ksocial{display:grid;gap:10px;margin:4px 0 6px}
+.kapple{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:0;border-radius:22px;background:light-dark(#000,#fff);color:light-dark(#fff,#000);font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.kapple svg{width:18px;height:18px}
+.kgoogle{display:flex;justify-content:center;min-height:44px}
+.kor{text-align:center;margin:4px 0 0!important;font-size:14px}
+</style>
 </head>
 <body>
 
@@ -101,6 +132,7 @@ h2.big{font-size:clamp(30px,4vw,44px)}
   <path d="M12 52c5-3 9-1 13-3" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/>
 </svg>Schriftly<span style="font-size:12px;font-weight:700;background:#ff9500;color:#fff;border-radius:6px;padding:2px 7px;margin-left:4px">TEST</span></a>
     <nav aria-label="Hauptnavigation" class="enav"><a href="#fragen">Hilfe</a></nav>
+    <button type="button" class="kbtn" id="kontoBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="kontoLabel">Anmelden</span></button>
     <div class="themew"><button type="button" id="themeBtn" class="themeb" aria-haspopup="true" aria-expanded="false" aria-label="Darstellung: hell oder dunkel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
       <div id="themeMenu" class="thmenu" hidden>
         <p>Darstellung</p>
@@ -556,6 +588,8 @@ details.autobox[open] summary{margin-bottom:8px}
     <p><span class="blank">Vor- und Nachname, Anschrift, E-Mail-Adresse</span></p>
     <h3>Kurz gesagt</h3>
     <p>Schriftly verarbeitet deine Texte ausschließlich in deinem Browser. Texte, Einstellungen und deine aufgenommene Handschrift werden nicht an uns oder Dritte übertragen. Es gibt keine Cookies, kein Tracking, keine Werbung und kein Konto. Nur wenn du beim Arbeitsblatt auf „Mit KI ausfüllen“ tippst, wird ein Bild des Blatts übertragen (siehe unten).</p>
+    <h3>Konto (freiwillig)</h3>
+    <p>Wer ein Konto anlegt, speichert damit seine eigene Handschrift, um sie auf mehreren Geräten zu nutzen. Gespeichert werden der Benutzername, das Passwort nur als verschlüsselter Prüfwert (PBKDF2), die eigene Handschrift und eine Sitzungskennung (90 Tage). Bei Anmeldung mit Google oder Apple erhalten wir von dort eine Kennung, den Vornamen und, falls freigegeben, die E-Mail-Adresse. Die Daten liegen bei Cloudflare, Inc. (Cloudflare Workers und KV-Speicher); der Speicherort kann dabei auch außerhalb der EU liegen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO. Mit „Konto löschen“ werden alle Daten sofort gelöscht.</p>
     <h3>KI-Ausfüllhilfe (freiwillig)</h3>
     <p>Tippst du auf „Mit KI ausfüllen“, schickt dein Browser ein verkleinertes Bild der Arbeitsblatt-Seite, bei PDFs auch deren gedruckten Text, an einen Dienst bei Cloudflare, Inc. (Cloudflare Workers AI). Dort beantwortet ein KI-Modell die Aufgaben; das Ergebnis geht an deinen Browser zurück. Bild und Text werden dabei nicht gespeichert. Damit niemand den Dienst überlastet, wird je IP-Adresse ein Tageszähler geführt, der nach etwa einem Tag gelöscht wird. Deinen Namen trägt dein Browser selbst ein; er wird nicht übertragen. Rechtsgrundlage ist deine Einwilligung durch das Antippen (Art. 6 Abs. 1 lit. a DSGVO). Cloudflare kann Daten auch in den USA verarbeiten.</p>
     <h3>Speicherung auf deinem Gerät</h3>
@@ -654,6 +688,13 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
 #charGrid button.now{box-shadow:inset 0 0 0 2px var(--acc)}
 .recnote{font-size:15px;color:var(--sec);margin:0 16px 10px}
 </style>
+<div class="veil" id="konto">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="kTitle">
+    <header><b id="kTitle">Anmelden</b><button class="txtbtn" id="kClose" type="button">Schließen</button></header>
+    <div class="kbody" id="kBody"></div>
+  </div>
+</div>
+
 <div class="veil" id="rec">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="recTitle" style="width:min(760px,100%)">
     <header><b id="recTitle">Eigene Handschrift</b><button class="txtbtn" id="recClose" type="button">Fertig</button></header>
@@ -680,7 +721,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

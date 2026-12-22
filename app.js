@@ -1765,7 +1765,7 @@ function recPreview() {
 function recCommit() {
   const ch = CHARS[rec.i];
   const st = rec.strokes.filter(s => s.length);
-  if (!st.length) { delete own[ch]; store.set('schriftlytest.schrift', own); return; }
+  if (!st.length) { delete own[ch]; ownChanged(); return; }
   let minX = Infinity, maxX = -Infinity;
   for (const s of st) for (const [x] of s) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); }
   const g = [Math.round(Math.max(maxX - minX, 20) + 22)];
@@ -1780,7 +1780,7 @@ function recCommit() {
     g.push(flat);
   }
   own[ch] = g;
-  store.set('schriftlytest.schrift', own);
+  ownChanged();
 }
 function openRecorder() {
   $('rec').classList.add('open');
@@ -1820,15 +1820,161 @@ function recBind() {
     try {
       const o = validOwn(JSON.parse(await file.text()));
       if (!o || !Object.keys(o).length) return;
-      own = o; store.set('schriftlytest.schrift', own); rec.i = 0; recLoadChar();
+      own = o; ownChanged(); rec.i = 0; recLoadChar();
     } catch { }
   };
   let armed = 0;
   $('recWipe').onclick = () => {
     if (Date.now() - armed > 3000) { armed = Date.now(); $('recWipe').textContent = 'Wirklich alles löschen?'; setTimeout(() => { $('recWipe').textContent = 'Alles löschen'; }, 3000); return; }
-    own = {}; store.set('schriftlytest.schrift', own); rec.strokes = []; recLoadChar(); $('recWipe').textContent = 'Alles löschen';
+    own = {}; ownChanged(); rec.strokes = []; recLoadChar(); $('recWipe').textContent = 'Alles löschen';
   };
   new ResizeObserver(() => { if ($('rec').classList.contains('open')) { padSize(); padDraw(); } }).observe(cv);
+}
+
+// ---------- Konto (Anmeldung, Handschrift auf allen Geräten) ----------
+// TESTSEITE: eigener Dienst im Worker „schriftly-ki“ (ki/konto.js), getrennt von den Konten der echten Seite.
+// Anmelden mit Benutzername + Passwort, mit Google oder mit Apple (wenn im Worker eingerichtet).
+const KONTO_URL = 'https://schriftly-ki.schriftly.workers.dev/konto';
+let konto = store.get('schriftlytest.konto'); // { name, token }
+const kontoApi = async (path, opts = {}) => {
+  const r = await fetch(KONTO_URL + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(konto?.token ? { Authorization: 'Bearer ' + konto.token } : {}), ...opts.headers } });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && konto && !/anmelden|registrieren|zuruecksetzen/.test(path)) { konto = null; store.set('schriftlytest.konto', null); kontoShow(); }
+  if (!r.ok) throw new Error(d.fehler || 'Das hat nicht geklappt. Bist du mit dem Internet verbunden?');
+  return d;
+};
+let pushT = 0, pushing = Promise.resolve();
+// Eigene Schrift wurde geändert: lokal speichern und (angemeldet) kurz danach hochladen
+function ownChanged() {
+  store.set('schriftlytest.schrift', own);
+  if (!konto) return;
+  clearTimeout(pushT);
+  pushT = setTimeout(() => { pushing = kontoApi('/schrift', { method: 'PUT', body: JSON.stringify(own) }).catch(() => { }); }, 1200);
+}
+// Nach dem Anmelden / beim Start: Schrift aus dem Konto holen; ist dort noch keine, die von diesem Gerät hochladen
+async function kontoSync() {
+  if (!konto) return '';
+  const d = await kontoApi('/schrift');
+  const remote = validOwn(d.schrift);
+  if (remote && Object.keys(remote).length) {
+    own = remote; store.set('schriftlytest.schrift', own);
+    if (S.font !== 'own') S.font = 'own';
+    fontList(); schedule(); renderDemos();
+    return `Deine Handschrift (${Object.keys(own).length} Zeichen) ist geladen.`;
+  }
+  if (Object.keys(own).length) { await kontoApi('/schrift', { method: 'PUT', body: JSON.stringify(own) }); return 'Deine Handschrift von diesem Gerät ist jetzt im Konto gespeichert.'; }
+  return 'Nimm jetzt deine Handschrift auf – sie wird automatisch im Konto gespeichert.';
+}
+function kontoShow() {
+  if (!$('kontoBtn')) return;
+  const shown = konto ? (konto.anzeige || konto.name) : 'Anmelden';
+  $('kontoLabel').textContent = shown;
+  $('kontoBtn').title = konto ? 'Konto: ' + shown : 'Anmelden oder Konto anlegen';
+  fontList();
+}
+function kontoView(view, msg = '') {
+  const B = $('kBody'), T = t => { $('kTitle').textContent = t; };
+  const err = '<p class="kerr" id="kErr" role="alert"></p>';
+  const nameIn = '<label for="kName">Benutzername</label><input id="kName" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30">';
+  if (view === 'login') {
+    T('Anmelden');
+    B.innerHTML = `<p>Mit einem Konto hast du deine eigene Handschrift auf allen Geräten – iPad, Handy und Computer.</p><div id="kSocial"></div>${nameIn}<label for="kPw">Passwort</label><input id="kPw" type="password" autocomplete="current-password">${err}<button class="primary" id="kGo" type="button">Anmelden</button><div class="klinks"><button type="button" data-v="register">Neues Konto anlegen</button><button type="button" data-v="reset">Passwort vergessen?</button></div>`;
+  } else if (view === 'register') {
+    T('Konto anlegen');
+    B.innerHTML = `<div id="kSocial"></div><p>Oder mit Benutzername und Passwort – keine E-Mail nötig.</p>${nameIn}<label for="kPw">Passwort (mindestens 8 Zeichen)</label><input id="kPw" type="password" autocomplete="new-password"><label for="kPw2">Passwort wiederholen</label><input id="kPw2" type="password" autocomplete="new-password">${err}<button class="primary" id="kGo" type="button">Konto anlegen</button><div class="klinks"><button type="button" data-v="login">Ich habe schon ein Konto</button></div>`;
+  } else if (view === 'reset') {
+    T('Passwort vergessen');
+    B.innerHTML = `<p>Gib deinen Benutzernamen und den <b>Notfall-Code</b> ein, den du beim Anlegen des Kontos bekommen hast. Dann kannst du ein neues Passwort wählen.</p>${nameIn}<label for="kCode">Notfall-Code</label><input id="kCode" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"><label for="kPw">Neues Passwort (mindestens 8 Zeichen)</label><input id="kPw" type="password" autocomplete="new-password">${err}<button class="primary" id="kGo" type="button">Neues Passwort speichern</button><div class="klinks"><button type="button" data-v="login">Zurück zum Anmelden</button></div>`;
+  } else if (view === 'code') {
+    T('Dein Notfall-Code');
+    B.innerHTML = `<p><b style="color:var(--ink)">Schreib dir diesen Code auf</b> oder mach ein Bildschirmfoto. Wenn du dein Passwort vergisst, kommst du nur mit ihm wieder in dein Konto.</p><div class="kcode" id="kCodeShow"></div><button class="gbtn" id="kCopy" type="button">Code kopieren</button><label class="kok"><input type="checkbox" id="kOk"> Ich habe den Code aufgeschrieben.</label><button class="primary" id="kGo" type="button" disabled>Weiter</button>`;
+    $('kCodeShow').textContent = msg.code;
+    $('kCopy').onclick = async () => { try { await navigator.clipboard.writeText(msg.code); $('kCopy').textContent = 'Kopiert ✓'; } catch { } };
+    $('kOk').onchange = e => { $('kGo').disabled = !e.target.checked; };
+    $('kGo').onclick = () => kontoView('me', msg.next);
+    return;
+  } else {
+    T('Dein Konto');
+    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b></div><p id="kMsg">${msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.'}</p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button><button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}`;
+    B.querySelector('.kme b').textContent = konto.anzeige || konto.name;
+    if (konto.via) B.querySelector('.kme small').textContent = 'Angemeldet mit ' + (konto.via === 'google' ? 'Google' : 'Apple') + ' als';
+    $('kRec').onclick = () => { $('konto').classList.remove('open'); openRecorder(); };
+    $('kOut').onclick = async () => { await pushing; kontoApi('/abmelden', { method: 'POST' }).catch(() => { }); konto = null; store.set('schriftlytest.konto', null); kontoShow(); kontoView('login'); };
+    let armed = 0;
+    $('kDel').onclick = async () => {
+      if (Date.now() - armed > 4000) { armed = Date.now(); $('kDel').textContent = 'Wirklich löschen? Nochmal tippen'; setTimeout(() => { $('kDel').textContent = 'Konto löschen'; }, 4000); return; }
+      try { await kontoApi('/konto', { method: 'DELETE' }); konto = null; store.set('schriftlytest.konto', null); kontoShow(); kontoView('login'); $('kErr').textContent = 'Dein Konto ist gelöscht. Deine Handschrift bleibt nur noch auf diesem Gerät.'; $('kErr').style.color = 'var(--sec)'; }
+      catch (e) { $('kErr').textContent = e.message; }
+    };
+    return;
+  }
+  for (const b of B.querySelectorAll('.klinks [data-v]')) b.onclick = () => kontoView(b.dataset.v);
+  if ($('kSocial')) kontoSocial($('kSocial'));
+  const go = async () => {
+    const v = id => ($(id)?.value || ''), say = t => { $('kErr').textContent = t; };
+    const name = v('kName').trim(), pw = v('kPw');
+    if (!name || !pw) return say('Bitte fülle alle Felder aus.');
+    if (view === 'register' && pw !== v('kPw2')) return say('Die beiden Passwörter sind nicht gleich.');
+    $('kGo').disabled = true; say('');
+    try {
+      const path = { login: '/anmelden', register: '/registrieren', reset: '/zuruecksetzen' }[view];
+      const d = await kontoApi(path, { method: 'POST', body: JSON.stringify({ name, passwort: pw, notfallcode: v('kCode') }) });
+      await kontoDone(d);
+    } catch (e) { say(e.message); $('kGo').disabled = false; }
+  };
+  $('kGo').onclick = go;
+  for (const i of B.querySelectorAll('input')) i.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  setTimeout(() => $('kName')?.focus(), 50);
+}
+async function kontoDone(d, via) {
+  konto = { name: d.name, token: d.token, anzeige: d.anzeige, via }; store.set('schriftlytest.konto', konto); kontoShow();
+  let info = ''; try { info = await kontoSync(); } catch { }
+  if (d.notfallcode) kontoView('code', { code: d.notfallcode, next: info }); else kontoView('me', info);
+}
+// Google und Apple: Knöpfe nur, wenn im Dienst eingerichtet (öffentliche Kennungen kommen von /config)
+let kontoCfg = null;
+const loadScript = src => new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.async = true; s.onload = res; s.onerror = () => rej(new Error('Laden fehlgeschlagen')); document.head.append(s); });
+async function kontoSocial(box) {
+  try { kontoCfg ||= await kontoApi('/config'); } catch { return; }
+  const say = t => { const e = $('kErr'); if (e) e.textContent = t; };
+  const social = async (via, token, vorname) => {
+    try { await kontoDone(await kontoApi('/' + via, { method: 'POST', body: JSON.stringify({ token, vorname }) }), via); }
+    catch (e) { say(e.message); }
+  };
+  if (!kontoCfg.google && !kontoCfg.apple) return;
+  box.className = 'ksocial';
+  if (kontoCfg.apple) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'kapple';
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.4 2-3.6 2.1-3.6-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.2 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.5-1-2.5-4zM14 5.4c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1 .1 2.1-.6 2.8-1.4z"/></svg>Mit Apple anmelden';
+    b.onclick = async () => {
+      try {
+        await loadScript('https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/de_DE/appleid.auth.js');
+        AppleID.auth.init({ clientId: kontoCfg.apple, scope: 'name email', redirectURI: location.origin + location.pathname, usePopup: true });
+        const r = await AppleID.auth.signIn();
+        social('apple', r.authorization.id_token, r.user?.name?.firstName);
+      } catch (e) { if (e?.error !== 'popup_closed_by_user') say('Anmelden mit Apple hat nicht geklappt.'); }
+    };
+    box.append(b);
+  }
+  if (kontoCfg.google) {
+    const g = document.createElement('div'); g.className = 'kgoogle'; box.append(g);
+    try {
+      await loadScript('https://accounts.google.com/gsi/client');
+      google.accounts.id.initialize({ client_id: kontoCfg.google, callback: r => social('google', r.credential), ux_mode: 'popup' });
+      google.accounts.id.renderButton(g, { theme: matchMedia('(prefers-color-scheme: dark)').matches || document.documentElement.dataset.theme === 'dark' ? 'filled_black' : 'outline', size: 'large', text: 'continue_with', shape: 'pill', locale: 'de', width: Math.min(360, box.clientWidth || 320) });
+    } catch { g.remove(); }
+  }
+  const or = document.createElement('p'); or.className = 'kor'; or.textContent = 'oder'; box.append(or);
+}
+function kontoOpen(view) { kontoView(view || (konto ? 'me' : 'login')); $('konto').classList.add('open'); }
+function kontoBind() {
+  if (!$('kontoBtn')) return; // alte Ansicht (alt.html) ohne Konto
+  $('kontoBtn').onclick = () => kontoOpen();
+  $('kClose').onclick = () => $('konto').classList.remove('open');
+  $('konto').onclick = e => { if (e.target === $('konto')) $('konto').classList.remove('open'); };
+  addEventListener('keydown', e => { if (e.key === 'Escape') $('konto').classList.remove('open'); });
+  kontoShow();
+  if (konto) kontoSync().catch(() => { });
 }
 
 // ---------- Bilder auf der Startseite (mit der echten Schrift gezeichnet) ----------
@@ -1925,6 +2071,7 @@ async function start() {
   bind();
   recBind();
   wsBind();
+  kontoBind();
   setMode(S.mode);
   $('exportFromFine').onclick = () => $('openExport').click();
   $('openExport').onclick = () => { $('status').classList.remove('show'); $('exportVeil').classList.add('open'); };

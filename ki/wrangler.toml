@@ -12,3 +12,13 @@ binding = "AI"
 [[kv_namespaces]]
 binding = "ZAEHLER"
 id = "631a495e7e5b44dfb9e1b76103062b0f"
+
+# Konten der Testseite (eigener Speicher, getrennt von der echten Seite)
+[[kv_namespaces]]
+binding = "KONTO"
+id = "6d790341fae64950857d064a5f163f40"
+
+# Anmelden mit Google / Apple: öffentliche IDs (keine Geheimnisse). Leer = Knopf wird nicht angezeigt.
+[vars]
+GOOGLE_CLIENT_ID = ""
+APPLE_SERVICE_ID = ""

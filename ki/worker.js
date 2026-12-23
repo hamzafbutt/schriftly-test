@@ -1,12 +1,12 @@
-import { konto } from './konto.js';
+import { konto, nutzer } from './konto.js';
 // Schriftly-KI: liest ein Arbeitsblatt (Bild einer Seite) und schlägt Antworten für die markierten Schreibstellen vor.
 // Die Seite schickt das Bild mit eingezeichneten Nummern [1], [2] … an den Schreibstellen und eine Liste dieser Stellen.
-// Antwort: { antworten: { "1": "…", "2": "…" }, extra: [{ text, box: [y0, x0, y1, x1] }], ki }. Nichts wird gespeichert, nur ein Zähler je IP und Tag.
+// Antwort: { antworten: { "1": "…", "2": "…" }, extra: [{ text, box: [y0, x0, y1, x1] }], ki }. Nichts wird gespeichert, nur ein Zähler je Konto und Tag.
 // Die KI läuft bei Cloudflare (Workers AI, kein Schlüssel nötig): Qwen füllt aus; ist die Tagesmenge fast leer oder
 // Qwen gestört, übernimmt das viel sparsamere Gemma. Die KI darf übersehene Schreibstellen melden (extra, Kasten 0–1000).
 const ORIGINS = ['https://hamzafbutt.github.io', 'http://localhost:8000', 'http://localhost:8765'];
 const QWEN = '@cf/qwen/qwen3.8-27b', GEMMA = '@cf/google/gemma-4-26b-a4b-it';
-const PRO_IP = 40, GESAMT = 600; // Seiten pro Tag
+const PRO_KONTO = 30, NEU_PRO_KONTO = 60, GESAMT = 600; // pro Tag: Seiten je Konto mit Abo, „Antwort neu schreiben“ je Konto, alles zusammen
 const GRATIS = 10000; // „Neuronen“ (Recheneinheiten) pro Tag, die Cloudflare gratis gibt; Qwen braucht rund 160 je Seite, Gemma 15
 async function frage(env, model, prompt, bild) {
   const r = await Promise.race([
@@ -59,23 +59,28 @@ export default {
     if (path !== '/ausfuellen' || req.method !== 'POST') return json({ fehler: 'Unbekannte Adresse.' }, 404);
     if (!ORIGINS.includes(origin)) return json({ fehler: 'Nicht erlaubt.' }, 403);
     // Tageszähler
-    const tag = new Date().toISOString().slice(0, 10), ip = req.headers.get('CF-Connecting-IP') || '?';
-    const kIp = `ip:${tag}:${ip}`, kSt = `st:${tag}`;
-    const [vIp, vSt] = await Promise.all([env.ZAEHLER.get(kIp), env.ZAEHLER.get(kSt)]);
-    const nIp = +(vIp || 0), st = { ...LEER, ...JSON.parse(vSt || '{}') };
+    const wer = await nutzer(req, env);
+    if (!wer) return json({ fehler: 'Bitte melde dich an.' }, 401);
+    if (!wer.abo) return json({ fehler: 'Arbeitsblätter ausfüllen geht nur mit Abo.' }, 402);
+    const tag = new Date().toISOString().slice(0, 10);
+    const kK = `a:${tag}:${wer.name}`, kSt = `st:${tag}`;
+    const [vK, vSt] = await Promise.all([env.ZAEHLER.get(kK), env.ZAEHLER.get(kSt)]);
+    const zk = { seiten: 0, neu: 0, ...JSON.parse(vK || '{}') }, st = { ...LEER, ...JSON.parse(vSt || '{}') };
     // erst jetzt frisch lesen und erhöhen: Während die KI arbeitet, können andere Anfragen mitgezählt haben
     const zaehl = (k, neuronen = 0) => ctx.waitUntil((async () => {
       const z = { ...LEER, ...JSON.parse(await env.ZAEHLER.get(kSt) || '{}') };
       z[k]++; if (k !== 'abgelehnt' && k !== 'leer') z.n++; z.neuronen += neuronen;
       await env.ZAEHLER.put(kSt, JSON.stringify(z), { expirationTtl: 9 * 86400 });
     })().catch(() => {}));
-    if (nIp >= PRO_IP || st.n >= GESAMT) { zaehl('abgelehnt'); return json({ fehler: 'Die KI ist für heute ausgelastet. Bitte morgen wieder versuchen oder die Antworten selbst einfügen.' }, 429); }
+    if (st.n >= GESAMT) { zaehl('abgelehnt'); return json({ fehler: 'Die KI ist für heute ausgelastet. Bitte morgen wieder versuchen oder die Antworten selbst einfügen.' }, 429); }
     let b;
     try { b = await req.json(); } catch { return json({ fehler: 'Ungültige Anfrage.' }, 400); }
     const bild = String(b.bild || ''), stellen = Array.isArray(b.stellen) ? b.stellen.slice(0, 40) : [];
     if (!bild.startsWith('data:image/jpeg;base64,') || bild.length > 2_500_000) return json({ fehler: 'Das Bild fehlt oder ist zu groß.' }, 400);
     if (!stellen.length && b.extra !== true) return json({ antworten: {} });
-    ctx.waitUntil(env.ZAEHLER.put(kIp, String(nIp + 1), { expirationTtl: 90000 }));
+    const was = b.extra === true ? 'seiten' : 'neu';
+    if (zk[was] >= (was === 'seiten' ? PRO_KONTO : NEU_PRO_KONTO)) return json({ fehler: `Für heute hast du schon ${was === 'seiten' ? PRO_KONTO + ' Seiten ausgefüllt' : NEU_PRO_KONTO + ' Antworten neu schreiben lassen'}. Morgen geht es weiter.` }, 429);
+    zk[was]++; ctx.waitUntil(env.ZAEHLER.put(kK, JSON.stringify(zk), { expirationTtl: 90000 }));
     const art = s => {
       const z = Math.max(1, +s.zeilen || 1), n = Math.max(5, +s.zeichen || 60);
       if (s.art === 'ankreuzen') return 'Ankreuzfeld: "X", wenn es angekreuzt werden muss, sonst ""';

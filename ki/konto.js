@@ -1,5 +1,6 @@
 // Konto der TESTSEITE (getrennt von der echten Seite): Benutzername + Passwort, dazu Anmelden mit Google und Apple.
 // KV „KONTO“ (eigener Speicher nur für die Testseite):
+//   (jeder Eintrag u:<name> kann zusätzlich abo: { seit, art } haben – nur damit geht die Arbeitsblatt-Funktion)
 //   u:<name>   → { salt, hash, rsalt, rhash, created }  bzw. { via: 'google'|'apple', email, anzeige, created }
 //   s:<sha256> → <name>  (Sitzung, 90 Tage);  h:<name> → eigene Handschrift;  f:<name> → Fehlversuche
 // Namen von Google-/Apple-Konten: „google:<sub>“ bzw. „apple:<sub>“.
@@ -44,6 +45,14 @@ async function verifyJwt(token, prov, aud) {
   return pay;
 }
 
+// Wer fragt an, und hat das Konto ein Abo? (für die KI im Worker)
+export async function nutzer(req, env) {
+  const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  const { value: name, metadata } = t.length < 20 ? {} : await env.KONTO.getWithMetadata('s:' + await sha(t));
+  const u = name && JSON.parse(await env.KONTO.get('u:' + name) || 'null');
+  // Der Speicher (KV) zeigt Änderungen bis zu einer Minute verzögert – kurz nach dem Freischalten zählt der Vermerk an der neuen Sitzung
+  return u ? { name, abo: !!u.abo || Date.now() - (metadata?.abo || 0) < 300000 } : null;
+}
 export async function konto(req, env, path, json, fail) {
     const KV = env.KONTO;
     const body = async () => { try { return await req.json(); } catch { return {}; } };
@@ -53,7 +62,7 @@ export async function konto(req, env, path, json, fail) {
       const n = await KV.get('s:' + await sha(t));
       return n && await KV.get('u:' + n) ? n : null;
     };
-    const newSession = async name => { const t = b64(rand(32)); await KV.put('s:' + await sha(t), name, { expirationTtl: SESSION_TTL }); return t; };
+    const newSession = async (name, metadata) => { const t = b64(rand(32)); await KV.put('s:' + await sha(t), name, { expirationTtl: SESSION_TTL, metadata }); return t; };
     const tooMany = async name => +(await KV.get('f:' + name) || 0) >= MAX_FAIL;
     const failed = async name => { const n = +(await KV.get('f:' + name) || 0) + 1; await KV.put('f:' + name, String(n), { expirationTtl: 900 }); };
 
@@ -102,7 +111,7 @@ export async function konto(req, env, path, json, fail) {
       }
       const name = await session();
       if (!name) return fail('Bitte melde dich an.', 401);
-      if (path === '/schrift' && req.method === 'GET') { const u = JSON.parse(await KV.get('u:' + name) || '{}'); return json({ name, anzeige: u.anzeige || name, schrift: JSON.parse(await KV.get('h:' + name) || 'null') }); }
+      if (path === '/schrift' && req.method === 'GET') { const u = JSON.parse(await KV.get('u:' + name) || '{}'); return json({ name, anzeige: u.anzeige || name, abo: !!u.abo, schrift: JSON.parse(await KV.get('h:' + name) || 'null') }); }
       if (path === '/schrift' && req.method === 'PUT') {
         const text = await req.text();
         if (text.length > MAX_FONT) return fail('Die Schrift ist zu groß.', 413);
@@ -110,6 +119,16 @@ export async function konto(req, env, path, json, fail) {
         if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('Ungültige Daten.');
         await KV.put('h:' + name, JSON.stringify(data));
         return json({ ok: true });
+      }
+      // Abo freischalten: bis es eine Bezahlung gibt, mit einem Code (Secret ABO_CODE im Worker, nicht im Repository)
+      if (path === '/abo' && req.method === 'POST') {
+        if (await tooMany('abo:' + name)) return fail('Zu viele Versuche. Bitte warte 15 Minuten.', 429);
+        const code = normCode((await body()).code), soll = normCode(env.ABO_CODE);
+        if (soll.length < 12 || !same(await sha(code), await sha(soll))) { await failed('abo:' + name); return fail('Der Code stimmt nicht.', 403); }
+        const u = JSON.parse(await KV.get('u:' + name) || '{}');
+        u.abo = { seit: Date.now(), art: 'code' };
+        await KV.put('u:' + name, JSON.stringify(u));
+        return json({ abo: true, token: await newSession(name, { abo: Date.now() }) });
       }
       if (path === '/abmelden' && req.method === 'POST') {
         const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');

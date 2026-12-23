@@ -1111,6 +1111,8 @@ function undo() {
 }
 let wsSaveT = 0;
 const wsSave = () => { clearTimeout(wsSaveT); wsSaveT = setTimeout(() => { snapNow('blatt'); idb.set('felder', WS.fields); }, 400); };
+// Seite wird verlassen oder neu geladen: letzte Änderungen noch sichern
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && WS.pages.length) idb.set('felder', WS.fields); });
 const loadImg = blob => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('Bild lässt sich nicht öffnen')); im.src = URL.createObjectURL(blob); });
 const canvasJpeg = cv => new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88));
 // Jede Seite wird genau A4 wie in GoodNotes (hoch oder quer, je nach Vorlage); das Blatt wird mittig eingepasst.
@@ -1282,7 +1284,7 @@ async function photoPage(file, raw) {
 }
 let wsLastPhoto = null;
 async function wsUpload(file, raw = false) {
-  if (!file) return;
+  if (!file || !hatAbo()) return;
   const info = $('wsInfo'), say = t => { for (const el of [info, $('wsInfo2')]) { el.textContent = t; el.hidden = !t; } };
   const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   if (!pdf && !/^image\//.test(file.type) && !/\.(jpe?g|png|heic|heif|webp|gif)$/i.test(file.name)) return say('Bitte ein PDF oder ein Foto wählen.');
@@ -1574,7 +1576,7 @@ async function wsKi() {
       const stellen = spots.map((b, j) => { const size = Math.round(b.step * 10) / 10; return { nr: j + 1, art: b.art, zeilen: b.lines.length, zeichen: Math.round((b.x1 - b.x0) / (size * 0.62) * b.lines.length) }; });
       let r;
       try {
-        const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bild: kiImage(pg, spots), stellen, text: pg.text || '', hinweis: wish, extra: true }) });
+        const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (konto?.token || '') }, body: JSON.stringify({ bild: kiImage(pg, spots), stellen, text: pg.text || '', hinweis: wish, extra: true }) });
         r = await res.json();
         if (!res.ok) throw new Error(r.fehler || 'Fehler');
       } catch (e) { fehler = e.message && e.message !== 'Failed to fetch' && e.message !== 'Fehler' ? e.message : 'Die KI ist gerade nicht erreichbar. Bitte prüfe dein Internet und versuch es nochmal.'; break; }
@@ -1598,7 +1600,7 @@ async function wsKi() {
   if (!filled.length) return say(fehler || 'Die KI hat leider keine Antworten gefunden. Füge deine Antworten unten selbst ein oder tippe aufs Blatt.');
   // frühere automatische Felder ersetzen, eigene bleiben
   WS.fields = WS.fields.filter(f => !f.auto).concat(filled.map(x => x[1]));
-  WS.sel = null; wsEditState(null); wsSave();
+  WS.sel = null; wsEditState(null); wsSave(); idb.set('felder', WS.fields); // gleich sichern, nicht erst nach der kurzen Wartezeit
   pageNo = filled[0][0];
   say(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? fehler + ' ' : '') + (ki === 'gemma' ? 'Gerade hat die kleinere KI ausgefüllt, schau besonders genau hin. ' : '') + '<b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.');
   $('wsKiSave').hidden = false;
@@ -1625,7 +1627,7 @@ async function wsKiRedo(mode) {
     const stelle = { nr: 1, art: spot.art, zeilen: n, zeichen: Math.round(fl.w / (fl.size * 0.62) * (mode === 'laenger' ? n + 1 : n)) };
     // Nur der Ausschnitt mit dieser Aufgabe: etwas Platz über dem Feld (dort steht die Frage), bis knapp darunter
     const crop = [fl.y - 32, fl.y + fl.h + 4];
-    const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bild: kiImage(pg, [spot], crop), stellen: [stelle], hinweis: wish }) });
+    const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (konto?.token || '') }, body: JSON.stringify({ bild: kiImage(pg, [spot], crop), stellen: [stelle], hinweis: wish }) });
     const r = await res.json();
     if (!res.ok) throw new Error(r.fehler || 'Fehler');
     const t = String(r.antworten?.[1] ?? '').replace(/\{NAME\}/g, ($('wsMe').value || '').trim()).replace(/\{DATUM\}/g, new Date().toLocaleDateString('de-DE')).replace(/\{KLASSE\}/g, '').trim();
@@ -1657,7 +1659,7 @@ function fieldGlyphs(fl) {
 }
 const wsInk = () => WS.pages.map((_, i) => WS.fields.filter(f => f.page === i).flatMap(fieldGlyphs));
 function renderWs() {
-  const has = WS.pages.length > 0;
+  const has = WS.pages.length > 0 && hatAbo();
   $('sheetWrap').hidden = !has;
   $('wsEmpty').hidden = has;
   $('wsEdit').hidden = !has || !wsField(WS.sel);
@@ -1848,7 +1850,8 @@ function wsBind() {
   for (const b of $('mode').children) b.onclick = () => setMode(b.dataset.m);
 }
 function wsPanel() {
-  const has = WS.pages.length > 0;
+  const zu = S.mode === 'blatt' && !hatAbo(), has = WS.pages.length > 0 && !zu;
+  $('gen').classList.toggle('zu', zu); aboCard(zu);
   $('wsLoaded').hidden = !has; $('wsStart').hidden = has;
   // Ohne Blatt nur Hochladen und die drei Schritte zeigen
   const leer = S.mode === 'blatt' && !has;
@@ -2034,6 +2037,8 @@ function ownChanged() {
 async function kontoSync() {
   if (!konto) return '';
   const d = await kontoApi('/schrift');
+  // kurz nach dem Freischalten kann der Dienst noch den alten Stand melden
+  if (!!d.abo !== hatAbo() && !(Date.now() - (konto.aboSeit || 0) < 120000)) { konto.abo = !!d.abo; store.set('schriftlytest.konto', konto); aboUpd(); }
   const remote = validOwn(d.schrift);
   if (remote && Object.keys(remote).length) {
     own = remote; store.set('schriftlytest.schrift', own);
@@ -2050,6 +2055,26 @@ function kontoShow() {
   $('kontoLabel').textContent = shown;
   $('kontoBtn').title = konto ? 'Konto: ' + shown : 'Anmelden oder Konto anlegen';
   fontList();
+  aboUpd();
+}
+// ---------- Abo: Arbeitsblätter gehen nur mit einem freigeschalteten Konto (der Dienst prüft es bei der KI noch einmal) ----------
+function hatAbo() { return !!konto?.abo; }
+function aboUpd() { if (S.mode === 'blatt' && $('gen').classList.contains('zu') === hatAbo()) setMode('blatt'); else if (S.mode === 'blatt') aboCard(!hatAbo()); }
+function aboCard(zu) {
+  if (!$('wsAbo')) return;
+  $('wsAbo').hidden = !zu; $('wsUp').hidden = zu;
+  $('aboLogin').hidden = !!konto; $('aboForm').hidden = !konto;
+}
+async function aboCode() {
+  const say = t => { $('aboErr').textContent = t; };
+  if (!$('aboIn').value.trim()) return say('Bitte gib deinen Code ein.');
+  $('aboGo').disabled = true; say('');
+  try {
+    const d = await kontoApi('/abo', { method: 'POST', body: JSON.stringify({ code: $('aboIn').value }) });
+    konto.token = d.token; konto.abo = true; konto.aboSeit = Date.now(); store.set('schriftlytest.konto', konto);
+    $('aboIn').value = ''; aboUpd();
+  } catch (e) { say(e.message); }
+  $('aboGo').disabled = false;
 }
 function kontoView(view, msg = '') {
   const B = $('kBody'), T = t => { $('kTitle').textContent = t; };
@@ -2074,7 +2099,7 @@ function kontoView(view, msg = '') {
     return;
   } else {
     T('Dein Konto');
-    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b></div><p id="kMsg">${msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.'}</p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button><button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}`;
+    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b>${hatAbo() ? '<small>Abo aktiv ✓</small>' : ''}</div><p id="kMsg">${msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.'}</p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button><button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}`;
     B.querySelector('.kme b').textContent = konto.anzeige || konto.name;
     if (konto.via) B.querySelector('.kme small').textContent = 'Angemeldet mit ' + (konto.via === 'google' ? 'Google' : 'Apple') + ' als';
     $('kRec').onclick = () => { $('konto').classList.remove('open'); openRecorder(); };
@@ -2149,6 +2174,9 @@ function kontoOpen(view) { kontoView(view || (konto ? 'me' : 'login')); $('konto
 function kontoBind() {
   if (!$('kontoBtn')) return; // alte Ansicht (alt.html) ohne Konto
   $('kontoBtn').onclick = () => kontoOpen();
+  $('aboLogin').onclick = () => kontoOpen();
+  $('aboGo').onclick = aboCode;
+  $('aboIn').addEventListener('keydown', e => { if (e.key === 'Enter') aboCode(); });
   $('kClose').onclick = () => $('konto').classList.remove('open');
   $('konto').onclick = e => { if (e.target === $('konto')) $('konto').classList.remove('open'); };
   addEventListener('keydown', e => { if (e.key === 'Escape') $('konto').classList.remove('open'); });

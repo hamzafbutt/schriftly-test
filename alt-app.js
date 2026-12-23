@@ -1,0 +1,1937 @@
+// Eingefrorene Programmdatei der alten Version (alt.html). Neue Funktionen kommen nur in app.js.
+// Schriftly – getippten Text in Handschrift verwandeln.
+// Alles läuft im Browser. Seiten in Millimetern (A4), Schriften als Einzelstrich-Pfade (y nach unten, Grundlinie 0).
+{
+'use strict';
+const $ = id => document.getElementById(id);
+// Seitenformat wie in GoodNotes: A4 oder US Letter (in mm). PW/PH ändern sich mit der Wahl im Reiter Papier.
+// gn: Größe der GoodNotes-Beispielseiten der Nutzerin (455,04 × 588,45 pt). Dort enden die Linien unten mit demselben
+// Abstand wie oben (sym), bei A4/Letter (mit einer echten Letter-Seite abgeglichen) erst 13,2 pt vor der Unterkante.
+const FORMATS = {
+  a4: { label: 'A4', note: '21 × 29,7 cm', w: 210, h: 297 },
+  letter: { label: 'US Letter', note: '21,6 × 27,9 cm', w: 215.9, h: 279.4 },
+  gn: { label: 'GoodNotes klein', note: '16,1 × 20,8 cm', w: 455.04 * 25.4 / 72, h: 588.45 * 25.4 / 72, sym: true },
+};
+let PW = 210, PH = 297, FMT = FORMATS.a4;
+// quer = Querformat: Breite und Höhe getauscht
+function useFormat(f, quer) { const F = FMT = FORMATS[f] || FORMATS.a4; PW = quer ? F.h : F.w; PH = quer ? F.w : F.h; }
+// Unterkante des linierten Bereichs in pt (die letzte Linie muss ganz darüber liegen)
+const ruledEnd = (r, H) => FMT.sym ? H - (r.first + 0.5 - r.step) : H - 13.2;
+const PT = 72 / 25.4, PTMM = 25.4 / 72;
+const te = new TextEncoder();
+
+const FONTS = [
+  { id: 'r_a', name: 'Lena', desc: 'ordentlich', real: true },
+  { id: 'r_c', name: 'Paul', desc: 'Druckschrift', real: true },
+  { id: 'r_g', name: 'Emma', desc: 'gerade', real: true },
+  { id: 'r_i', name: 'Marie', desc: 'schmal', real: true },
+  { id: 'r_b', name: 'Mia', desc: 'rund', real: true },
+  { id: 'r_k', name: 'Ida', desc: 'klein und fein', real: true },
+  { id: 'r_d', name: 'Sophie', desc: 'schwungvoll', real: true },
+  { id: 'r_h', name: 'Luca', desc: 'schräg', real: true },
+  { id: 'r_e', name: 'Ben', desc: 'schnell notiert', real: true },
+  { id: 'r_j', name: 'Noah', desc: 'breit', real: true },
+  { id: 'r_l', name: 'Jakob', desc: 'luftig', real: true },
+  { id: 'r_f', name: 'Tim', desc: 'unordentlich', real: true },
+  { id: 'e_fein', name: 'Lina', desc: 'klein und clean', scale: 0.88 },
+  { id: 'e_klar', name: 'Hanna', desc: 'klar und ruhig', scale: 0.92 },
+  { id: 'e_allure', name: 'Clara', desc: 'elegante Schreibschrift', join: true, scale: 0.75 },
+  { id: 'e_elfin', name: 'Fee', desc: 'verspielt', scale: 0.92 },
+  { id: 'schreib', name: 'Anna', desc: 'Schreibschrift', join: true, scale: 0.85 },
+];
+const INKS = ['#1f3a9e', '#14161f', '#0b63d6', '#6b2a8c', '#c0262d', '#ffffff'];
+
+// GoodNotes-Papier (A4): Maße in Punkten ab der linken oberen Ecke, Linien als 0,5-pt-Balken.
+// Werte nach goodnotes-codec (MIT) bzw. Schriftbot (MIT), mit einer echten GoodNotes-Vorlage abgeglichen.
+const PAPERS = {
+  schmal: { label: 'Liniert schmal', ruled: { first: 50, step: 17.5 } },
+  breit: { label: 'Liniert breit', ruled: { first: 49.5, step: 25 } },
+  kariert: { label: 'Kariert', grid: 16 },
+  punkte: { label: 'Gepunktet', dots: 16 },
+  blanko: { label: 'Blanko' },
+  // Notizblock: liniert mit roter Randlinie links; Cornell: Kopfzeile, Stichwort-Spalte links, Zusammenfassung unten.
+  // Lage der Zusatzlinien nach einem Screenshot der GoodNotes-Vorlagen geschätzt (Punkte ab oben links; bottom ab Unterkante).
+  block: { label: 'Notizblock', ruled: { first: 50, step: 17.5 }, margin: 62 },
+  cornell: { label: 'Cornell', ruled: { first: 50, step: 17.5 }, cornell: { top: 81, left: 118, bottom: 88 } },
+};
+const MARGIN_RED = '#e0565b';
+const PAPER_COLORS = {
+  weiss: { label: 'Weiß', paper: '#ffffff', line: '#d1d1d4' }, // Linienfarbe aus echten GoodNotes-Seiten (0,82 0,82 0,83)
+  gelb: { label: 'Gelb', paper: '#f8f7e9', line: '#d0d2d3' },
+  dunkel: { label: 'Dunkel', paper: '#333333', line: '#58595b', dark: true },
+};
+
+const SAMPLE = `# Die Französische Revolution
+
+Im Jahr 1789 begann in Frankreich eine Revolution, die ganz Europa verändern sollte. Der Staat war hoch verschuldet, und die Bauern litten unter Abgaben und schlechten Ernten.
+
+Am 14. Juli stürmten die Pariser die Bastille. Wenig später erklärte die Nationalversammlung die Menschen- und Bürgerrechte: Freiheit, Gleichheit und Brüderlichkeit.`;
+const DEF = { mode: 'text', format: 'a4', quer: false, font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, space: 100, pen: 0.45, ink: INKS[0], seed: 7, text: SAMPLE, annot: true, withPaper: true };
+
+// ---------- Speicher (darf fehlen) ----------
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
+};
+const S = Object.assign({}, DEF, store.get('schriftlytest.v2') || {});
+if (!PAPERS[S.paper]) S.paper = DEF.paper;
+if (!PAPER_COLORS[S.pcolor]) S.pcolor = DEF.pcolor;
+if (!FORMATS[S.format]) S.format = DEF.format;
+useFormat(S.format, S.quer);
+let own = validOwn(store.get('schriftlytest.schrift')) || {};
+let F = null;
+
+function validOwn(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const out = {};
+  for (const [ch, g] of Object.entries(o)) {
+    if ([...ch].length !== 1 || !Array.isArray(g) || typeof g[0] !== 'number' || g.length > 60) continue;
+    const strokes = g.slice(1).filter(s => Array.isArray(s) && s.length >= 2 && s.length <= 4000 && s.every(Number.isFinite));
+    out[ch] = [g[0], ...strokes];
+  }
+  return out;
+}
+
+// ---------- Zufall ----------
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------- Zeichen ----------
+const NORM = [[/[–—−]/g, '-'], [/…/g, '...'], [/\t/g, '    '], [/[\u00a0\u2009\u202f]/g, ' '], [/•/g, '·'], [/\r/g, '']];
+const normText = t => NORM.reduce((s, [re, r]) => s.replace(re, r), t);
+const SUB = { '„': '"', '“': '"', '”': '"', '″': '"', '«': '"', '»': '"', '‚': "'", '‘': "'", '’': "'", '´': "'", '`': "'", 'ß': null };
+
+function topOf(g) { let m = 0; for (const s of g.slice(1)) for (let i = 1; i < s.length; i += 2) m = Math.min(m, s[i]); return m; }
+function composeOwn(ch) {
+  const map = { 'ä': 'a', 'ö': 'o', 'ü': 'u', 'Ä': 'A', 'Ö': 'O', 'Ü': 'U' };
+  const b = own[map[ch]];
+  if (!b) return null;
+  const xs = b.slice(1).flatMap(s => s.filter((_, i) => i % 2 === 0));
+  const mid = (Math.min(...xs) + Math.max(...xs)) / 2, y = Math.min(-125, topOf(b) - 25);
+  return [b[0], ...b.slice(1), [mid - 14, y, mid - 13, y], [mid + 12, y, mid + 13, y]];
+}
+// Alle Varianten eines Zeichens (echte Handschriften haben zwei je Zeichen)
+function variants(ch, font) {
+  if (font === 'own') {
+    const g = own[ch] || composeOwn(ch);
+    if (g) return [g];
+    font = 'r_a'; // fehlende Zeichen: aus einer echten, ordentlichen Handschrift (Lena)
+  }
+  const t = F[font] || F.felix;
+  return t[ch] || t[SUB[ch]] || F.felix[ch] || F.felix[SUB[ch]] || F.felix[ch.toLowerCase()] || null;
+}
+function glyph(ch, font, r = 0) {
+  const v = variants(ch, font);
+  return v ? v[Math.floor(r * v.length) % v.length] : null;
+}
+
+// ---------- Papier ----------
+function paperShapes(o) {
+  const k = PAPERS[o.paper], c = PAPER_COLORS[o.pcolor];
+  const W = PW * PT, H = PH * PT, L = 0.5, rects = [], dots = [];
+  if (k.ruled) for (let top = k.ruled.first, end = ruledEnd(k.ruled, H); top + L <= end + 1e-6; top += k.ruled.step) rects.push([0, top, W, L]);
+  if (k.grid) {
+    for (let j = 1; k.grid * j - L < H; j++) rects.push([0, k.grid * j - L, W, L]);
+    for (let i = 1; k.grid * i - L < W; i++) rects.push([k.grid * i - L, 0, L, H]);
+  }
+  if (k.dots) for (let j = 1; k.dots * j < H; j++) for (let i = 1; k.dots * i < W; i++) dots.push([k.dots * i, k.dots * j, 0.5]);
+  const mm = a => a.map(v => v * PTMM), extra = [];
+  if (k.margin) extra.push({ color: MARGIN_RED, rects: [[k.margin, 0, 1, H]] });
+  if (k.cornell) {
+    const { top, left, bottom } = k.cornell, by = H - bottom, col = c.dark ? '#8a8c8e' : '#9a9c9e';
+    extra.push({ color: col, rects: [[0, top, W, 1], [left, top, 1, by - top], [0, by, W, 1]] });
+  }
+  return { fill: c.paper, color: c.line, rects: rects.map(mm), dots: dots.map(mm), extra: extra.map(e => ({ color: e.color, rects: e.rects.map(mm) })) };
+}
+// Grundlinien: Mitte der Linie bzw. Punktreihe. last = tiefste Grundlinie, die auf der Seite noch benutzt wird:
+// bei liniertem Papier genau die letzte Linie der GoodNotes-Vorlage, sonst so, dass Unterlängen noch aufs Blatt passen.
+function lineSpec(o) {
+  const k = PAPERS[o.paper], H = PH * PT;
+  if (k.ruled) {
+    const { first, step } = k.ruled;
+    let a = 0, n = Math.floor((ruledEnd(k.ruled, H) - 0.5 - first) / step + 1e-6);
+    // Cornell: nur im Notizbereich rechts, zwischen Kopfzeile und Zusammenfassung schreiben
+    if (k.cornell) { a = Math.ceil((k.cornell.top + 4 - first) / step); n = Math.floor((H - k.cornell.bottom - 2 - first) / step); }
+    const left = k.cornell ? (k.cornell.left * PTMM + 4) : k.margin ? (k.margin * PTMM + 4) : 15;
+    return { first: (first + a * step + 0.25) * PTMM, step: step * PTMM, last: (first + n * step + 0.25) * PTMM, left };
+  }
+  if (k.grid) return { first: (k.grid * 3 - 0.25) * PTMM, step: k.grid * PTMM, last: PH - 5 };
+  if (k.dots) return { first: k.dots * 3 * PTMM, step: k.dots * PTMM, last: PH - 5 };
+  return { first: 20, step: o.gap, last: PH - 10 };
+}
+
+// ---------- Layout ----------
+// Ergebnis: Seiten, jede eine Liste von Buchstaben, jeder Buchstabe eine Liste von Strichen [[x,y],…] in mm.
+function layout(o) {
+  const rnd = mulberry(o.seed * 9973 + 1);
+  const N = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.732;
+  const m = o.mess / 100, font = FONTS.find(f => f.id === o.font), join = font?.join, real = font?.real || o.font === 'own';
+  // o.area: eigener Bereich (Feld auf einem Arbeitsblatt) mit { left, right, first, step, xh } in mm, ohne Seitenumbruch
+  const A = o.area;
+  const spec = A || lineSpec(o), { first, step } = spec;
+  const xh = A ? A.xh : step * o.size / 100 * (font?.scale || 1), k = xh / 100;
+  const left = A ? A.left : spec.left || 15, right = A ? A.right : PW - 12, bottom = A ? Infinity : spec.last + 0.01;
+  const spaceW = 0.85 * xh * o.space / 100;
+  const pages = [[]];
+  let line = 0, base = 0, slope = 0, wave = 0, x = left, used = false;
+  let fresh = false; // gerade eine neue Seite begonnen: Leerzeilen oben auf der Seite weglassen
+
+  const startLine = () => {
+    base = first + line * step;
+    if (base > bottom) { pages.push([]); line = 0; base = first; fresh = true; }
+    slope = N() * 0.005 * m;
+    wave = rnd() * 6.3;
+    base += N() * 0.12 * m;
+    x = left + Math.abs(N()) * 0.6 * m;
+    used = false;
+  };
+  // Überschrift (# …): etwas größer und von Hand unterstrichen
+  let hs = 1, ul = null;
+  const flushUL = () => {
+    if (!ul || !ul.end || ul.end - ul.x0 < 1) { ul = null; return; }
+    const x = ul.end, y = ul.base + 0.32 * xh, pts = [], n = Math.max(4, Math.round((x - ul.x0) / 3));
+    const tilt = N() * 0.004, ph = rnd() * 6.3;
+    for (let i = 0; i <= n; i++) { const t = i / n, px = ul.x0 - 0.6 + t * (x - ul.x0 + 0.4); pts.push([px, y + tilt * (px - ul.x0) + Math.sin(t * 5 + ph) * 0.12 * (0.3 + m)]); }
+    pages[pages.length - 1].push([pts]);
+    ul = null;
+  };
+  const newLine = () => { flushUL(); line++; startLine(); };
+  const newPage = () => { flushUL(); if (pages[pages.length - 1].length) { pages.push([]); line = 0; base = first; startLine(); line = 0; fresh = true; } };
+  startLine();
+
+  // Breite: die breiteste Variante, damit ein Wort sicher in die Zeile passt
+  const adv = ch => Math.max(...(variants(ch, o.font) || [[60]]).map(g => g[0])) * k * hs * 1.04;
+  // Echte Handschriften bringen ihre Unregelmäßigkeit schon mit: dort weniger künstlich verwackeln
+  const J = real ? 0.55 : 1;
+  const place = (ch, wordDy, wordSlant, wordSize) => {
+    const g = glyph(ch, o.font, rnd());
+    if (!g) { x += 60 * k; return; }
+    if (hs > 1 && !ul) ul = { x0: x, base: base + slope * (x - left) };
+    const sc = k * hs * wordSize * (1 + N() * 0.03 * m * J);
+    const rot = N() * (join ? 0.012 : 0.03) * m * J;
+    const shear = wordSlant + N() * (join ? 0.01 : 0.035) * m * J;
+    const dy = wordDy + N() * (join ? 0.02 : 0.06) * m * xh * J;
+    const ph = [rnd() * 6.3, rnd() * 6.3], amp = 2 * m * J;
+    const c = Math.cos(rot), sn = Math.sin(rot);
+    const y0 = base + slope * (x - left) + Math.sin(x / 38 + wave) * 0.22 * m + dy;
+    const strokes = g.slice(1).map(s => {
+      const pts = [];
+      for (let i = 0; i < s.length; i += 2) {
+        let px = s[i], py = s[i + 1];
+        px += amp * Math.sin(py * 0.045 + ph[0]);
+        py += amp * Math.sin(px * 0.04 + ph[1]);
+        px -= py * shear;
+        pts.push([x + (px * c - py * sn) * sc, y0 + (px * sn + py * c) * sc]);
+      }
+      if (pts.length === 1) pts.push([pts[0][0] + 0.12, pts[0][1]]);
+      return pts;
+    });
+    pages[pages.length - 1].push(strokes);
+    used = true;
+    x += g[0] * sc + (join ? 0 : N() * 0.035 * m * xh);
+    if (ul) ul.end = x;
+  };
+
+  for (let para of normText(o.text).split('\n')) {
+    if (!para.trim()) { if (fresh && !used && line === 0) continue; if (used) newLine(); newLine(); continue; }
+    fresh = false;
+    if (/^\s*-{3,}\s*$/.test(para)) { if (used) newLine(); newPage(); continue; }
+    hs = /^\s*#/.test(para) ? 1.22 : 1;
+    if (hs > 1) para = para.replace(/^\s*#+\s*/, '');
+    for (const word of para.split(/ +/)) {
+      if (!word) { x += spaceW; continue; }
+      const w = [...word].reduce((a, ch) => a + adv(ch), 0);
+      if (used && x + w > right) newLine();
+      const wordDy = N() * 0.07 * m * xh, wordSlant = N() * 0.025 * m, wordSize = 1 + N() * 0.025 * m;
+      for (const ch of word) {
+        if (w > right - left && x + adv(ch) > right && used) newLine();
+        place(ch, wordDy, wordSlant, wordSize);
+      }
+      x += spaceW * (1 + N() * 0.22 * m);
+    }
+    newLine();
+  }
+  while (pages.length > 1 && !pages[pages.length - 1].length) pages.pop();
+  return pages;
+}
+
+// ---------- Zeichnen ----------
+function trace(ctx, pts, f) {
+  ctx.moveTo(pts[0][0] * f, pts[0][1] * f);
+  if (pts.length === 2) { ctx.lineTo(pts[1][0] * f, pts[1][1] * f); return; }
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b] = pts[i], [c, d] = pts[i + 1];
+    ctx.quadraticCurveTo(a * f, b * f, (a + c) / 2 * f, (b + d) / 2 * f);
+  }
+  const l = pts[pts.length - 1];
+  ctx.lineTo(l[0] * f, l[1] * f);
+}
+function drawPaper(ctx, o, f, lines = true) {
+  const p = paperShapes(o);
+  ctx.fillStyle = p.fill; ctx.fillRect(0, 0, PW * f, PH * f);
+  if (!lines) return;
+  ctx.fillStyle = p.color;
+  for (const [x, y, w, h] of p.rects) ctx.fillRect(x * f, y * f, Math.max(w * f, 0.8), Math.max(h * f, 0.8));
+  for (const [x, y, r] of p.dots) { ctx.beginPath(); ctx.arc(x * f, y * f, Math.max(r * f, 0.7), 0, 7); ctx.fill(); }
+  for (const e of p.extra) { ctx.fillStyle = e.color; for (const [x, y, w, h] of e.rects) ctx.fillRect(x * f, y * f, Math.max(w * f, 1), Math.max(h * f, 1)); }
+}
+function drawInk(ctx, page, o, f) {
+  ctx.strokeStyle = o.ink; ctx.lineWidth = o.pen * f; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const g of page) for (const s of g) trace(ctx, s, f);
+  ctx.stroke();
+}
+function renderPage(canvas, page, o, withPaper = true) {
+  const f = canvas.width / PW, ctx = canvas.getContext('2d');
+  drawPaper(ctx, o, f, withPaper);
+  drawInk(ctx, page, o, f);
+}
+
+// ---------- Vorschau ----------
+let pageNo = 0, pageCount = 1, zoomF = 1, followEnd = false;
+const narrow = () => matchMedia('(max-width: 759px)').matches;
+// Vorschau-Größe: ganze Seite passt in die Fläche (auf dem Handy: volle Breite), mal Zoom. ratio = Höhe/Breite.
+function sizeSheet(ratio) {
+  const desk = $('desk'), cv = $('sheet'), pad = parseFloat(getComputedStyle(desk).paddingLeft) || 0;
+  const aw = desk.clientWidth - 2 * pad, ah = desk.clientHeight - 2 * pad;
+  const w = Math.max(80, (narrow() ? aw : Math.min(aw, ah / ratio)) * zoomF);
+  cv.style.width = w + 'px'; cv.style.height = w * ratio + 'px';
+  // Pixel begrenzen (iPad/iPhone zeichnen sehr große Flächen sonst nicht)
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), pw = Math.min(Math.round(w * dpr), Math.floor(Math.sqrt(1.6e7 / ratio))), ph = Math.round(pw * ratio);
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  $('zoomOut').disabled = zoomF <= ZMIN + 0.01; $('zoomIn').disabled = zoomF >= 3.99;
+}
+// Zoom um einen Punkt (Koordinaten in der Vorschau-Fläche), dieser Punkt bleibt an seiner Stelle
+function setZoom(z, fx, fy) {
+  const d = $('desk');
+  fx ??= d.clientWidth / 2; fy ??= d.clientHeight / 2;
+  const rx = (d.scrollLeft + fx) / d.scrollWidth, ry = (d.scrollTop + fy) / d.scrollHeight;
+  zoomF = Math.max(ZMIN, Math.min(4, z));
+  renderAll();
+  d.scrollLeft = rx * d.scrollWidth - fx; d.scrollTop = ry * d.scrollHeight - fy;
+}
+// unter 1 = kleiner als „passt genau“ (z. B. ganze Seite auf dem Handy)
+const ZOOMS = [0.35, 0.5, 0.75, 1, 1.5, 2, 3, 4], ZMIN = 0.35;
+function zoomBind() {
+  $('zoomIn').onclick = () => setZoom(ZOOMS.find(z => z > zoomF + 0.01) || 4);
+  $('zoomOut').onclick = () => setZoom([...ZOOMS].reverse().find(z => z < zoomF - 0.01) || ZMIN);
+  // Mit zwei Fingern zoomen (nur in der Vorschau, die Seite selbst bleibt gleich groß)
+  const d = $('desk');
+  let pinch = null, pend = null;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  d.addEventListener('touchstart', e => {
+    if (e.touches.length !== 2) return;
+    e.preventDefault();
+    pinch = { d: dist(e.touches), z: zoomF };
+    WS.cancelDrag?.();
+  }, { passive: false });
+  d.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const r = d.getBoundingClientRect(), t = e.touches;
+    const args = [pinch.z * dist(t) / pinch.d, (t[0].clientX + t[1].clientX) / 2 - r.left, (t[0].clientY + t[1].clientY) / 2 - r.top];
+    if (!pend) requestAnimationFrame(() => { setZoom(...pend); pend = null; });
+    pend = args;
+  }, { passive: false });
+  const end = e => { if (e.touches.length < 2) pinch = null; };
+  d.addEventListener('touchend', end); d.addEventListener('touchcancel', end);
+  d.addEventListener('gesturestart', e => e.preventDefault());
+}
+function renderAll() {
+  if (!F) return;
+  if (S.mode === 'blatt') return renderWs();
+  const pages = layout(S);
+  pageCount = pages.length;
+  pageNo = Math.min(pageNo, pageCount - 1);
+  // Beim Tippen am Textende: die Seite mit dem neuesten Text zeigen
+  if (followEnd) pageNo = pageCount - 1;
+  const cv = $('sheet');
+  sizeSheet(PH / PW);
+  renderPage(cv, pages[pageNo], S);
+  if (followEnd) {
+    followEnd = false;
+    let y = 0;
+    for (const g of pages[pageNo]) for (const st of g) for (const p of st) y = Math.max(y, p[1]);
+    const d = $('desk'), py = $('sheetWrap').offsetTop + y / PH * cv.clientHeight;
+    if (py > d.scrollTop + d.clientHeight - 20 || py < d.scrollTop) d.scrollTop = py - d.clientHeight * 0.6;
+  }
+  $('count').textContent = `${pageNo + 1} / ${pageCount}`;
+  $('count').title = `Seite ${pageNo + 1} von ${pageCount}`;
+  $('prevPage').disabled = pageNo === 0;
+  $('nextPage').disabled = pageNo >= pageCount - 1;
+  $('sampleNote').hidden = S.text !== SAMPLE;
+}
+let raf = 0;
+const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderAll(); store.set('schriftlytest.v2', S); }); };
+
+// ---------- Bedienung ----------
+const CHECK = '<svg class="ck" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="currentColor"/><path d="M6 11.5l3.3 3.3L16 8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function sample(cv, font, color, txt = 'Hallo, so schreibe ich!') {
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = color; ctx.lineWidth = cv.width / 260; ctx.lineCap = ctx.lineJoin = 'round';
+  let w = 0;
+  for (const ch of txt) w += ch === ' ' ? 70 : glyph(ch, font)?.[0] ?? 60;
+  const sc = Math.min(cv.height / 260, (cv.width - 16) / w * 0.86);
+  let x = 8;
+  ctx.beginPath();
+  const r = mulberry(5);
+  for (const ch of txt) {
+    if (ch === ' ') { x += 70 * sc; continue; }
+    const g = glyph(ch, font, r());
+    if (!g) { x += 60 * sc; continue; }
+    for (const s of g.slice(1)) {
+      const pts = []; for (let i = 0; i < s.length; i += 2) pts.push([x + s[i] * sc, cv.height * 0.68 + s[i + 1] * sc]);
+      if (pts.length === 1) pts.push([pts[0][0] + .6, pts[0][1]]);
+      trace(ctx, pts, 1);
+    }
+    x += g[0] * sc;
+  }
+  ctx.stroke();
+}
+function fontList() {
+  if (!F) return;
+  const n = Object.keys(own).length;
+  if (S.font === 'own' && !n) S.font = DEF.font;
+  if (S.font !== 'own' && !FONTS.some(f => f.id === S.font)) S.font = DEF.font;
+  const list = [...(n ? [{ id: 'own', name: 'Meine Schrift', desc: n + ' Zeichen' }] : []), ...FONTS];
+  // Menü: nach Art gruppiert, je Zeile Name, darunter klein die Beschreibung, rechts eine Schriftprobe
+  const groups = [
+    ['Meine Schrift', list.filter(f => f.id === 'own')],
+    ['Echte Handschriften', list.filter(f => f.real)],
+    ['Sauber und gleichmäßig', list.filter(f => !f.real && !f.join && f.id !== 'own')],
+    ['Schreibschrift', list.filter(f => f.join)],
+  ].filter(g => g[1].length);
+  const menu = $('fonts'), btn = $('fontBtn');
+  const notes = { 'Echte Handschriften': 'Von echten Menschen geschrieben – jeder Buchstabe sieht jedes Mal etwas anders aus.', 'Sauber und gleichmäßig': 'Wie ordentlich mit dem Apple Pencil geschrieben.', 'Schreibschrift': 'Verbundene Buchstaben.' };
+  // Gruppen zum Aufklappen; offen ist nur die Gruppe mit der gewählten Schrift
+  menu.innerHTML = groups.map(([t, fs]) => `<details class="fgroup"${fs.some(f => f.id === S.font) ? ' open' : ''}><summary><h4>${t}<span>${fs.length}</span></h4></summary>${notes[t] ? `<p>${notes[t]}</p>` : ''}<div class="fgrid">` + fs.map(f => `<button type="button" class="fopt" data-v="${f.id}" aria-pressed="${S.font === f.id}"><b>${f.name}</b><small>${f.desc}</small>${CHECK}<canvas width="480" height="80"></canvas></button>`).join('') + '</div></details>').join('');
+  const color = getComputedStyle(btn).color;
+  const show = () => {
+    const f = list.find(f => f.id === S.font) || list[0];
+    $('fontName').textContent = f.name; $('fontDesc').textContent = f.desc;
+    sample($('fontPrev'), f.id, color);
+  };
+  const open = v => { menu.hidden = !v; btn.setAttribute('aria-expanded', v); };
+  show();
+  btn.onclick = () => open(menu.hidden);
+  for (const b of menu.querySelectorAll('[data-v]')) {
+    sample(b.querySelector('canvas'), b.dataset.v, color);
+    b.onclick = () => {
+      S.font = b.dataset.v;
+      for (const c of menu.querySelectorAll('[data-v]')) c.setAttribute('aria-pressed', c === b);
+      show(); open(false); schedule();
+      btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
+  }
+  $('ownBox').innerHTML = `<button type="button" class="fc own" id="own"><b>${n ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</b><em>mit Stift oder Finger</em></button>`;
+  $('own').onclick = openRecorder;
+}
+// Format-Auswahl (im Reiter Papier und beim Arbeitsblatt)
+function formatList() {
+  for (const id of ['format', 'format2']) {
+    const el = $(id);
+    el.innerHTML = Object.entries(FORMATS).map(([k, f]) => `<button type="button" class="chip" data-v="${k}" aria-pressed="${S.format === k}"><span><b style="font-weight:inherit">${f.label}</b><small style="display:block;font-size:12px;color:var(--sec);font-weight:400">${f.note}</small></span></button>`).join('');
+    for (const b of el.children) b.onclick = () => { S.format = b.dataset.v; useFormat(S.format, S.quer); formatList(); paperList(); pageNo = 0; schedule(); };
+  }
+  const o = $('orient');
+  o.innerHTML = [[false, 'Hochformat'], [true, 'Querformat']].map(([q, l]) => `<button type="button" class="chip" data-q="${q}" aria-pressed="${S.quer === q}"><svg width="${q ? 26 : 19}" height="${q ? 19 : 26}" aria-hidden="true"><rect x="1" y="1" width="${q ? 24 : 17}" height="${q ? 17 : 24}" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>${l}</button>`).join('');
+  for (const b of o.children) b.onclick = () => { S.quer = b.dataset.q === 'true'; useFormat(S.format, S.quer); formatList(); paperList(); pageNo = 0; schedule(); };
+}
+function paperList() {
+  $('paper').innerHTML = Object.entries(PAPERS).map(([id, p]) => `<button type="button" class="pp" data-v="${id}" aria-pressed="${S.paper === id}"><canvas width="168" height="238"></canvas>${p.label}</button>`).join('');
+  for (const b of $('paper').children) {
+    const cv = b.querySelector('canvas');
+    // Ausschnitt oben links, vergrößert, damit man die Linien gut erkennt
+    drawPaper(cv.getContext('2d'), { ...S, paper: b.dataset.v }, cv.width / PW * 2);
+    b.onclick = () => { S.paper = b.dataset.v; paperList(); schedule(); };
+  }
+  $('gapRow').hidden = S.paper !== 'blanko';
+  $('pcolor').innerHTML = Object.entries(PAPER_COLORS).map(([id, c]) => `<button type="button" class="chip" data-v="${id}" aria-pressed="${S.pcolor === id}"><i style="background:${c.paper}"></i>${c.label}</button>`).join('');
+  for (const b of $('pcolor').children) b.onclick = () => {
+    const dark = PAPER_COLORS[b.dataset.v].dark, was = PAPER_COLORS[S.pcolor].dark;
+    S.pcolor = b.dataset.v;
+    if (dark && !was && S.ink !== '#ffffff') S.ink = '#ffffff';
+    if (!dark && was && S.ink === '#ffffff') S.ink = INKS[0];
+    paperList(); inkList(); schedule();
+  };
+}
+function inkList() {
+  const custom = !INKS.includes(S.ink);
+  $('inks').innerHTML = INKS.map(c => `<button type="button" class="sw" style="background:${c}" data-v="${c}" aria-label="Tinte ${c}" aria-pressed="${S.ink === c}"></button>`).join('')
+    + `<span class="sw custom" aria-pressed="${custom}" ${custom ? `style="background:${S.ink}"` : ''}><input type="color" id="inkPick" value="${S.ink}" aria-label="Eigene Tintenfarbe"></span>`;
+  for (const b of $('inks').querySelectorAll('button')) b.onclick = () => { S.ink = b.dataset.v; inkList(); schedule(); };
+  $('inkPick').oninput = e => { S.ink = e.target.value; schedule(); };
+  $('inkPick').onchange = () => inkList();
+}
+function showTab(id, noScroll) {
+  for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === id);
+  const panel = id === 'text' && S.mode === 'blatt' ? 'blatt' : id;
+  for (const t of ['text', 'blatt', 'font', 'paper', 'fine']) $('tab-' + t).hidden = t !== panel;
+  if (noScroll) return;
+  const top = $('tab-' + panel).getBoundingClientRect().top;
+  if (top < 110) scrollBy(0, top - 130);
+}
+const fmt = { gap: v => `${String(v).replace('.', ',')} mm`, size: v => `${v} %`, mess: v => `${v} %`, space: v => `${v} %`, pen: v => `${Number(v).toFixed(2).replace('.', ',')} mm` };
+function bind() {
+  $('txt').value = S.text;
+  $('txt').addEventListener('input', e => { S.text = e.target.value; followEnd = e.target.selectionStart >= e.target.value.trimEnd().length; schedule(); });
+  for (const k of Object.keys(fmt)) {
+    const el = $(k);
+    el.value = S[k];
+    const show = () => { $(k + 'O').textContent = fmt[k](el.value); };
+    show();
+    el.addEventListener('input', () => { S[k] = Number(el.value); show(); schedule(); });
+  }
+  for (const k of ['annot', 'withPaper']) {
+    $(k).checked = S[k];
+    $(k).addEventListener('change', e => { S[k] = e.target.checked; store.set('schriftlytest.v2', S); });
+  }
+  for (const b of $('tabs').children) b.onclick = () => showTab(b.dataset.tab);
+  for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => showTab(b.dataset.go);
+  $('paste').onclick = async () => {
+    try { const t = await navigator.clipboard.readText(); if (t) { $('txt').value = t; S.text = t; pageNo = 0; schedule(); } }
+    catch { $('txt').focus(); $('paste').textContent = 'Lange tippen → Einsetzen'; setTimeout(() => { $('paste').textContent = 'Einfügen'; }, 3000); }
+  };
+  keepFocus($('hBtn')); keepFocus($('pBtn'));
+  $('hBtn').onclick = () => toggleHeading($('txt'));
+  $('pBtn').onclick = () => insertPageBreak($('txt'));
+  headState($('txt'), $('hBtn'));
+  $('clear').onclick = () => { $('txt').value = ''; S.text = ''; schedule(); $('txt').focus(); };
+  $('prevPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.max(0, pageNo - 1); renderAll(); };
+  $('nextPage').onclick = () => { if (WS.sel) wsSelect(null); pageNo = Math.min(pageCount - 1, pageNo + 1); renderAll(); };
+  zoomBind();
+
+  $('shuffle').onclick = () => { S.seed = (S.seed * 31 + 17) % 100003; schedule(); };
+  formatList(); paperList(); inkList();
+  const ro = new ResizeObserver(() => schedule());
+  ro.observe($('desk'));
+}
+
+// Überschrift-Knopf: macht die Zeile, in der der Cursor steht, zur Überschrift (# davor) oder wieder zu normalem Text
+const HEAD = /^\s*#+\s*/;
+function lineAt(ta) {
+  const v = ta.value, p = ta.selectionStart;
+  const a = v.lastIndexOf('\n', p - 1) + 1, e = v.indexOf('\n', p);
+  return [a, e < 0 ? v.length : e];
+}
+function toggleHeading(ta) {
+  const v = ta.value, [a, e] = lineAt(ta), line = v.slice(a, e), p = ta.selectionStart;
+  const m = line.match(HEAD), next = m ? line.slice(m[0].length) : '# ' + line;
+  ta.value = v.slice(0, a) + next + v.slice(e);
+  const c = Math.max(a, p + next.length - line.length);
+  ta.focus(); ta.setSelectionRange(c, c);
+  ta.dispatchEvent(new Event('input'));
+}
+function insertPageBreak(ta) {
+  const v = ta.value, [, e] = lineAt(ta), ins = (e > 0 ? '\n' : '') + '---\n';
+  ta.value = v.slice(0, e) + ins + v.slice(e).replace(/^\n/, '');
+  const c = e + ins.length;
+  ta.focus(); ta.setSelectionRange(c, c);
+  ta.dispatchEvent(new Event('input'));
+}
+// Zeigt am Knopf, ob die aktuelle Zeile schon eine Überschrift ist
+function headState(ta, btn) {
+  const upd = () => { const [a, e] = lineAt(ta); btn.setAttribute('aria-pressed', HEAD.test(ta.value.slice(a, e))); };
+  for (const ev of ['input', 'keyup', 'click', 'select', 'focus']) ta.addEventListener(ev, upd);
+  document.addEventListener('selectionchange', () => { if (document.activeElement === ta) upd(); });
+  return upd;
+}
+// Knopf soll den Fokus im Textfeld nicht wegnehmen (sonst springt auf dem iPad die Tastatur weg)
+const keepFocus = btn => btn.addEventListener('pointerdown', e => e.preventDefault());
+
+// ---------- Speichern ----------
+let dlPromise = null;
+setTimeout(() => { if (window.claude?.use) dlPromise = window.claude.use('downloads').catch(() => null); }, 0);
+// Ergebnis: { ok, name, code }
+async function saveFile(name, blob, fallbackName) {
+  if (window.claude?.use) {
+    const d = await (dlPromise ||= window.claude.use('downloads').catch(() => null));
+    if (!d) return { ok: false, code: 'unavailable' };
+    try { await d.save({ filename: name, data: blob }); return { ok: true, name }; }
+    catch (e) {
+      if (e?.code === 'rejected_extension' && fallbackName) {
+        const r = await saveFile(fallbackName, blob);
+        return { ...r, renamed: true };
+      }
+      return { ok: false, code: e?.code || e?.message || 'unbekannt' };
+    }
+  }
+  const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+  if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return { ok: true, name, shared: true }; }
+    catch (e) {
+      if (e.name === 'AbortError') return { ok: false, code: 'declined' };
+      if (e.name === 'NotAllowedError') return { ok: false, code: 'again', retry: () => navigator.share({ files: [file] }).catch(() => { }) };
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 20000);
+  return { ok: true, name };
+}
+function baseName() {
+  if (S.mode === 'blatt' && WS.pages.length) return WS.name || 'Arbeitsblatt';
+  const first = normText(S.text).split('\n').find(l => l.trim()) || 'Handschrift';
+  return first.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 40).trim() || 'Handschrift';
+}
+
+// ---------- PDF ----------
+const n2 = v => (Math.round(v * 100) / 100).toString();
+let pageH = PH; // Höhe der Seite, die gerade geschrieben wird (Arbeitsblätter können andere Maße haben)
+const X = x => n2(x * PT), Y = y => n2((pageH - y) * PT);
+const rgbOf = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+const rgbStr = h => rgbOf(h).map(n2).join(' ');
+function pathOps(pts) {
+  let s = `${X(pts[0][0])} ${Y(pts[0][1])} m\n`;
+  if (pts.length === 2) return s + `${X(pts[1][0])} ${Y(pts[1][1])} l\n`;
+  let cur = pts[0];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const q = pts[i], e = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
+    const c1 = [cur[0] + 2 / 3 * (q[0] - cur[0]), cur[1] + 2 / 3 * (q[1] - cur[1])];
+    const c2 = [e[0] + 2 / 3 * (q[0] - e[0]), e[1] + 2 / 3 * (q[1] - e[1])];
+    s += `${X(c1[0])} ${Y(c1[1])} ${X(c2[0])} ${Y(c2[1])} ${X(e[0])} ${Y(e[1])} c\n`;
+    cur = e;
+  }
+  const l = pts[pts.length - 1];
+  return s + `${X(l[0])} ${Y(l[1])} l\n`;
+}
+function paperOps(o, lines) {
+  const p = paperShapes(o);
+  let s = '';
+  if (p.fill.toLowerCase() !== '#ffffff') s += `${rgbStr(p.fill)} rg 0 0 ${n2(PW * PT)} ${n2(PH * PT)} re f\n`;
+  if (!lines) return s;
+  s += `${rgbStr(p.color)} rg\n`;
+  for (const [x, y, w, h] of p.rects) s += `${X(x)} ${Y(y + h)} ${n2(w * PT)} ${n2(h * PT)} re f\n`;
+  if (p.dots.length) {
+    s += `${rgbStr(p.color)} RG 1 J ${n2(2 * p.dots[0][2] * PT)} w\n`;
+    for (const [x, y] of p.dots) s += `${X(x)} ${Y(y)} m ${X(x)} ${Y(y)} l S\n`;
+  }
+  for (const e of p.extra) {
+    s += `${rgbStr(e.color)} rg\n`;
+    for (const [x, y, w, h] of e.rects) s += `${X(x)} ${Y(y + h)} ${n2(w * PT)} ${n2(h * PT)} re f\n`;
+  }
+  return s;
+}
+async function deflate(bytes) {
+  if (typeof CompressionStream === 'undefined') return null;
+  try { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()); }
+  catch { return null; }
+}
+// Kleiner PDF-Schreiber: Objekte als Text oder {dict, data, zip}
+async function pdfBytes(objs) {
+  const chunks = [te.encode('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n')], offs = [];
+  let len = chunks[0].length;
+  const push = b => { chunks.push(b); len += b.length; };
+  for (let i = 0; i < objs.length; i++) {
+    offs.push(len);
+    const o = objs[i];
+    if (typeof o === 'string') push(te.encode(`${i + 1} 0 obj\n${o}\nendobj\n`));
+    else {
+      let data = typeof o.data === 'string' ? te.encode(o.data) : o.data, filter = '';
+      if (o.zip) { const z = await deflate(data); if (z) { data = z; filter = '/Filter /FlateDecode '; } }
+      push(te.encode(`${i + 1} 0 obj\n<< ${o.dict} ${filter}/Length ${data.length} >>\nstream\n`));
+      push(data);
+      push(te.encode('\nendstream\nendobj\n'));
+    }
+  }
+  const xref = len;
+  push(te.encode(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info 2 0 R >>\nstartxref\n${xref}\n%%EOF\n`));
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+// opts: { lines: bool, ink: 'none' | 'content' | 'annot', plain: bool (unkomprimiert, für GoodNotes-Papier),
+//         bg: [{ w, h, iw, ih, jpeg }] je Seite – Arbeitsblatt als Hintergrundbild statt Papier (lines = Bild mit ausgeben) }
+async function buildPdf(pages, o, opts) {
+  const hex = 'FEFF' + [...baseName()].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+  const objs = ['', `<< /Title <${hex}> /Creator (Schriftly) /Producer (Schriftly) >>`, ''];
+  const pageRefs = [];
+  const wpt = n2(o.pen * PT), col = rgbStr(o.ink);
+  const inkHead = `${col} RG ${wpt} w 1 J 1 j\n`;
+  for (const [pi, page] of pages.entries()) {
+    const bg = opts.bg?.[pi];
+    pageH = bg ? bg.h : PH;
+    const W = n2((bg ? bg.w : PW) * PT), H = n2(pageH * PT);
+    let content = '', res = '';
+    if (!bg) content = paperOps(o, opts.lines);
+    else if (opts.lines) {
+      objs.push({ dict: `/Type /XObject /Subtype /Image /Width ${bg.iw} /Height ${bg.ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`, data: bg.jpeg });
+      res = `/XObject << /Im0 ${objs.length} 0 R >> `;
+      content = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q\n`;
+    }
+    const annots = [];
+    if (opts.ink === 'content') content += inkHead + page.map(g => g.map(pathOps).join('')).join('') + 'S\n';
+    const pageId = objs.length + 1;
+    objs.push('');
+    const contentId = objs.length + 1;
+    objs.push({ dict: '', data: content, zip: !opts.plain });
+    if (opts.ink === 'annot') {
+      for (const g of page) {
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+        for (const s of g) for (const [x, y] of s) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        const pad = o.pen;
+        const rect = [X(x0 - pad), Y(y1 + pad), X(x1 + pad), Y(y0 - pad)].join(' ');
+        const apId = objs.length + 1;
+        objs.push({ dict: `/Type /XObject /Subtype /Form /BBox [${rect}] /Resources << >>`, data: inkHead + g.map(pathOps).join('') + 'S\n' });
+        const ink = g.map(s => '[' + s.map(([x, y]) => `${X(x)} ${Y(y)}`).join(' ') + ']').join(' ');
+        annots.push(objs.length + 1);
+        objs.push(`<< /Type /Annot /Subtype /Ink /Rect [${rect}] /InkList [${ink}] /C [${col}] /CA 1 /BS << /W ${wpt} /S /S >> /F 4 /P ${pageId} 0 R /T (Schriftly) /AP << /N ${apId} 0 R >> >>`);
+      }
+    }
+    objs[pageId - 1] = `<< /Type /Page /Parent 3 0 R /MediaBox [0 0 ${W} ${H}] /Resources << ${res}>> /Contents ${contentId} 0 R${annots.length ? ` /Annots [${annots.map(a => a + ' 0 R').join(' ')}]` : ''} >>`;
+    pageRefs.push(pageId);
+  }
+  pageH = PH;
+  objs[0] = '<< /Type /Catalog /Pages 3 0 R >>';
+  objs[2] = `<< /Type /Pages /Kids [${pageRefs.map(p => p + ' 0 R').join(' ')}] /Count ${pageRefs.length} >>`;
+  return pdfBytes(objs);
+}
+
+// ---------- ZIP (unkomprimiert) ----------
+const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+const crc32 = b => { let c = ~0; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
+function concat(parts) {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+function zip(entries) {
+  const parts = [], central = [], t = new Date();
+  const dosT = (t.getHours() << 11) | (t.getMinutes() << 5) | (t.getSeconds() >> 1), dosD = ((t.getFullYear() - 1980) << 9) | ((t.getMonth() + 1) << 5) | t.getDate();
+  let offset = 0;
+  for (const [name, data] of entries) {
+    const nm = te.encode(name), crc = crc32(data);
+    const head = (sig, cen) => {
+      const h = new DataView(new ArrayBuffer(cen ? 46 : 30));
+      h.setUint32(0, sig, true);
+      let o = 4;
+      if (cen) { h.setUint16(o, 20, true); o += 2; }
+      h.setUint16(o, 20, true); h.setUint16(o + 2, 0, true); h.setUint16(o + 4, 0, true);
+      h.setUint16(o + 6, dosT, true); h.setUint16(o + 8, dosD, true);
+      h.setUint32(o + 10, crc, true); h.setUint32(o + 14, data.length, true); h.setUint32(o + 18, data.length, true);
+      h.setUint16(o + 22, nm.length, true);
+      if (cen) h.setUint32(42, offset, true);
+      return new Uint8Array(h.buffer);
+    };
+    const local = head(0x04034b50, false);
+    parts.push(local, nm, data);
+    central.push(head(0x02014b50, true), nm);
+    offset += local.length + nm.length + data.length;
+  }
+  const cd = concat(central), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, cd.length, true); end.setUint32(16, offset, true);
+  return concat([...parts, cd, new Uint8Array(end.buffer)]);
+}
+
+// ---------- GoodNotes (.goodnotes) ----------
+// Jeder Strich wird ein echter Kugelschreiber-Strich (radierbar, Lasso). Inoffizielles Format (Schema 24),
+// übernommen aus Schriftbot (MIT, github.com/AdaAtakul/Schriftbot, js/goodnotes.js), das es nach
+// goodnotes-codec (MIT, github.com/Taylor-Nilsen/goodnotes-codec) nachbaut.
+const GN = (() => {
+  const SCHEMA = 24, DJB2_EMPTY = 5381, U = 72 / 25.4 * 11 / 6;
+  const v = (n, x) => [n, 0, x], s = (n, x) => [n, 2, x], f = (n, x) => [n, 5, x], d = (n, x) => [n, 1, x];
+  function varint(n) { let x = BigInt(n); const out = []; do { const b = Number(x & 0x7fn); x >>= 7n; out.push(x ? b | 0x80 : b); } while (x); return out; }
+  function encode(msg) {
+    const parts = [];
+    for (const [num, wt, val] of msg) {
+      parts.push(Uint8Array.from(varint(num * 8 + wt)));
+      if (wt === 0) parts.push(Uint8Array.from(varint(val)));
+      else if (wt === 2) {
+        const b = typeof val === 'string' ? te.encode(val) : val instanceof Uint8Array ? val : encode(val);
+        parts.push(Uint8Array.from(varint(b.length)), b);
+      } else {
+        const b = new DataView(new ArrayBuffer(wt === 5 ? 4 : 8));
+        wt === 5 ? b.setFloat32(0, val, true) : b.setFloat64(0, val, true);
+        parts.push(new Uint8Array(b.buffer));
+      }
+    }
+    return concat(parts);
+  }
+  const delimited = msgs => concat(msgs.flatMap(m => { const b = encode(m); return [Uint8Array.from(varint(b.length)), b]; }));
+  const uuid = () => {
+    if (crypto.randomUUID) return crypto.randomUUID().toUpperCase();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    const h = [...b].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  };
+  const rand32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
+  const rand63 = () => { const [a, b] = crypto.getRandomValues(new Uint32Array(2)); return ((BigInt(a & 0x7fffffff) << 32n) | BigInt(b)) || 1n; };
+  function uuidPlus(u) {
+    const hex = ((BigInt('0x' + u.replace(/-/g, '')) + 1n) % (1n << 128n)).toString(16).padStart(32, '0').toUpperCase();
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  const KEYS = '!-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz~';
+  function nextKey(a) {
+    if (!a) return '40';
+    const dg = [...a].map(c => Math.max(0, KEYS.indexOf(c)));
+    for (let i = dg.length - 1; i >= 0; i--) if (dg[i] < KEYS.length - 1) return dg.slice(0, i).map(k => KEYS[k]).join('') + KEYS[dg[i] + 1] + KEYS[1].repeat(dg.length - i - 1);
+    return a + KEYS[KEYS.length >> 1];
+  }
+  const stamp = (counter = 1) => [...(counter ? [v(1, counter)] : []), v(2, rand32())];
+  const lww = (value, counter = 0) => [...(typeof value === 'string' ? [s(1, value)] : value ? [v(1, +value)] : []), s(2, stamp(counter))];
+  const point = (x, y) => [...(x ? [f(1, x)] : []), ...(y ? [f(2, y)] : [])];
+  const rgba = c => c.map((x, i) => [i + 1, 5, x]).filter(([, , x]) => x);
+  const PSTROKE = 'vuA(v)A(S(uu))A(S(uuuu))vA(f)';
+  function bv41(raw) {
+    const parts = [];
+    for (let i = 0; i < Math.max(raw.length, 1); i += 32768) {
+      const chunk = raw.subarray(i, i + 32768), n = chunk.length;
+      const head = n < 15 ? [n << 4] : [0xf0, ...Array((n - 15) / 255 | 0).fill(0xff), (n - 15) % 255];
+      const hdr = new DataView(new ArrayBuffer(12));
+      new Uint8Array(hdr.buffer).set(te.encode('bv41'));
+      hdr.setUint32(4, n, true); hdr.setUint32(8, head.length + n, true);
+      parts.push(new Uint8Array(hdr.buffer), Uint8Array.from(head), chunk);
+    }
+    parts.push(te.encode('bv4$'));
+    return concat(parts);
+  }
+  function strokeBlob(cmds, thickness) {
+    const moves = cmds.filter(c => c.length === 2), quads = cmds.filter(c => c.length === 4);
+    const schema = te.encode(PSTROKE + '\0');
+    const size = 8 + schema.length + 2 + 4 + 4 + cmds.length * 2 + 4 + moves.length * 8 + 4 + quads.length * 16 + 2 + 4;
+    const body = new DataView(new ArrayBuffer(size));
+    let o = 0;
+    const u8 = b => { new Uint8Array(body.buffer).set(b, o); o += b.length; };
+    const u16 = x => { body.setUint16(o, x, true); o += 2; };
+    const u32 = x => { body.setUint32(o, x, true); o += 4; };
+    const f32 = x => { body.setFloat32(o, x, true); o += 4; };
+    u8(te.encode('tpl\0')); u32(size); u8(schema);
+    u16(2); f32(thickness);
+    u32(cmds.length); for (const c of cmds) u16(c.length === 2 ? 0 : 1);
+    u32(moves.length); for (const c of moves) c.forEach(f32);
+    u32(quads.length); for (const c of quads) c.forEach(f32);
+    u16(1); u32(0);
+    return bv41(new Uint8Array(body.buffer));
+  }
+  function strokeCmds(st) {
+    let pts = simplify(st).map(([x, y]) => [x * U, y * U]);
+    if (pts.length === 1) pts = [pts[0], [pts[0][0] + 0.2, pts[0][1]]];
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const cmds = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) cmds.push([...pts[i], ...mid(pts[i], pts[i + 1])]);
+    const last = pts[pts.length - 1], prev = pts[pts.length - 2];
+    cmds.push([...mid(prev, last), ...last]);
+    return cmds;
+  }
+  // Aufbau wie eine aus GoodNotes exportierte Notiz: Dokument, Papier-Anhang, Papier-Vorlage, Seiten, Suchindex, Vorschaubild.
+  // papers: [{ pdf, w, h }] – ein Papier für alle Seiten (normaler Text) oder eins je Seite (Arbeitsblatt, w/h in mm).
+  function build(pages, o, papers, title, thumb) {
+    const now = Date.now(), device = rand63();
+    let clock = 2000000000000n + BigInt(rand32() & 0xfffffff);
+    const tick = () => (clock += 1n + BigInt(rand32() & 15));
+    const did = uuid(), folder = uuid();
+    const atts = papers.map(p => ({ ...p, aid: uuid(), fileId: uuid(), tid: uuid() }));
+    const ink = [...rgbOf(o.ink), 1];
+    const events = [];
+    // Dokument
+    events.push([s(1, did), s(30, [s(1, did), s(2, lww(title, 1)), s(3, lww(folder, 1)), s(6, lww('P', 1)), s(7, lww(folder, 1)), s(9, 'auto'),
+      d(10, now), s(11, uuid()), v(13, device), v(14, tick()), s(17, ''), s(18, ''), s(19, [s(2, stamp(1))]), v(20, SCHEMA)])]);
+    for (const { aid, fileId, tid, pdf, w, h } of atts) {
+      // Papier als PDF-Anhang
+      events.push([s(1, aid), s(6, [s(1, aid), s(2, fileId), v(5, pdf.length), s(6, did), d(10, now), s(11, uuid()),
+        s(12, [v(1, 1), v(2, 1)]), v(14, device), v(15, tick()), v(16, SCHEMA)])]);
+      // Papier-Vorlage, die die Seiten benutzen
+      events.push([s(1, tid), s(2, [s(1, did), s(2, tid), s(4, aid), v(5, 1), s(8, point(w * U, h * U)), d(10, now), s(11, uuid()),
+        s(12, [s(2, stamp(1))]), s(13, [s(2, stamp(1))]), v(15, device), v(16, tick()), s(17, [s(2, stamp(1))]), s(19, [s(2, stamp(1))]), v(21, SCHEMA)])]);
+    }
+    // Seiten
+    let key = null, seq = BigInt(now);
+    const notes = [];
+    const canvas = [s(2, [s(1, rgba([0.8667, 0.8667, 0.8667, 1])), s(2, rgba([1, 1, 1, 1]))])];
+    for (const [pi, page] of pages.entries()) {
+      const pid = uuid(), nid = uuidPlus(pid), tid = atts[Math.min(pi, atts.length - 1)].tid;
+      key = nextKey(key);
+      events.push([s(1, pid), s(54, [s(1, did), s(2, pid), s(3, lww(tid, 1)), s(4, lww(key, 1)), d(10, now), s(11, uuid()),
+        v(13, device), v(14, tick()), v(15, SCHEMA), s(17, [s(1, canvas), s(2, stamp(1))])])]);
+      const records = [];
+      for (const g of page) for (const st of g) {
+        if (!st.length) continue;
+        const sid = uuid(), st0 = stamp(2);
+        records.push(
+          [s(1, sid), s(2, st0), v(8, device), v(9, seq++), v(14, DJB2_EMPTY), v(16, SCHEMA)],
+          [s(7, [s(1, sid), s(2, strokeBlob(strokeCmds(st), o.pen * U)), s(4, rgba(ink)), s(6, ''), s(7, [s(1, stamp(0))]), s(9, ''), s(15, st0), s(20, ''), v(21, SCHEMA)])],
+        );
+      }
+      notes.push([nid, records]);
+    }
+    // Suchindex für den Anhang
+    for (const { aid } of atts) events.push([s(1, aid), s(105, [s(2, did), s(3, aid), d(10, now), s(11, uuid()), v(13, device), v(14, tick()), v(15, SCHEMA)])]);
+    return zip([
+      ['document.info.pb', new Uint8Array()],
+      ['index.search.pb', delimited(atts.map(({ aid }) => [s(1, aid), s(2, `search/${aid}`), v(3, 1)]))],
+      ['index.notes.pb', delimited(notes.map(([nid]) => [s(1, nid), s(2, `notes/${nid}`)]))],
+      ...atts.map(({ aid }) => [`search/${aid}`, Uint8Array.from([4, 0x10, 1, 0x1a, 0])]),
+      ...notes.map(([nid, records]) => [`notes/${nid}`, delimited(records)]),
+      ['index.events.pb', delimited(events)],
+      ...(thumb ? [['thumbnail.jpg', thumb]] : []),
+      ['index.attachments.pb', delimited(atts.map(({ aid, fileId }) => [s(1, aid), s(2, `attachments/${fileId}`)]))],
+      ...atts.map(({ fileId, pdf }) => [`attachments/${fileId}`, pdf]),
+      ['schema.pb', encode([v(1, SCHEMA)])],
+    ]);
+  }
+  return { build };
+})();
+
+// Douglas-Peucker (mm)
+function simplify(pts, tol = 0.02) {
+  if (pts.length < 4) return pts;
+  const keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    const [ax, ay] = pts[a], [bx, by] = pts[b];
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+    let max = 0, idx = -1;
+    for (let i = a + 1; i < b; i++) {
+      const dd = len > 1e-9 ? Math.abs(dx * (ay - pts[i][1]) - dy * (ax - pts[i][0])) / len : Math.hypot(pts[i][0] - ax, pts[i][1] - ay);
+      if (dd > max) { max = dd; idx = i; }
+    }
+    if (max > tol) { keep[idx] = 1; stack.push([a, idx], [idx, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+
+
+// ---------- Export ----------
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function status(html) { const el = $('status'); el.innerHTML = html; el.classList.add('show'); }
+function report(r, kind) {
+  if (r.ok && r.renamed) return status(`<b>Gespeichert als „${esc(r.name)}“.</b> Claude lässt beim Speichern die Endung .goodnotes nicht zu, deshalb hängt hinten „.zip“ dran. So öffnest du sie in GoodNotes:<ol><li>Dateien-App öffnen, die Datei lange drücken, <b>Umbenennen</b>.</li><li>„.zip“ am Ende löschen, sodass sie auf <b>.goodnotes</b> endet. Siehst du keine Endungen, schalte sie in den Darstellungsoptionen der Dateien-App ein („Alle Endungen einblenden“).</li><li>Datei antippen → GoodNotes öffnet sie.</li></ol>Auf deiner eigenen Webseite entfällt das, dort kommt direkt eine .goodnotes-Datei heraus.`);
+  if (r.ok) {
+    if (kind === 'gn') return status(r.shared ? '<b>Fertig.</b> Wenn du im Teilen-Menü GoodNotes gewählt hast, liegt das Dokument jetzt dort.' : `<b>Gespeichert: „${esc(r.name)}“.</b> In GoodNotes: <b>+</b> → <b>Importieren</b> und die Datei wählen – oder in der Dateien-App antippen.`);
+    if (kind === 'pdf') return status(`<b>Gespeichert: „${esc(r.name)}“.</b> In Notes Plus, Notability oder PDF Expert über <b>Importieren</b> öffnen. Ob die Buchstaben dort radierbar sind, hängt von der App ab.`);
+    return status(`<b>Gespeichert: „${esc(r.name)}“.</b>`);
+  }
+  const msg = {
+    declined: 'Abgebrochen – es wurde nichts gespeichert.',
+    rate_limited: 'Gerade ist noch eine Speichern-Abfrage offen. Kurz warten und noch einmal tippen.',
+    host_unavailable: 'Die Claude-App kann an dieser Stelle keine Dateien speichern. Öffne die Seite im Browser oder am Computer.',
+    unavailable: 'Über diesen Link kann Schriftly leider keine Dateien speichern (das ist eine Grenze der Vorschau, in der die Seite gerade läuft). Auf der eigenen Webseite von Schriftly klappt es.',
+    again: 'Die Datei ist fertig. Tippe noch einmal, um sie zu teilen.',
+  }[r.code] || `Das Speichern hat nicht geklappt (Code: ${esc(r.code)}). Versuch es noch einmal oder nimm das PDF.`;
+  status(msg + (r.retry ? ' <button class="primary" id="retry" type="button">Teilen</button>' : ''));
+  if (r.retry) $('retry').onclick = r.retry;
+}
+let busy = false;
+async function run(btn, job) {
+  if (busy) return;
+  busy = true; btn.disabled = true;
+  const b = btn.querySelector('b'), old = b.textContent;
+  b.textContent = 'Wird erstellt …';
+  try { await job(); }
+  catch (e) { console.error(e); status('Da ist etwas schiefgegangen: ' + esc(e?.message || e)); }
+  finally { busy = false; btn.disabled = false; b.textContent = old; }
+}
+async function exportGoodnotes() {
+  if (S.mode === 'blatt') {
+    if (wsNeedSheet()) return;
+    const ink = wsInk(), bgs = await wsBackgrounds(), papers = [];
+    for (const bg of bgs) papers.push({ pdf: new Uint8Array(await (await buildPdf([[]], S, { lines: true, ink: 'none', plain: true, bg: [bg] })).arrayBuffer()), w: bg.w, h: bg.h });
+    const tc = document.createElement('canvas');
+    tc.width = 353; tc.height = Math.round(353 * WS.pages[0].h / WS.pages[0].w);
+    wsRender(tc, 0);
+    const thumb = new Uint8Array(await (await new Promise(r => tc.toBlob(r, 'image/jpeg', 0.8))).arrayBuffer());
+    const name = baseName() + '.goodnotes';
+    return report(await saveFile(name, new Blob([GN.build(ink, S, papers, baseName(), thumb)], { type: 'application/octet-stream' }), name + '.zip'), 'gn');
+  }
+  const pages = layout(S);
+  const paper = new Uint8Array(await (await buildPdf([[]], S, { lines: true, ink: 'none', plain: true })).arrayBuffer());
+  const tc = document.createElement('canvas');
+  tc.width = 353; tc.height = Math.round(353 * PH / PW);
+  renderPage(tc, pages[0], S, true);
+  const thumb = new Uint8Array(await (await new Promise(r => tc.toBlob(r, 'image/jpeg', 0.8))).arrayBuffer());
+  const data = GN.build(pages, S, [{ pdf: paper, w: PW, h: PH }], baseName(), thumb);
+  const name = baseName() + '.goodnotes';
+  report(await saveFile(name, new Blob([data], { type: 'application/octet-stream' }), name + '.zip'), 'gn');
+}
+async function exportPdf() {
+  if (S.mode === 'blatt') {
+    if (wsNeedSheet()) return;
+    const blob = await buildPdf(wsInk(), S, { lines: S.withPaper, ink: S.annot ? 'annot' : 'content', bg: await wsBackgrounds() });
+    return report(await saveFile(baseName() + '.pdf', blob), 'pdf');
+  }
+  const blob = await buildPdf(layout(S), S, { lines: S.withPaper, ink: S.annot ? 'annot' : 'content' });
+  report(await saveFile(baseName() + '.pdf', blob), 'pdf');
+}
+async function exportPng() {
+  const blatt = S.mode === 'blatt';
+  if (blatt && wsNeedSheet()) return;
+  const pages = blatt ? WS.pages : layout(S), files = [];
+  for (const [i, pg] of pages.entries()) {
+    const cv = document.createElement('canvas');
+    // 200 dpi
+    const w = blatt ? pg.w : PW, h = blatt ? pg.h : PH;
+    cv.width = Math.round(w / 25.4 * 200); cv.height = Math.round(h / 25.4 * 200);
+    if (blatt) wsRender(cv, i); else renderPage(cv, pg, S, true);
+    const b = await new Promise(r => cv.toBlob(r, 'image/png'));
+    files.push([`${baseName()}${pages.length > 1 ? ' ' + (i + 1) : ''}.png`, new Uint8Array(await b.arrayBuffer())]);
+    cv.width = cv.height = 0;
+  }
+  const r = files.length === 1
+    ? await saveFile(files[0][0], new Blob([files[0][1]], { type: 'image/png' }))
+    : await saveFile(baseName() + ' Bilder.zip', new Blob([zip(files)], { type: 'application/zip' }));
+  report(r, 'png');
+}
+
+// ---------- Arbeitsblatt ausfüllen ----------
+// Ein hochgeladenes PDF oder Foto wird das Papier. Auf jede Stelle kann man tippen und dort ein Textfeld anlegen,
+// das in Handschrift erscheint. Felder in mm ab oben links der jeweiligen Seite: { id, page, x, y, w, h, size, text, seed }.
+// Gespeichert wird alles im Browser (IndexedDB „schriftlytest“), nichts wird hochgeladen.
+const WS = { name: '', pages: [], fields: [], sel: null };
+const WS_MAX_PAGES = 30, WS_DPI = 200;
+const idb = (() => {
+  let db = null;
+  const open = () => db ||= new Promise((res, rej) => {
+    const r = indexedDB.open('schriftlytest', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('blatt');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  const tx = async (mode, fn) => {
+    const d = await open();
+    return new Promise((res, rej) => { const t = d.transaction('blatt', mode), q = fn(t.objectStore('blatt')); t.oncomplete = () => res(q.result); t.onerror = () => rej(t.error); });
+  };
+  return { get: k => tx('readonly', st => st.get(k)).catch(() => null), set: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => { }) };
+})();
+let wsSaveT = 0;
+const wsSave = () => { clearTimeout(wsSaveT); wsSaveT = setTimeout(() => idb.set('felder', WS.fields), 400); };
+const loadImg = blob => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('Bild lässt sich nicht öffnen')); im.src = URL.createObjectURL(blob); });
+const canvasJpeg = cv => new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88));
+// Jede Seite wird genau A4 wie in GoodNotes (hoch oder quer, je nach Vorlage); das Blatt wird mittig eingepasst.
+async function a4Page(src, sw, sh) {
+  const F = FORMATS[S.format] || FORMATS.a4, land = sw > sh, w = land ? F.h : F.w, h = land ? F.w : F.h;
+  const [cv, ctx] = whiteCanvas(Math.round(w / 25.4 * WS_DPI), Math.round(h / 25.4 * WS_DPI));
+  const sc = Math.min(cv.width / sw, cv.height / sh), dw = sw * sc, dh = sh * sc;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
+  const blob = await canvasJpeg(cv);
+  const page = { w, h, iw: cv.width, ih: cv.height, blob, img: await loadImg(blob) };
+  cv.width = cv.height = 0;
+  return page;
+}
+function whiteCanvas(w, h) {
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+  return [cv, ctx];
+}
+let pdfjs = null;
+async function pdfPages(file, progress) {
+  if (!pdfjs) {
+    pdfjs = await import('./pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.min.mjs', document.baseURI).href;
+  }
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: 'pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: 'pdfjs/standard_fonts/', isEvalSupported: false }).promise;
+  const out = [], n = Math.min(doc.numPages, WS_MAX_PAGES);
+  for (let i = 1; i <= n; i++) {
+    progress(`Seite ${i} von ${n} wird gelesen …`);
+    const pg = await doc.getPage(i), vp1 = pg.getViewport({ scale: 1 });
+    // so groß rendern, wie die Seite später auf A4 erscheint (200 dpi)
+    const F = FORMATS[S.format] || FORMATS.a4, land = vp1.width > vp1.height, aw = (land ? F.h : F.w) * PT, ah = (land ? F.w : F.h) * PT;
+    const vp = pg.getViewport({ scale: WS_DPI / 72 * Math.min(aw / vp1.width, ah / vp1.height) });
+    const [cv, ctx] = whiteCanvas(Math.round(vp.width), Math.round(vp.height));
+    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+    const page = await a4Page(cv, cv.width, cv.height);
+    // gedruckter Text der Seite (hilft der KI beim Lesen)
+    try { page.text = (await pg.getTextContent()).items.map(t => t.str + (t.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').trim().slice(0, 6000); } catch { }
+    out.push(page);
+    cv.width = cv.height = 0;
+  }
+  doc.destroy();
+  return { pages: out, cut: doc.numPages > n };
+}
+// ---------- Foto gerade richten ----------
+// Sucht das helle Blatt im Foto (größte helle Fläche), nimmt seine vier Ecken, zieht es per
+// Perspektive gerade auf die Seitengröße und gleicht ungleichmäßiges Licht aus („wie gescannt“).
+function findPaper(src, sw, sh) {
+  const sc = Math.min(1, 360 / Math.max(sw, sh)), w = Math.max(8, Math.round(sw * sc)), h = Math.max(8, Math.round(sh * sc));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(src, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h).data; cv.width = cv.height = 0;
+  const g = new Uint8Array(w * h), hist = new Array(256).fill(0);
+  for (let i = 0; i < w * h; i++) { const v = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) | 0; g[i] = v; hist[v]++; }
+  // Schwelle nach Otsu
+  let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sB = 0, wB = 0, best = 0, thr = 128;
+  for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = w * h - wB; if (!wF) break; sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) ** 2; if (v > best) { best = v; thr = t; } }
+  // größte zusammenhängende helle Fläche
+  const lab = new Int32Array(w * h), st = [];
+  let bestN = 0, bestL = 0, L = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (lab[i] || g[i] <= thr) continue;
+    L++; let n = 0; st.push(i); lab[i] = L;
+    while (st.length) {
+      const j = st.pop(), x = j % w, y = (j - x) / w; n++;
+      for (const k of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, y > 0 ? j - w : -1, y < h - 1 ? j + w : -1]) if (k >= 0 && !lab[k] && g[k] > thr) { lab[k] = L; st.push(k); }
+    }
+    if (n > bestN) { bestN = n; bestL = L; }
+  }
+  // Blatt muss deutlich da sein, aber nicht schon das ganze Bild füllen (dann ist es ein Scan)
+  if (bestN < w * h * 0.15 || bestN > w * h * 0.9) return null;
+  let tl, tr, br, bl, a = Infinity, b = -Infinity, c = -Infinity, d = Infinity;
+  for (let i = 0; i < w * h; i++) {
+    if (lab[i] !== bestL) continue;
+    const x = i % w, y = (i - x) / w;
+    if (x + y < a) { a = x + y; tl = [x, y]; } if (x + y > b) { b = x + y; br = [x, y]; }
+    if (x - y > c) { c = x - y; tr = [x, y]; } if (x - y < d) { d = x - y; bl = [x, y]; }
+  }
+  const q = [tl, tr, br, bl];
+  // Prüfen: Viereck ohne Knick, Winkel ungefähr rechtwinklig, Fläche passt zur hellen Fläche
+  let area = 0;
+  for (let i = 0; i < 4; i++) {
+    const [p0, p1, p2] = [q[(i + 3) % 4], q[i], q[(i + 1) % 4]];
+    const v1 = [p0[0] - p1[0], p0[1] - p1[1]], v2 = [p2[0] - p1[0], p2[1] - p1[1]];
+    const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) || 1);
+    if (Math.abs(cos) > 0.5) return null;
+    area += p1[0] * p2[1] - p2[0] * p1[1];
+  }
+  if (Math.abs(area) / 2 < bestN * 0.85) return null;
+  return q.map(([x, y]) => [(x + 0.5) / sc, (y + 0.5) / sc]);
+}
+// Homographie: bildet die Ecken des Ziels (0,0)…(W,H) auf die Ecken im Foto ab
+function homography(W, H, q) {
+  const from = [[0, 0], [W, 0], [W, H], [0, H]], A = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = from[i], [u, v] = q[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u]);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y, v]);
+  }
+  for (let c = 0; c < 8; c++) { // Gauß-Elimination
+    let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]];
+    for (let r = 0; r < 8; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < 9; k++) A[r][k] -= f * A[c][k]; }
+  }
+  return A.map((r, i) => r[8] / r[i]).concat(1);
+}
+async function straightenPhoto(im, sw, sh) {
+  const q = findPaper(im, sw, sh);
+  if (!q) return null;
+  // Seitenverhältnis des Blatts: passt es ungefähr zur gewählten Seitengröße, genau diese nehmen
+  const top = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), bot = Math.hypot(q[2][0] - q[3][0], q[2][1] - q[3][1]);
+  const lef = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]), rig = Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]);
+  const F = FORMATS[S.format] || FORMATS.a4, land = (top + bot) > (lef + rig);
+  const pw = land ? F.h : F.w, ph = land ? F.w : F.h;
+  let ratio = (lef + rig) / (top + bot);
+  if (Math.abs(ratio / (ph / pw) - 1) < 0.2) ratio = ph / pw;
+  const W = Math.round(pw / 25.4 * WS_DPI), H = Math.round(W * ratio);
+  // Foto höchstens 2600 px groß einlesen
+  const k = Math.min(1, 2600 / Math.max(sw, sh)), iw = Math.round(sw * k), ih = Math.round(sh * k);
+  const [scv, sctx] = whiteCanvas(iw, ih);
+  sctx.drawImage(im, 0, 0, iw, ih);
+  const s = sctx.getImageData(0, 0, iw, ih).data; scv.width = scv.height = 0;
+  const m = homography(W, H, q.map(([x, y]) => [x * k, y * k]));
+  const [cv, ctx] = whiteCanvas(W, H);
+  const out = ctx.createImageData(W, H), o = out.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const z = m[6] * x + m[7] * y + 1, u = (m[0] * x + m[1] * y + m[2]) / z, v = (m[3] * x + m[4] * y + m[5]) / z;
+    const x0 = Math.min(iw - 2, Math.max(0, u | 0)), y0 = Math.min(ih - 2, Math.max(0, v | 0)), fx = Math.min(1, Math.max(0, u - x0)), fy = Math.min(1, Math.max(0, v - y0));
+    const i = (y0 * iw + x0) * 4, j = (y * W + x) * 4;
+    for (let c = 0; c < 3; c++) o[j + c] = (s[i + c] * (1 - fx) + s[i + 4 + c] * fx) * (1 - fy) + (s[i + iw * 4 + c] * (1 - fx) + s[i + iw * 4 + 4 + c] * fx) * fy;
+    o[j + 3] = 255;
+  }
+  // Licht ausgleichen: Hintergrund (ohne Schrift) grob schätzen und herausrechnen
+  const bw = Math.max(4, Math.round(W / 24)), bh = Math.max(4, Math.round(H / 24));
+  ctx.putImageData(out, 0, 0);
+  const [bcv, bctx] = whiteCanvas(bw, bh);
+  bctx.drawImage(cv, 0, 0, bw, bh);
+  const bd = bctx.getImageData(0, 0, bw, bh), b0 = bd.data.slice(), b1 = bd.data;
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) for (let c = 0; c < 3; c++) {
+    let mx = 0;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = Math.min(bw - 1, Math.max(0, x + dx)), yy = Math.min(bh - 1, Math.max(0, y + dy)); mx = Math.max(mx, b0[(yy * bw + xx) * 4 + c]); }
+    b1[(y * bw + x) * 4 + c] = mx;
+  }
+  bctx.putImageData(bd, 0, 0);
+  const [gcv, gctx] = whiteCanvas(W, H);
+  gctx.imageSmoothingQuality = 'high';
+  gctx.drawImage(bcv, 0, 0, W, H);
+  const bg = gctx.getImageData(0, 0, W, H).data;
+  bcv.width = bcv.height = gcv.width = gcv.height = 0;
+  for (let i = 0; i < o.length; i += 4) for (let c = 0; c < 3; c++) {
+    const v = o[i + c] / Math.max(40, bg[i + c]) * 255;
+    o[i + c] = v > 232 ? 255 : v; // fast weiß → weiß
+  }
+  ctx.putImageData(out, 0, 0);
+  return cv;
+}
+// Foto: gerade gerichtet (wenn ein Blatt erkannt wird), sonst nur auf die Seite eingepasst
+async function photoPage(file, raw) {
+  const im = await loadImg(file);
+  const flat = raw ? null : await straightenPhoto(im, im.naturalWidth, im.naturalHeight).catch(e => (console.warn(e), null));
+  const page = flat ? await a4Page(flat, flat.width, flat.height) : await a4Page(im, im.naturalWidth, im.naturalHeight);
+  if (flat) { page.flat = true; flat.width = flat.height = 0; }
+  URL.revokeObjectURL(im.src);
+  return page;
+}
+let wsLastPhoto = null;
+async function wsUpload(file, raw = false) {
+  if (!file) return;
+  const info = $('wsInfo'), say = t => { info.textContent = t; info.hidden = !t; };
+  const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (!pdf && !/^image\//.test(file.type) && !/\.(jpe?g|png|heic|heif|webp|gif)$/i.test(file.name)) return say('Bitte ein PDF oder ein Foto wählen.');
+  say('Arbeitsblatt wird geladen …');
+  try {
+    const r = pdf ? await pdfPages(file, say) : { pages: [await photoPage(file, raw)] };
+    wsLastPhoto = pdf ? null : file;
+    if (!r.pages.length) return say('In diesem PDF sind keine Seiten.');
+    WS.name = file.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 40) || 'Arbeitsblatt';
+    WS.pages = r.pages; WS.fields = []; WS.sel = null; pageNo = 0; wsEditState(null);
+    idb.set('seiten', { name: WS.name, pages: WS.pages.map(({ img, ...p }) => p) });
+    idb.set('felder', []);
+    say(r.cut ? `Es werden nur die ersten ${WS_MAX_PAGES} Seiten gezeigt.` : '');
+    if (r.pages[0].flat) { info.innerHTML = 'Foto wurde gerade gerichtet und aufgehellt. <button type="button" class="linkbtn" id="wsRaw">Original verwenden</button>'; info.hidden = false; $('wsRaw').onclick = () => wsUpload(wsLastPhoto, true); }
+    wsPanel(); renderAll();
+  } catch (e) {
+    console.error(e);
+    say('Das Arbeitsblatt ließ sich nicht öffnen. ' + (pdf ? 'Ist das PDF vielleicht mit einem Passwort geschützt?' : 'Versuch es mit einem anderen Foto (JPG oder PNG).'));
+  }
+}
+async function wsRestore() {
+  const [saved, fields] = await Promise.all([idb.get('seiten'), idb.get('felder')]);
+  if (!saved?.pages?.length) return;
+  try {
+    WS.pages = await Promise.all(saved.pages.map(async p => ({ ...p, img: await loadImg(p.blob) })));
+    WS.name = saved.name || 'Arbeitsblatt';
+    WS.fields = Array.isArray(fields) ? fields.filter(f => f && f.page < WS.pages.length) : [];
+  } catch { WS.pages = []; }
+}
+
+// ---------- Arbeitsblatt: Schreibstellen erkennen und Antworten verteilen ----------
+// Sucht waagerechte Linien, über denen frei ist (Schreiblinien, Lücken „______“), und fasst untereinanderliegende
+// zu Blöcken zusammen. Ergebnis je Seite: [{ x0, x1, lines: [y…], step }] in mm.
+function wsSpots(pg) {
+  if (pg.spots) return pg.spots;
+  const sc = Math.min(1, 1240 / pg.iw), W = Math.round(pg.iw * sc), H = Math.round(pg.ih * sc), k = pg.w / W;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(pg.img, 0, 0, W, H);
+  const px = ctx.getImageData(0, 0, W, H).data; cv.width = cv.height = 0;
+  const dark = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) dark[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) < 200 ? 1 : 0;
+  const minLen = 8 / k, minSeg = 3 / k; // Linien mindestens 8 mm lang (kurze Lücken im Text)
+  // 1. Waagerechte Stücke je Pixelzeile; leicht schräge Linien (Foto) bestehen aus versetzten Stücken
+  //    in benachbarten Zeilen – die werden zu einer Linie verkettet.
+  const lines = [];
+  let active = [];
+  for (let y = 0; y < H; y++) {
+    active = active.filter(l => y - l.last <= 2);
+    let x0 = -1, gap = 0;
+    for (let x = 0; x <= W; x++) {
+      const d = x < W && dark[y * W + x];
+      if (d) { if (x0 < 0) x0 = x; gap = 0; continue; }
+      if (x0 < 0 || ++gap <= 3) continue;
+      const x1 = x - gap;
+      if (x1 - x0 >= minSeg) {
+        const l = active.find(l => x0 <= l.x1 + 4 && x1 >= l.x0 - 4);
+        if (l) { l.x0 = Math.min(l.x0, x0); l.x1 = Math.max(l.x1, x1); l.y1 = y; l.last = y; l.n += x1 - x0; l.sy += (x1 - x0) * y; }
+        else { const nl = { y0: y, y1: y, last: y, x0, x1, n: x1 - x0, sy: (x1 - x0) * y }; lines.push(nl); active.push(nl); }
+      }
+      x0 = -1; gap = 0;
+    }
+  }
+  const darkIn = (x0, x1, y0, y1) => { let n = 0, t = 0; for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) { t++; n += dark[y * W + x]; } return t ? n / t : 1; };
+  const free = [];
+  for (const l of lines) {
+    // dünn genug (Dicke = dunkle Pixel je Spalte), lang genug, höchstens leicht schräg
+    if (l.x1 - l.x0 < minLen || l.n / (l.x1 - l.x0) > 0.75 / k || l.y1 - l.y0 > (l.x1 - l.x0) * 0.04 + 0.75 / k) continue;
+    // Platz darüber frei? Wie hoch ist der freie Raum (höchstens 12 mm)?
+    let room = 0;
+    const step = Math.max(1, Math.round(1 / k));
+    for (let h = 2; (h + step) * k <= 12; h += step) { if (darkIn(l.x0 + 2, l.x1 - 2, l.y0 - h - step, l.y0 - h) > 0.004) break; room = h + step; }
+    if (room * k < 4.5) continue;
+    free.push({ y: l.sy / l.n * k, x0: l.x0 * k, x1: l.x1 * k, room: room * k });
+  }
+  free.sort((a, b) => a.y - b.y || a.x0 - b.x0); // (erst nach Höhe; nebeneinander gilt unten)
+  // 2. Kästchen, Tabellenfelder und Ankreuzfelder: zwei waagerechte Linien übereinander,
+  //    dazwischen senkrechte Linien als Seiten, innen leer.
+  const hl = lines.filter(l => l.x1 - l.x0 >= minSeg && l.n / (l.x1 - l.x0) <= 0.75 / k && l.y1 - l.y0 <= (l.x1 - l.x0) * 0.04 + 0.75 / k).map(l => ({ y: l.sy / l.n, x0: l.x0, x1: l.x1 })).sort((a, b) => a.y - b.y);
+  const colDark = (x, y0, y1) => { let n = 0; for (let y = y0; y < y1; y++) n += (dark[y * W + x - 1] | dark[y * W + x] | dark[y * W + x + 1]); return n / Math.max(1, y1 - y0); };
+  const cells = [];
+  for (const t of hl) {
+    // nächste ähnlich lange Linie darunter (kurze Striche von Buchstaben zählen nicht)
+    const b = hl.find(b => b.y - t.y >= 2.5 / k && Math.min(b.x1, t.x1) - Math.max(b.x0, t.x0) >= 3 / k && Math.min(b.x1 - b.x0, t.x1 - t.x0) / Math.max(b.x1 - b.x0, t.x1 - t.x0) >= 0.6);
+    if (!b || b.y - t.y > 80 / k) continue;
+    const ox0 = Math.max(1, Math.max(b.x0, t.x0) - 2), ox1 = Math.min(W - 2, Math.min(b.x1, t.x1) + 2), y0 = Math.round(t.y + 2), y1 = Math.round(b.y - 2);
+    if (y1 <= y0) continue;
+    const vs = [];
+    for (let x = ox0; x <= ox1; x++) if (colDark(x, y0, y1) >= 0.9) { const v = vs[vs.length - 1]; if (v && x - v.x1 <= 2) v.x1 = x; else vs.push({ x0: x, x1: x }); }
+    for (let i = 0; i + 1 < vs.length; i++) {
+      const cx0 = vs[i].x1 + 1, cx1 = vs[i + 1].x0 - 1, w = (cx1 - cx0) * k, h = (b.y - t.y) * k, m = Math.max(1, Math.round(0.8 / k));
+      if (w < 2.5 || darkIn(cx0 + m, cx1 - m, Math.round(t.y) + m + 1, Math.round(b.y) - m) > 0.003) continue;
+      const kreuz = w <= 9 && h <= 9 && w / h > 0.7 && w / h < 1.4;
+      if (!kreuz && (w < 8 || h < 4.5)) continue;
+      const c = { x0: cx0 * k, x1: cx1 * k, y0: t.y * k, y1: b.y * k, kreuz };
+      if (!cells.some(o => Math.abs(o.x0 - c.x0) < 1.5 && Math.abs(o.y0 - c.y0) < 1.5 && Math.abs(o.x1 - c.x1) < 1.5)) cells.push(c);
+    }
+  }
+  // Ein Kasten mit Schreiblinien drin ergibt gestapelte Felder ohne Nachbarn links/rechts:
+  // das sind Linien, keine Kästchen. (Tabellen haben Nachbarn in derselben Zeile.)
+  const same = (a, b) => Math.abs(a - b) < 1.5;
+  const stacked = c => cells.some(o => o !== c && same(o.x0, c.x0) && same(o.x1, c.x1) && (same(o.y0, c.y1) || same(o.y1, c.y0)));
+  const besides = c => cells.some(o => o !== c && same(o.y0, c.y0) && same(o.y1, c.y1) && (Math.abs(o.x0 - c.x1) < 2 || Math.abs(o.x1 - c.x0) < 2));
+  const boxCells = cells.filter(c => c.kreuz || !stacked(c) || besides(c));
+  // Ränder von Kästchen sind keine Schreiblinien
+  const edge = (y, x0, x1, c) => (Math.abs(y - c.y1) < 1.2 || Math.abs(y - c.y0) < 1.2) && Math.min(x1, c.x1) - Math.max(x0, c.x0) > 0.5 * Math.min(c.x1 - c.x0, x1 - x0);
+  for (let i = free.length - 1; i >= 0; i--) if (boxCells.some(c => edge(free[i].y, free[i].x0, free[i].x1, c))) free.splice(i, 1);
+  // 3. Untereinanderliegende Linien mit gleichem Abstand zu Blöcken
+  const blocks = [];
+  for (const f of free) {
+    const b = blocks.find(b => {
+      const last = b.lines[b.lines.length - 1], d = f.y - last;
+      const ov = Math.min(b.x1, f.x1) - Math.max(b.x0, f.x0);
+      return d > 4 && d <= 14 && ov > 0.6 * Math.min(b.x1 - b.x0, f.x1 - f.x0) && (b.lines.length < 2 || Math.abs(d - b.step) < b.step * 0.25);
+    });
+    if (b) { if (b.lines.length === 1) b.step = f.y - b.lines[0]; b.lines.push(f.y); b.x0 = Math.min(b.x0, f.x0); b.x1 = Math.max(b.x1, f.x1); }
+    else blocks.push({ x0: f.x0, x1: f.x1, lines: [f.y], step: Math.min(10, Math.max(6, f.room * 0.85)) });
+  }
+  const keepCells = boxCells, keepBlocks = blocks;
+  for (const b of keepBlocks) b.art = b.lines.length === 1 && b.x1 - b.x0 < 45 ? 'luecke' : 'linie';
+  const boxes = keepCells.map(c => {
+    const h = c.y1 - c.y0;
+    if (c.kreuz) { // ein „X“ mittig ins Kästchen
+      const size = h * 1.05, cx = (c.x0 + c.x1) / 2;
+      return { art: 'ankreuzen', x0: cx - size * 0.33 - 1.8, x1: cx - size * 0.33 - 1.8 + size * 2 + 4, lines: [c.y1 - h * 0.1 + 0.5], step: size, box: c };
+    }
+    const use = h - 1.5, n = Math.max(1, Math.round(use / 8.5)), step = n === 1 ? Math.min(9, use * 0.85) : Math.min(9, use / n);
+    return { art: 'kasten', x0: c.x0 + 0.5, x1: c.x1 - 0.5, step, lines: Array.from({ length: n }, (_, i) => c.y0 + 0.75 + (use - step * n) / 2 + step * (i + 1) - step * 0.18 + 0.5), box: c };
+  });
+  // Lesereihenfolge: von oben nach unten, fast gleich hohe (schiefes Foto) von links nach rechts
+  const top = s => s.box ? s.box.y0 : s.lines[0] - s.step;
+  pg.spots = keepBlocks.concat(boxes).sort((a, b) => Math.abs(top(a) - top(b)) < 3 ? a.x0 - b.x0 : top(a) - top(b));
+  return pg.spots;
+}
+// Feld genau auf die Linien eines Blocks setzen: Grundlinie knapp über der ersten Linie
+function spotField(b, page, text = '') {
+  const size = Math.round(b.step * 10) / 10;
+  return { id: Math.random().toString(36).slice(2, 10), page, x: b.x0 + 1, y: b.lines[0] - 0.5 - size * 0.72, w: Math.max(10, b.x1 - b.x0 - 2), h: size * b.lines.length, size, text, seed: Math.floor(Math.random() * 100000), art: b.art || 'linie', auto: true };
+}
+// Eingefügte Antworten aufteilen: nummeriert (1. / 2) / a)), sonst nach Leerzeilen, sonst nach Zeilen
+function splitAnswers(t) {
+  t = t.replace(/\r/g, '').trim();
+  if (!t) return [];
+  // Nummer am Zeilenanfang, danach ein Leerzeichen (damit „20.12.2026“ keine Nummer ist)
+  const lines = t.split('\n'), num = /^\s*(?:Aufgabe\s+|Nr\.?\s*)?(?:\d{1,2}|[a-hA-H])\s*[.):](?:\s+(.*)|$)/;
+  if (lines.filter(l => num.test(l)).length >= 2) {
+    const out = [];
+    let started = false; // Zeilen vor der ersten Nummer (z. B. Name, Datum) sind je eine eigene Antwort
+    for (const l of lines) {
+      const m = l.match(num);
+      if (m) { out.push(m[1] || ''); started = true; }
+      else if (started && l.trim()) out[out.length - 1] += ' ' + l.trim();
+      else if (!started) out.push(l);
+    }
+    return out.map(s => s.trim()).filter(Boolean);
+  }
+  const paras = t.split(/\n\s*\n/);
+  return (paras.length > 1 ? paras.map(p => p.replace(/\s*\n\s*/g, ' ')) : lines).map(s => s.trim()).filter(Boolean);
+}
+function wsAutoFill() {
+  const answers = splitAnswers($('wsAll').value), say = t => { $('wsAutoInfo').innerHTML = t; $('wsAutoInfo').hidden = !t; };
+  if (!WS.pages.length) return say('Lade zuerst ein Arbeitsblatt hoch.');
+  if (!answers.length) return say('Füge zuerst deine Antworten ins Feld ein.');
+  // frühere automatische Felder ersetzen, eigene Felder bleiben; besetzte Stellen überspringen
+  WS.fields = WS.fields.filter(f => !f.auto);
+  const spots = [];
+  WS.pages.forEach((pg, i) => { for (const b of wsSpots(pg)) if (b.art !== 'ankreuzen' && !WS.fields.some(f => f.page === i && f.x < b.x1 && f.x + f.w > b.x0 && f.y < b.lines[b.lines.length - 1] && f.y + f.h > b.lines[0] - b.step)) spots.push([i, b]); });
+  if (!spots.length) return say('Auf dem Blatt habe ich keine freien Schreiblinien gefunden. Tippe einfach auf die Stellen, an denen du schreiben willst.');
+  const n = Math.min(spots.length, answers.length);
+  for (let j = 0; j < n; j++) WS.fields.push(spotField(spots[j][1], spots[j][0], answers[j]));
+  WS.sel = null; wsEditState(null); wsSave();
+  pageNo = spots[0][0];
+  say(`<b>${n} ${n === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (answers.length > spots.length ? `${answers.length - spots.length} passten nicht mehr aufs Blatt – tippe für sie auf eine freie Stelle.` : spots.length > answers.length ? (spots.length - answers.length === 1 ? 'Eine Schreibstelle ist noch frei.' : `${spots.length - answers.length} Schreibstellen sind noch frei.`) : '') + ' Stimmt etwas nicht? Antippen, verschieben oder Text ändern.');
+  renderAll();
+}
+
+// ---------- KI: Arbeitsblatt automatisch ausfüllen ----------
+// Jede Seite wird verkleinert und mit roten Nummern an den freien Schreibstellen an den KI-Helfer geschickt
+// (Cloudflare Worker „schriftly-ki“, Quelltext in ki/). Nichts wird dort gespeichert.
+const KI_URL = 'https://schriftly-ki.schriftly.workers.dev/ausfuellen';
+function kiImage(pg, spots, crop) {
+  // crop = [oben, unten] in mm: nur dieser Streifen der Seite (für eine einzelne Aufgabe)
+  const W = 1100, sc = W / pg.w, c0 = crop ? Math.max(0, crop[0]) : 0, c1 = crop ? Math.min(pg.h, crop[1]) : pg.h, H = Math.round((c1 - c0) * sc);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  ctx.translate(0, -c0 * sc);
+  ctx.drawImage(pg.img, 0, 0, W, Math.round(pg.h * sc));
+  ctx.font = 'bold 20px sans-serif'; ctx.textBaseline = 'middle';
+  spots.forEach((b, i) => {
+    const t = `[${i + 1}]`, small = b.art === 'ankreuzen';
+    ctx.font = `bold ${small ? 15 : 20}px sans-serif`;
+    const tw = ctx.measureText(t).width;
+    // Ankreuzfeld: Nummer links neben das Kästchen; Kasten: oben links hinein; Linie: über den Anfang
+    const x = small ? b.box.x0 * sc - tw - 4 : b.box ? b.box.x0 * sc + 4 : b.x0 * sc + 4;
+    const y = small ? (b.box.y0 + b.box.y1) / 2 * sc : b.box ? b.box.y0 * sc + 13 : (b.lines[0] - Math.min(b.step, 8) * 0.5) * sc;
+    ctx.fillStyle = '#fff'; ctx.fillRect(x - 3, y - (small ? 9 : 12), tw + 6, small ? 18 : 24);
+    ctx.fillStyle = '#e00'; ctx.fillText(t, x, y);
+  });
+  const url = cv.toDataURL('image/jpeg', 0.8); cv.width = cv.height = 0;
+  return url;
+}
+const kiFree = (i, b) => !WS.fields.some(f => !f.auto && f.page === i && f.x < b.x1 && f.x + f.w > b.x0 && f.y < b.lines[b.lines.length - 1] && f.y + f.h > b.lines[0] - b.step);
+async function wsKi() {
+  const btn = $('wsKi'), say = t => { $('wsKiInfo').innerHTML = t; $('wsKiInfo').hidden = !t; };
+  if (!WS.pages.length) return say('Lade zuerst ein Arbeitsblatt hoch.');
+  const name = $('wsMe').value.trim();
+  const wish = $('wsWish').value.trim();
+  S.wsMe = name; S.wsWish = wish; store.set('schriftlytest.v2', S);
+  const datum = new Date().toLocaleDateString('de-DE');
+  btn.disabled = true;
+  const filled = [];
+  let fehler = '', alle = 0;
+  try {
+    for (let i = 0; i < WS.pages.length; i++) {
+      const pg = WS.pages[i], spots = wsSpots(pg).filter(b => kiFree(i, b));
+      if (!spots.length) continue;
+      alle += spots.length;
+      say(`<span class="spin"></span> Die KI liest ${WS.pages.length > 1 ? `Seite ${i + 1} von ${WS.pages.length}` : 'dein Arbeitsblatt'} … (dauert etwa 10–30 Sekunden)`);
+      const stellen = spots.map((b, j) => { const size = Math.round(b.step * 10) / 10; return { nr: j + 1, art: b.art, zeilen: b.lines.length, zeichen: Math.round((b.x1 - b.x0) / (size * 0.5) * b.lines.length) }; });
+      let r;
+      try {
+        const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bild: kiImage(pg, spots), stellen, text: pg.text || '', hinweis: wish }) });
+        r = await res.json();
+        if (!res.ok) throw new Error(r.fehler || 'Fehler');
+      } catch (e) { fehler = e.message && e.message !== 'Failed to fetch' && e.message !== 'Fehler' ? e.message : 'Die KI ist gerade nicht erreichbar. Bitte prüfe dein Internet und versuch es nochmal.'; break; }
+      spots.forEach((b, j) => {
+        let t = String(r.antworten?.[j + 1] ?? '');
+        if (b.art === 'ankreuzen') t = /^\s*[xX✗✘☒]/.test(t) ? 'X' : '';
+        t = t.replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
+        if (t) filled.push([i, spotField(b, i, t)]);
+      });
+    }
+  } finally { btn.disabled = false; }
+  if (!alle) return say('Auf dem Blatt habe ich keine freien Schreiblinien gefunden. Tippe einfach auf die Stellen, an denen du schreiben willst.');
+  if (!filled.length) return say(fehler || 'Die KI hat leider keine Antworten gefunden. Füge deine Antworten unten selbst ein oder tippe aufs Blatt.');
+  // frühere automatische Felder ersetzen, eigene bleiben
+  WS.fields = WS.fields.filter(f => !f.auto).concat(filled.map(x => x[1]));
+  WS.sel = null; wsEditState(null); wsSave();
+  pageNo = filled[0][0];
+  say(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? fehler + ' ' : '') + '<b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.');
+  renderAll();
+}
+
+// Eine einzelne Antwort von der KI neu schreiben lassen (kürzer, länger, einfacher, anders)
+const KI_REDO = {
+  kuerzer: a => `WICHTIG: Die neue Antwort muss KÜRZER sein als die alte (gleicher Inhalt, weniger Wörter, gern nur Stichworte). Alte Antwort: „${a}“`,
+  laenger: (a, n) => `WICHTIG: Die neue Antwort muss LÄNGER sein als die alte. Nimm die alte Antwort und hänge einen kurzen erklärenden Satz an (insgesamt höchstens ${n} Zeichen). Alte Antwort: „${a}“`,
+  einfacher: a => `Schreib diese Antwort in einfacheren Worten, wie ein jüngeres Kind: „${a}“`,
+  neu: a => a ? `Schreib eine andere, neue Antwort. Nicht diese: „${a}“` : 'Schreib eine passende Antwort.',
+};
+async function wsKiRedo(mode) {
+  const fl = wsField(WS.sel), say = t => { $('wsKiMsg').textContent = t; $('wsKiMsg').hidden = !t; };
+  if (!fl) return;
+  const pg = WS.pages[fl.page], n = Math.max(1, Math.round(fl.h / fl.size));
+  const spot = { art: fl.art === 'ankreuzen' ? 'linie' : fl.art || 'linie', x0: fl.x, x1: fl.x + fl.w, step: fl.size, lines: Array.from({ length: n }, (_, i) => fl.y + fl.size * (0.72 + i) + 0.5) };
+  const btns = [...$('wsKiBar').querySelectorAll('button')];
+  btns.forEach(b => b.disabled = true);
+  say('Die KI schreibt neu …');
+  try {
+    const wish = [($('wsWish').value || '').trim(), KI_REDO[mode](fl.text.trim(), Math.round(fl.w / (fl.size * 0.5) * (n + 1)))].filter(Boolean).join(' – ');
+    const stelle = { nr: 1, art: spot.art, zeilen: n, zeichen: Math.round(fl.w / (fl.size * 0.5) * (mode === 'laenger' ? n + 1 : n)) };
+    // Nur der Ausschnitt mit dieser Aufgabe: etwas Platz über dem Feld (dort steht die Frage), bis knapp darunter
+    const crop = [fl.y - 32, fl.y + fl.h + 4];
+    const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bild: kiImage(pg, [spot], crop), stellen: [stelle], hinweis: wish }) });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.fehler || 'Fehler');
+    const t = String(r.antworten?.[1] ?? '').replace(/\{NAME\}/g, ($('wsMe').value || '').trim()).replace(/\{DATUM\}/g, new Date().toLocaleDateString('de-DE')).replace(/\{KLASSE\}/g, '').trim();
+    if (!t) throw new Error('Die KI hatte keine neue Antwort. Versuch es nochmal.');
+    if (WS.sel !== fl.id) return say('');
+    WS.undo = { id: fl.id, text: fl.text };
+    fl.text = t; $('wsText').value = t; WS.headUpd?.();
+    wsSave(); schedule();
+    say('');
+    $('wsKiUndo').hidden = false;
+  } catch (e) {
+    say(e.message && !/fetch|^Fehler$/.test(e.message) ? e.message : 'Die KI ist gerade nicht erreichbar. Bitte nochmal versuchen.');
+  } finally { btns.forEach(b => b.disabled = false); }
+}
+
+const wsField = id => WS.fields.find(f => f.id === id);
+function fieldXh(fl) { return fl.size * 0.42 * (FONTS.find(f => f.id === S.font)?.scale || 1); }
+// Buchstaben eines Felds (gleiches Layout wie der normale Text, nur im Rechteck des Felds)
+function fieldGlyphs(fl) {
+  if (!fl.text.trim()) return [];
+  const pages = layout({ ...S, text: fl.text, seed: fl.seed, area: { left: fl.x + 0.8, right: fl.x + fl.w - 0.8, first: fl.y + fl.size * 0.72, step: fl.size, xh: fieldXh(fl) } });
+  const glyphs = pages.flat();
+  // Feld wächst mit, wenn der Text nicht hineinpasst
+  let bottom = 0;
+  for (const g of glyphs) for (const st of g) for (const [, y] of st) bottom = Math.max(bottom, y);
+  const need = bottom - fl.y + fl.size * 0.15;
+  if (need > fl.h) fl.h = need;
+  return glyphs;
+}
+const wsInk = () => WS.pages.map((_, i) => WS.fields.filter(f => f.page === i).flatMap(fieldGlyphs));
+function renderWs() {
+  const has = WS.pages.length > 0;
+  $('sheetWrap').hidden = !has;
+  $('wsEmpty').hidden = has;
+  $('wsEdit').hidden = !has;
+  $('sampleNote').hidden = true;
+  pageCount = Math.max(1, WS.pages.length);
+  pageNo = Math.min(pageNo, pageCount - 1);
+  $('count').textContent = has ? `${pageNo + 1} / ${pageCount}` : '–';
+  $('count').title = has ? `Seite ${pageNo + 1} von ${pageCount}` : 'Kein Arbeitsblatt';
+  $('prevPage').disabled = pageNo === 0;
+  $('nextPage').disabled = pageNo >= pageCount - 1;
+  if (!has) return;
+  const pg = WS.pages[pageNo], cv = $('sheet');
+  sizeSheet(pg.h / pg.w);
+  const ctx = cv.getContext('2d'), f = cv.width / pg.w;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(pg.img, 0, 0, cv.width, cv.height);
+  drawInk(ctx, WS.fields.filter(fl => fl.page === pageNo).flatMap(fieldGlyphs), S, f);
+  wsLayer();
+}
+// Rahmen über den Feldern (zum Antippen, Verschieben, Größe ändern)
+const wsEls = new Map();
+function wsLayer() {
+  const layer = $('wsLayer'), pg = WS.pages[pageNo];
+  const here = WS.fields.filter(fl => fl.page === pageNo);
+  // erkannte Schreibstellen ganz blass hinterlegen (nur die noch freien)
+  const spotsKey = pageNo + ':' + here.map(f => f.id + f.x + f.y + f.w + f.h).join();
+  if (layer.dataset.spots !== spotsKey) {
+    layer.dataset.spots = spotsKey;
+    for (const el of layer.querySelectorAll('.wspot')) el.remove();
+    for (const b of wsSpots(pg)) {
+      const top = b.box ? b.box.y0 : b.lines[0] - b.step * 0.9, bot = b.box ? b.box.y1 : b.lines[b.lines.length - 1] + 0.6;
+      if (here.some(f => f.x < b.x1 && f.x + f.w > b.x0 && f.y < bot && f.y + f.h > top)) continue;
+      const el = document.createElement('div'); el.className = 'wspot';
+      const l = b.box ? b.box.x0 : b.x0, r = b.box ? b.box.x1 : b.x1;
+      Object.assign(el.style, { left: l / pg.w * 100 + '%', top: top / pg.h * 100 + '%', width: (r - l) / pg.w * 100 + '%', height: (bot - top) / pg.h * 100 + '%' });
+      layer.prepend(el);
+    }
+  }
+  for (const [id, el] of wsEls) if (!here.some(fl => fl.id === id)) { el.remove(); wsEls.delete(id); }
+  for (const fl of here) {
+    let el = wsEls.get(fl.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'wf'; el.dataset.id = fl.id;
+      el.innerHTML = '<span class="wf-h" title="Größe ändern"></span>';
+      layer.append(el); wsEls.set(fl.id, el);
+    }
+    Object.assign(el.style, { left: fl.x / pg.w * 100 + '%', top: fl.y / pg.h * 100 + '%', width: fl.w / pg.w * 100 + '%', height: fl.h / pg.h * 100 + '%' });
+    el.classList.toggle('sel', WS.sel === fl.id);
+    el.classList.toggle('empty', !fl.text.trim());
+  }
+}
+function wsSelect(id, focus) {
+  const prev = WS.sel && wsField(WS.sel);
+  if (prev && prev.id !== id && !prev.text.trim()) WS.fields = WS.fields.filter(f => f !== prev);
+  WS.sel = id;
+  const fl = id && wsField(id);
+  wsEditState(fl);
+  if (fl) {
+    $('wsText').value = fl.text;
+    WS.headUpd?.();
+    if (focus) $('wsText').focus({ preventScroll: true });
+  } else $('wsText').blur();
+  wsSave(); renderAll();
+}
+// Das Eingabefeld unter der Vorschau bleibt stehen (sonst springt das Blatt), ist aber ohne gewähltes Feld gesperrt
+function wsEditState(fl) {
+  $('wsText').disabled = !fl;
+  $('wsText').placeholder = fl ? 'Was soll hier stehen?' : 'Tippe zuerst auf eine Stelle im Blatt, an der du schreiben willst.';
+  if (!fl) $('wsText').value = '';
+  for (const id of ['wsSmaller', 'wsBigger', 'wsHead', 'wsDel', 'wsDone', 'wsKiBtn']) $(id).disabled = !fl;
+  // KI-Leiste nur für Felder mit Text, die keine Ankreuzfelder sind
+  $('wsKiBtn').hidden = !!fl && fl.art === 'ankreuzen';
+  if (!fl || WS.undo?.id !== fl?.id) { $('wsKiBar').hidden = true; $('wsKiUndo').hidden = true; $('wsKiMsg').hidden = true; }
+  WS.headUpd?.();
+}
+function wsBind() {
+  const layer = $('wsLayer');
+  const pgMM = () => WS.pages[pageNo];
+  let drag = null, dragged = false;
+  // Tippen auf eine freie Stelle: neues Feld dort anlegen
+  layer.addEventListener('click', e => {
+    if (dragged) { dragged = false; return; }
+    const fe = e.target.closest('.wf');
+    if (fe) { wsSelect(fe.dataset.id, true); return; }
+    const pg = pgMM(), r = layer.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width * pg.w, py = (e.clientY - r.top) / r.height * pg.h;
+    const size = WS.lastSize || 8;
+    // Tippen auf oder knapp über eine erkannte Schreiblinie: Feld genau auf die Linien setzen
+    const spot = wsSpots(pg).find(b => px > b.x0 - 3 && px < b.x1 + 3 && py > b.lines[0] - b.step * 1.1 && py < b.lines[b.lines.length - 1] + 2);
+    let fl;
+    if (spot) {
+      const i = Math.max(0, spot.lines.findIndex(y => py < y + 2));
+      fl = spotField({ ...spot, lines: spot.lines.slice(i) }, pageNo);
+      fl.auto = false;
+    } else {
+      const x = Math.max(0, px - 1), y = Math.max(0, Math.min(pg.h - size, py - size * 0.6));
+      fl = { id: Math.random().toString(36).slice(2, 10), page: pageNo, x, y, w: Math.max(15, Math.min(90, pg.w - x - 6)), h: size, size, text: '', seed: Math.floor(Math.random() * 100000) };
+    }
+    WS.fields.push(fl);
+    wsSelect(fl.id, true);
+  });
+  layer.addEventListener('pointerdown', e => {
+    dragged = false;
+    const fe = e.target.closest('.wf');
+    if (!fe) return;
+    const fl = wsField(fe.dataset.id), r = layer.getBoundingClientRect();
+    drag = { fl, size: !!e.target.closest('.wf-h'), sx: e.clientX, sy: e.clientY, k: pgMM().w / r.width, o: { x: fl.x, y: fl.y, w: fl.w, h: fl.h }, moved: false };
+    fe.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  layer.addEventListener('pointermove', e => {
+    if (!drag || !e.isPrimary) return;
+    const dx = (e.clientX - drag.sx) * drag.k, dy = (e.clientY - drag.sy) * drag.k, { fl, o } = drag, pg = pgMM();
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return;
+    if (!drag.moved) { drag.moved = true; if (WS.sel !== fl.id) wsSelect(fl.id, false); }
+    if (drag.size) {
+      fl.w = Math.max(8, Math.min(pg.w - fl.x, o.w + dx));
+      fl.h = Math.max(fl.size * 0.8, Math.min(pg.h - fl.y, o.h + dy));
+    } else {
+      fl.x = Math.max(-fl.w + 5, Math.min(pg.w - 5, o.x + dx));
+      fl.y = Math.max(0, Math.min(pg.h - 4, o.y + dy));
+    }
+    schedule();
+  });
+  const end = () => { if (drag?.moved) { dragged = true; wsSave(); } drag = null; };
+  // Zwei Finger (Zoomen): angefangenes Verschieben rückgängig machen
+  WS.cancelDrag = () => { if (drag) { Object.assign(drag.fl, drag.o); drag = null; schedule(); } dragged = true; };
+  layer.addEventListener('pointerup', end);
+  layer.addEventListener('pointercancel', end);
+  $('wsText').addEventListener('input', e => { const fl = wsField(WS.sel); if (!fl) return; fl.text = e.target.value; wsSave(); schedule(); });
+  $('wsAuto').onclick = wsAutoFill;
+  $('wsKi').onclick = wsKi;
+  $('wsMe').value = S.wsMe || '';
+  $('wsWish').value = S.wsWish || '';
+  let armedDel = 0;
+  $('wsRemove').onclick = () => {
+    if (Date.now() - armedDel > 3000) { armedDel = Date.now(); $('wsRemove').textContent = 'Wirklich entfernen?'; setTimeout(() => { $('wsRemove').textContent = 'Arbeitsblatt entfernen'; }, 3000); return; }
+    $('wsRemove').textContent = 'Arbeitsblatt entfernen';
+    WS.pages = []; WS.fields = []; WS.sel = null; WS.name = ''; pageNo = 0; wsEditState(null);
+    idb.set('seiten', null); idb.set('felder', []);
+    for (const id of ['wsKiInfo', 'wsAutoInfo', 'wsInfo']) $(id).hidden = true;
+    wsPanel(); renderAll();
+  };
+  $('wsAllPaste').onclick = async () => { try { $('wsAll').value = await navigator.clipboard.readText(); } catch { $('wsAll').focus(); } };
+  $('wsText').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); wsSelect(null); } });
+  const resize = d => () => { const fl = wsField(WS.sel); if (!fl) return; fl.size = Math.max(3, Math.min(25, Math.round((fl.size + d) * 2) / 2)); WS.lastSize = fl.size; fl.h = Math.max(fl.h, fl.size); wsSave(); schedule(); };
+  $('wsSmaller').onclick = resize(-0.5);
+  $('wsBigger').onclick = resize(0.5);
+  keepFocus($('wsHead'));
+  $('wsHead').onclick = () => toggleHeading($('wsText'));
+  WS.headUpd = headState($('wsText'), $('wsHead'));
+  $('wsKiBtn').onclick = () => { $('wsKiBar').hidden = !$('wsKiBar').hidden; $('wsKiBtn').setAttribute('aria-expanded', !$('wsKiBar').hidden); };
+  for (const b of $('wsKiBar').querySelectorAll('[data-redo]')) b.onclick = () => wsKiRedo(b.dataset.redo);
+  $('wsKiUndo').onclick = () => { const fl = WS.undo && wsField(WS.undo.id); if (!fl) return; fl.text = WS.undo.text; $('wsText').value = fl.text; WS.undo = null; $('wsKiUndo').hidden = true; wsSave(); schedule(); };
+  $('wsDel').onclick = () => { WS.fields = WS.fields.filter(f => f.id !== WS.sel); wsSelect(null); };
+  $('wsDone').onclick = () => wsSelect(null);
+  for (const id of ['wsFile', 'wsFile2']) $(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; wsUpload(f); };
+  // Am Computer: Datei auf die Vorschau ziehen
+  $('desk').addEventListener('dragover', e => { if (S.mode === 'blatt') e.preventDefault(); });
+  $('desk').addEventListener('drop', e => { if (S.mode !== 'blatt') return; e.preventDefault(); wsUpload(e.dataTransfer.files[0]); });
+  let armed = 0;
+  $('wsClear').onclick = () => {
+    if (Date.now() - armed > 3000) { armed = Date.now(); $('wsClear').textContent = 'Wirklich alle Felder löschen?'; setTimeout(() => { $('wsClear').textContent = 'Alle Felder löschen'; }, 3000); return; }
+    WS.fields = []; WS.sel = null; wsEditState(null); $('wsClear').textContent = 'Alle Felder löschen'; wsSave(); renderAll();
+  };
+  for (const b of $('mode').children) b.onclick = () => setMode(b.dataset.m);
+}
+function wsPanel() {
+  const has = WS.pages.length > 0;
+  $('wsLoaded').hidden = !has;
+  if (has) $('wsName').textContent = `${WS.name} · ${WS.pages.length} ${WS.pages.length === 1 ? 'Seite' : 'Seiten'}`;
+}
+function setMode(m) {
+  S.mode = 'text'; // Arbeitsblätter nur in der neuen Version
+  const blatt = S.mode === 'blatt';
+  for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.m === S.mode);
+  $('gen').classList.toggle('blatt', blatt);
+  zoomF = 1;
+  $('tabs').querySelector('[data-tab=paper]').hidden = blatt;
+  $('tabs').querySelector('[data-tab=text]').textContent = blatt ? 'Blatt' : 'Text';
+  $('size').closest('.sl').hidden = blatt;
+  $('wsLayer').hidden = !blatt;
+  if (!blatt) { $('sheetWrap').hidden = false; $('wsEmpty').hidden = true; $('wsEdit').hidden = true; if (WS.sel) wsSelect(null); }
+  wsEditState(WS.sel && wsField(WS.sel));
+  $('withPaperLabel').textContent = blatt ? 'Arbeitsblatt mit ins PDF (aus: nur deine Schrift, z. B. zum Bedrucken des echten Blatts)' : 'Papier mit ins PDF';
+  const cur = $('tabs').querySelector('[aria-selected=true]')?.dataset.tab;
+  showTab(blatt && cur === 'paper' ? 'text' : cur || 'text', true);
+  wsPanel();
+  pageNo = 0;
+  schedule();
+}
+// Export-Hilfen für das Arbeitsblatt
+async function wsBackgrounds() {
+  return Promise.all(WS.pages.map(async p => ({ w: p.w, h: p.h, iw: p.iw, ih: p.ih, jpeg: new Uint8Array(await p.blob.arrayBuffer()) })));
+}
+function wsRender(cv, i) {
+  const pg = WS.pages[i], ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(pg.img, 0, 0, cv.width, cv.height);
+  drawInk(ctx, WS.fields.filter(fl => fl.page === i).flatMap(fieldGlyphs), S, cv.width / pg.w);
+}
+function wsNeedSheet() {
+  if (WS.pages.length) return false;
+  status('Lade zuerst ein Arbeitsblatt hoch (Reiter <b>Blatt</b>).');
+  return true;
+}
+
+// ---------- Eigene Handschrift aufnehmen ----------
+const CHARS = [...'abcdefghijklmnopqrstuvwxyzäöüßABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789.,;:!?-()"\'/+=%&'];
+const rec = { i: 0, strokes: [], cur: null, xhPx: 1, base: 1 };
+function padSize() {
+  const cv = $('pad'), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientWidth / 2 * dpr);
+  rec.xhPx = Math.min(cv.height / 3.6, cv.width / 6); rec.base = cv.height * 0.64;
+}
+function padDraw() {
+  const cv = $('pad'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height, u = rec.xhPx / 100;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  // Wie im Schreibheft: Hilfslinien und das Zeichen ganz blass als Vorlage
+  const line = (y, col, dash, w = 1) => {
+    ctx.setLineDash(dash || []); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, W / 600) * w;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  };
+  ctx.fillStyle = 'rgba(58,91,217,.05)'; ctx.fillRect(0, rec.base - rec.xhPx, W, rec.xhPx);
+  line(rec.base - 1.65 * rec.xhPx, '#d5d9e6', [W / 90, W / 110]);
+  line(rec.base - rec.xhPx, '#b7c3ee');
+  line(rec.base, '#3a5bd9', null, 1.6);
+  line(rec.base + 0.85 * rec.xhPx, '#d5d9e6', [W / 90, W / 110]);
+  ctx.setLineDash([]);
+  const ch = CHARS[rec.i];
+  ctx.font = `${Math.round(rec.xhPx / 0.53)}px -apple-system, "Segoe UI", system-ui, sans-serif`;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = 'rgba(20,24,58,.09)'; ctx.fillText(ch, W * 0.08, rec.base);
+  ctx.strokeStyle = '#14183a'; ctx.lineWidth = W / 170; ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const s of rec.strokes) { const pts = s.map(([x, y]) => [x * u, rec.base + y * u]); if (pts.length === 1) pts.push([pts[0][0] + 1, pts[0][1]]); trace(ctx, pts, 1); }
+  ctx.stroke();
+}
+function recLoadChar() {
+  const ch = CHARS[rec.i];
+  $('cur').textContent = ch === ' ' ? 'Leerzeichen' : ch;
+  const done = CHARS.filter(c => own[c]).length;
+  $('recStep').textContent = `Zeichen ${rec.i + 1} von ${CHARS.length}`;
+  $('recBar').style.width = (done / CHARS.length * 100) + '%';
+  recPreview();
+  const g = own[ch];
+  rec.strokes = g ? g.slice(1).map(s => { const p = []; for (let i = 0; i < s.length; i += 2) p.push([s[i] + 150, s[i + 1]]); return p; }) : [];
+  padDraw();
+  $('charGrid').innerHTML = CHARS.map((c, i) => `<button type="button" data-i="${i}" class="${own[c] ? 'done' : ''}${i === rec.i ? ' now' : ''}">${esc(c)}</button>`).join('');
+  $('recCount').textContent = `${done} von ${CHARS.length}`;
+}
+// Vorschau: ein Satz in der bisher aufgenommenen Schrift (fehlende Zeichen aus der Ersatzschrift)
+function recPreview() {
+  const cv = $('recPrevw');
+  if (cv) sample(cv, 'own', getComputedStyle($('rec')).color, 'Hallo, so schreibe ich!');
+}
+function recCommit() {
+  const ch = CHARS[rec.i];
+  const st = rec.strokes.filter(s => s.length);
+  if (!st.length) { delete own[ch]; store.set('schriftlytest.schrift', own); return; }
+  let minX = Infinity, maxX = -Infinity;
+  for (const s of st) for (const [x] of s) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); }
+  const g = [Math.round(Math.max(maxX - minX, 20) + 22)];
+  for (const s of st) {
+    const flat = [];
+    let last = null;
+    for (const [x, y] of s) {
+      if (last && Math.hypot(x - last[0], y - last[1]) < 1.5) continue;
+      flat.push(Math.round(x - minX + 8), Math.round(y)); last = [x, y];
+    }
+    if (flat.length === 2) flat.push(flat[0] + 1, flat[1]);
+    g.push(flat);
+  }
+  own[ch] = g;
+  store.set('schriftlytest.schrift', own);
+}
+function openRecorder() {
+  $('rec').classList.add('open');
+  rec.i = Math.max(0, CHARS.findIndex(c => !own[c]));
+  requestAnimationFrame(() => { padSize(); recLoadChar(); });
+}
+function recBind() {
+  const cv = $('pad');
+  const at = e => { const r = cv.getBoundingClientRect(), u = rec.xhPx / 100; return [((e.clientX - r.left) * cv.width / r.width) / u, ((e.clientY - r.top) * cv.height / r.height - rec.base) / u]; };
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); rec.cur = [at(e)]; rec.strokes.push(rec.cur); padDraw(); e.preventDefault(); });
+  cv.addEventListener('pointermove', e => {
+    if (!rec.cur) return;
+    for (const ev of e.getCoalescedEvents?.() || [e]) rec.cur.push(at(ev));
+    padDraw();
+  });
+  const up = () => { if (rec.cur) { rec.cur = null; recCommit(); recPreview(); } };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  $('recNext').onclick = () => { recCommit(); rec.i = (rec.i + 1) % CHARS.length; recLoadChar(); };
+  $('recPrev').onclick = () => { recCommit(); rec.i = (rec.i - 1 + CHARS.length) % CHARS.length; recLoadChar(); };
+  $('recClear').onclick = () => { rec.strokes = []; recCommit(); recLoadChar(); };
+  $('charGrid').onclick = e => { const b = e.target.closest('button'); if (!b) return; recCommit(); rec.i = +b.dataset.i; recLoadChar(); };
+  $('recClose').onclick = () => {
+    recCommit();
+    $('rec').classList.remove('open');
+    if (Object.keys(own).length) S.font = 'own';
+    fontList(); schedule(); renderDemos();
+  };
+  $('recSave').onclick = async () => {
+    recCommit();
+    const r = await saveFile('Meine Handschrift.json', new Blob([JSON.stringify(own)], { type: 'application/json' }));
+    $('recSave').textContent = r.ok ? 'Gesichert ✓' : 'Nicht gesichert';
+    setTimeout(() => { $('recSave').textContent = 'Schrift sichern'; }, 2500);
+  };
+  $('recLoad').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file || file.size > 5e6) return;
+    try {
+      const o = validOwn(JSON.parse(await file.text()));
+      if (!o || !Object.keys(o).length) return;
+      own = o; store.set('schriftlytest.schrift', own); rec.i = 0; recLoadChar();
+    } catch { }
+  };
+  let armed = 0;
+  $('recWipe').onclick = () => {
+    if (Date.now() - armed > 3000) { armed = Date.now(); $('recWipe').textContent = 'Wirklich alles löschen?'; setTimeout(() => { $('recWipe').textContent = 'Alles löschen'; }, 3000); return; }
+    own = {}; store.set('schriftlytest.schrift', own); rec.strokes = []; recLoadChar(); $('recWipe').textContent = 'Alles löschen';
+  };
+  new ResizeObserver(() => { if ($('rec').classList.contains('open')) { padSize(); padDraw(); } }).observe(cv);
+}
+
+// ---------- Bilder auf der Startseite (mit der echten Schrift gezeichnet) ----------
+const HERO = `Liebe Mia,
+
+danke für deine Karte! Am Samstag bringe ich die Lernzettel für Bio mit. Ich habe alles noch einmal zusammengefasst:
+
+Die Zelle ist die kleinste Einheit des Lebens. Der Zellkern steuert alle Vorgänge, die Mitochondrien liefern Energie.
+
+Bis bald, deine Lea`;
+function demoOpts(o) { return { ...DEF, seed: 3, ...o }; }
+function wordBox(page, from, to) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const g of page.slice(from, to)) for (const s of g) for (const [x, y] of s) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return [x0, y0, x1, y1];
+}
+function handText(ctx, text, font, x, base, sc, color, width) {
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const ch of text) {
+    if (ch === ' ') { x += 70 * sc; continue; }
+    const g = glyph(ch, font);
+    if (!g) { x += 60 * sc; continue; }
+    for (const s of g.slice(1)) {
+      const pts = []; for (let i = 0; i < s.length; i += 2) pts.push([x + s[i] * sc, base + s[i + 1] * sc]);
+      if (pts.length === 1) pts.push([pts[0][0] + 1, pts[0][1]]);
+      trace(ctx, pts, 1);
+    }
+    x += g[0] * sc;
+  }
+  ctx.stroke();
+}
+function textWidth(text, font) { let w = 0; for (const ch of text) w += ch === ' ' ? 70 : glyph(ch, font)?.[0] ?? 60; return w; }
+function renderDemos() {
+  if (!F) return;
+  // Bilder auf der Startseite immer in A4
+  useFormat('a4');
+  try { drawDemos(); } finally { useFormat(S.format, S.quer); }
+}
+function drawDemos() {
+  const hero = $('heroCanvas');
+  if (hero) { const o = demoOpts({ text: HERO, font: 'r_a', paper: 'breit', size: 44 }); renderPage(hero, layout(o)[0], o); }
+  const gn = $('gnCanvas');
+  if (gn) {
+    const o = demoOpts({ text: 'Dieser Satz ist radierbar.', font: 'r_c', paper: 'kariert', size: 62, seed: 5 });
+    const page = layout(o)[0], ctx = gn.getContext('2d');
+    const all = wordBox(page, 0, page.length), f = gn.width / (all[2] - all[0] + 24);
+    ctx.save(); ctx.translate(-(all[0] - 12) * f, -(all[1] - 14) * f);
+    drawPaper(ctx, o, f); drawInk(ctx, page, o, f);
+    const [x0, y0, x1, y1] = wordBox(page, 13, 22), p = 2.2;
+    ctx.setLineDash([f * 1.2, f * 0.9]); ctx.strokeStyle = '#4a90e2'; ctx.lineWidth = f * 0.35;
+    ctx.beginPath(); ctx.roundRect((x0 - p) * f, (y0 - p) * f, (x1 - x0 + 2 * p) * f, (y1 - y0 + 2 * p) * f, f * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    const label = 'Radieren · Lasso · Farbe', fs = f * 2.6;
+    ctx.font = `600 ${fs}px -apple-system, system-ui, sans-serif`;
+    const tw = ctx.measureText(label).width, bx = (x0 - p) * f, by = (y1 + p + 2.5) * f;
+    ctx.fillStyle = '#1c1c1e'; ctx.beginPath(); ctx.roundRect(bx, by, tw + fs * 1.6, fs * 2, fs * 0.5); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(label, bx + fs * 0.8, by + fs * 1.35);
+    ctx.restore();
+  }
+  const ownC = $('ownCanvas');
+  if (ownC) {
+    const ctx = ownC.getContext('2d'), W = ownC.width, H = ownC.height, xh = H / 4.2, base = H * 0.62;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    const line = (y, c, dash) => { ctx.setLineDash(dash || []); ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); };
+    line(base - 1.65 * xh, '#c9cee0', [14, 11]); line(base - xh, '#8fa3e6'); line(base, '#3a5bd9'); line(base + 0.85 * xh, '#c9cee0', [14, 11]);
+    ctx.setLineDash([]);
+    const font = Object.keys(own).length > 8 ? 'own' : 'schreib', txt = 'Meine Schrift';
+    const sc = Math.min(xh / 100 * 1.25, (W * 0.86) / textWidth(txt, font));
+    handText(ctx, txt, font, W * 0.07, base, sc, '#14183a', W / 160);
+  }
+  for (const cv of document.querySelectorAll('canvas.hw')) {
+    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, font = cv.dataset.font || 'r_a', txt = cv.dataset.text;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#d0d2d3';
+    for (const y of [H * 0.38, H * 0.68]) ctx.fillRect(0, y, W, 2);
+    const sc = Math.min(0.5, (W * 0.84) / textWidth(txt, font));
+    handText(ctx, txt, font, (W - textWidth(txt, font) * sc) / 2, H * 0.68, sc, '#1f3a9e', 4.5);
+  }
+}
+
+// ---------- Unterseiten (Impressum, Datenschutz) ----------
+function route() {
+  const h = location.hash.slice(1), legal = h === 'impressum' || h === 'datenschutz';
+  const wasLegal = $('site').hidden;
+  $('site').hidden = legal;
+  for (const id of ['impressum', 'datenschutz']) $(id).classList.toggle('show', h === id);
+  if (legal) scrollTo(0, 0);
+  else if (wasLegal) { const el = h && document.getElementById(h); el ? el.scrollIntoView() : scrollTo(0, 0); schedule(); }
+}
+
+// ---------- Start ----------
+async function start() {
+  bind();
+  recBind();
+  wsBind();
+  setMode(S.mode);
+  $('exportFromFine').onclick = () => $('openExport').click();
+  $('openExport').onclick = () => { $('status').classList.remove('show'); $('exportVeil').classList.add('open'); };
+  $('closeExport').onclick = () => $('exportVeil').classList.remove('open');
+  $('exportVeil').onclick = e => { if (e.target === $('exportVeil')) $('exportVeil').classList.remove('open'); };
+  addEventListener('keydown', e => { if (e.key === 'Escape') { if (WS.sel && !$('exportVeil').classList.contains('open') && !$('rec').classList.contains('open')) wsSelect(null); $('exportVeil').classList.remove('open'); if ($('rec').classList.contains('open')) $('recClose').click(); } });
+  $('ownCta').onclick = openRecorder;
+  addEventListener('hashchange', route); route();
+  $('xGn').onclick = e => run(e.currentTarget, exportGoodnotes);
+  $('xPdf').onclick = e => run(e.currentTarget, exportPdf);
+  $('xPng').onclick = e => run(e.currentTarget, exportPng);
+  const restored = wsRestore();
+  try { F = await (await fetch('fonts.json?v=3')).json(); }
+  catch { $('count').textContent = 'Schriften fehlen – Seite neu laden'; return; }
+  await restored;
+  wsPanel();
+  fontList();
+  renderAll();
+  renderDemos();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', fontList);
+  new MutationObserver(fontList).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+}
+// ---------- Hell / dunkel ----------
+(function themeBind() {
+  const btn = $('themeBtn'), menu = $('themeMenu'), root = document.documentElement, KEY = 'schriftlytest.theme';
+  if (!btn) return;
+  const icons = Object.fromEntries([...menu.querySelectorAll('[data-th]')].map(b => [b.dataset.th, b.querySelector('svg').outerHTML]));
+  const cur = () => root.dataset.theme || 'auto';
+  const show = () => {
+    btn.innerHTML = icons[cur()];
+    for (const b of menu.querySelectorAll('[data-th]')) b.setAttribute('aria-pressed', b.dataset.th === cur());
+  };
+  const open = v => { menu.hidden = !v; btn.setAttribute('aria-expanded', v); };
+  btn.onclick = e => { e.stopPropagation(); open(menu.hidden); };
+  for (const b of menu.querySelectorAll('[data-th]')) b.onclick = () => {
+    const t = b.dataset.th;
+    if (t === 'auto') delete root.dataset.theme; else root.dataset.theme = t;
+    try { t === 'auto' ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, t); } catch {}
+    show(); open(false);
+  };
+  document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) open(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+  show();
+})();
+
+window.Schriftly = { layout: o => layout({ ...S, ...o }), buildPdf, GN, S, WS };
+start();
+}

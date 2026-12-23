@@ -84,9 +84,18 @@ function validOwn(o) {
   for (const [ch, g] of Object.entries(o)) {
     if ([...ch].length !== 1 || !Array.isArray(g) || typeof g[0] !== 'number' || g.length > 60) continue;
     const strokes = g.slice(1).filter(s => Array.isArray(s) && s.length >= 2 && s.length <= 4000 && s.every(Number.isFinite));
-    out[ch] = ohneKleckse([g[0], ...strokes]);
+    out[ch] = duenner(ohneKleckse([g[0], ...strokes]));
   }
   return out;
+}
+// Der Stift liefert viel mehr Punkte als nötig (rund 3-mal so viele wie die fertigen Schriften): dichte Punkte auslassen
+function duenner(g) {
+  return [g[0], ...g.slice(1).map(s => {
+    const out = [s[0], s[1]], n = s.length, weg = i => Math.hypot(s[i] - out[out.length - 2], s[i + 1] - out[out.length - 1]);
+    for (let i = 2; i < n; i += 2) if (weg(i) >= (i === n - 2 ? 1.5 : 4)) out.push(s[i], s[i + 1]);
+    if (out.length === 2) out.push(s[0] + 1, s[1]);
+    return out;
+  })];
 }
 // Winzige Punkte weit neben dem Buchstaben (Handballen, Finger) weglassen, sonst entsteht mitten im Wort eine Lücke
 function ohneKleckse(g) {
@@ -291,9 +300,14 @@ function drawPaper(ctx, o, f, lines = true) {
 }
 function drawInk(ctx, page, o, f) {
   ctx.strokeStyle = o.ink; ctx.lineWidth = o.pen * f; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // In kleinen Stücken zeichnen: Safari auf dem iPad lässt einen riesigen Strich über die ganze Seite einfach weg (dann bleibt das alte Bild stehen)
+  let n = 0;
   ctx.beginPath();
-  for (const g of page) for (const s of g) trace(ctx, s, f);
-  ctx.stroke();
+  for (const g of page) {
+    for (const s of g) { trace(ctx, s, f); n += s.length; }
+    if (n > 1500) { ctx.stroke(); ctx.beginPath(); n = 0; }
+  }
+  if (n) ctx.stroke();
 }
 function renderPage(canvas, page, o, withPaper = true) {
   const f = canvas.width / PW, ctx = canvas.getContext('2d');
@@ -1985,7 +1999,7 @@ function recCommit() {
     if (flat.length === 2) flat.push(flat[0] + 1, flat[1]);
     g.push(flat);
   }
-  const neu = ohneKleckse(g);
+  const neu = duenner(ohneKleckse(g));
   if (JSON.stringify(own[ch]) === JSON.stringify(neu)) return;
   own[ch] = neu; S.font = 'own'; // wer schreibt, will die eigene Schrift auch sehen
   ownChanged([ch]); store.set('schriftlytest.v2', S);

@@ -429,12 +429,11 @@ details.autobox[open] summary{margin-bottom:8px}
 .erase b{color:var(--ink);font-weight:700}
 .vn-b{position:relative}
 #vnHand{display:block;width:100%;height:100%}
-#hwWord.wipe path:not(:last-child){animation:rubout .06s linear var(--e) both}
+#vnHand.wipe path{animation:rubout .06s linear var(--e) both}
 @keyframes rubout{from{opacity:1;stroke-dashoffset:0}to{opacity:0;stroke-dashoffset:0}}
-.hw{position:relative;display:inline-block}
-.rub{position:absolute;left:0;top:48%;width:.75em;height:.75em;margin:-.38em 0 0 -.38em;border-radius:50%;border:1.5px solid #8e8e93;background:rgba(142,142,147,.16);opacity:0;pointer-events:none}
+.rub{position:absolute;left:0;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:1.5px solid #8e8e93;background:rgba(142,142,147,.16);opacity:0;pointer-events:none}
 .rub.go{animation:rub 1.6s linear}
-@keyframes rub{0%{opacity:1;left:0;transform:none}12%{transform:translateY(-.35em)}25%{transform:translateY(.35em)}37%{transform:translateY(-.35em)}50%{transform:translateY(.35em)}62%{transform:translateY(-.35em)}75%{transform:translateY(.35em)}87%{transform:translateY(-.25em)}100%{opacity:1;left:100%;transform:none}}
+@keyframes rub{0%{opacity:1;left:0;transform:none}12%{transform:translateY(-11px)}25%{transform:translateY(10px)}37%{transform:translateY(-11px)}50%{transform:translateY(10px)}62%{transform:translateY(-11px)}75%{transform:translateY(10px)}87%{transform:translateY(-8px)}100%{opacity:1;left:100%;transform:none}}
 .xt small.rad{color:var(--ink);font-weight:650}
 .gen.leer .tabs,.gen.leer .pvbar{display:none}
 .wst{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}
@@ -476,8 +475,9 @@ details.autobox[open] summary{margin-bottom:8px}
 </style>
 <section id="generator" aria-label="Generator">
   <div class="ehead">
-    <h1>Getippter Text wird <span class="hw"><span id="hwWord">Handschrift.</span><span class="rub" id="vnRub"></span></span></h1>
-    <p class="erase">In GoodNotes jede Schrift <b>wegradierbar</b></p>
+    <h1>Getippter Text wird <span class="hw" id="hwWord">Handschrift.</span></h1>
+    <p class="erase">Jede Schrift kannst du in GoodNotes <b>wegradieren</b>.</p>
+    <div class="vn" aria-hidden="true"><span class="vn-a">Ich lerne Mathe.</span><span class="vn-arrow">→</span><span class="vn-b"><span id="vnHand"></span><span class="rub" id="vnRub"></span></span></div>
     <div class="mode" id="mode" role="group" aria-label="Was möchtest du machen?">
       <button type="button" data-m="text" aria-pressed="true"><span class="ep" id="epText" aria-hidden="true"></span><span><b>Text schreiben</b><small>Tippen oder einfügen</small></span></button>
       <button type="button" data-m="blatt" aria-pressed="false"><span class="ep" id="epBlatt" aria-hidden="true"></span><span><b>Arbeitsblatt ausfüllen</b><small>PDF oder Foto · mit KI</small></span></button>
@@ -864,7 +864,7 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
   </div>
 </div>
 
-<script src="app.js?v=43"></script>
+<script src="app.js?v=42"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

@@ -2232,26 +2232,30 @@ function modePapers() {
 }
 let heroFont = null, heroRun = 0;
 function heroHand() {
-  const w = $('hwWord'), rub = $('vnRub');
+  const w = $('hwWord'), v = $('vnHand');
   if (!F || !w || heroFont === S.font) return;
+  const first = heroFont === null;
   heroFont = S.font;
   modePapers();
-  // „Handschrift.“ schreiben, zweimal wegradieren und neu schreiben: zeigt, dass jede Schrift radierbar ist
-  const run = ++heroRun, later = (s, f) => setTimeout(() => { if (run === heroRun) f(); }, s * 1000);
-  const write = (lead, left, again) => {
-    w.classList.remove('wipe'); rub.classList.remove('go');
-    const h = handSvg('Handschrift.', S.font, { k: 0.52, sw: 8, underline: true, lead });
+  let lead = 0;
+  if (first) {
+    const h = handSvg('Handschrift.', 'r_a', { k: 0.52, sw: 8, underline: true, lead: 0.15 });
     w.innerHTML = '<span class="sr">Handschrift.</span>' + h.html;
-    const paths = [...w.querySelectorAll('path')], line = paths.pop();
-    if (again) { line.style.setProperty('--d', '0s'); line.style.setProperty('--t', '.01s'); } // der Strich darunter bleibt stehen
+    lead = h.end + 0.25;
+  }
+  // Schreiben, zweimal wegradieren und neu schreiben: zeigt, dass jede Schrift radierbar ist
+  const run = ++heroRun, rub = $('vnRub'), later = (s, f) => setTimeout(() => { if (run === heroRun) f(); }, s * 1000);
+  const write = (lead, left) => {
+    v.classList.remove('wipe'); rub.classList.remove('go');
+    const h = handSvg('Ich lerne Mathe.', S.font, { sw: 7, lead, speed: 3200, fit: true });
+    v.innerHTML = h.html;
     if (left && !matchMedia('(prefers-reduced-motion:reduce)').matches) later(h.end + 1.2, () => {
       // Jeder Strich verschwindet, sobald der Radierer bei ihm ankommt (wie der Strich-Radierer in GoodNotes)
-      const box = w.parentElement.getBoundingClientRect();
-      for (const p of paths) { const r = p.getBoundingClientRect(); p.style.setProperty('--e', Math.max(0, (r.left + r.width / 2 - box.left) / box.width * 1.6).toFixed(2) + 's'); }
-      w.classList.add('wipe'); rub.classList.add('go'); later(2.2, () => write(0.1, left - 1, true));
-    });
+      const box = v.parentElement.getBoundingClientRect();
+      for (const p of v.querySelectorAll('path')) { const r = p.getBoundingClientRect(); p.style.setProperty('--e', Math.max(0, (r.left + r.width / 2 - box.left) / box.width * 1.6).toFixed(2) + 's'); }
+      v.classList.add('wipe'); rub.classList.add('go'); later(2.2, () => write(0.1, left - 1)); });
   };
-  write(0.15, 2);
+  write(lead, 2);
 }
 function textWidth(text, font) { let w = 0; for (const ch of text) w += ch === ' ' ? 70 : glyph(ch, font)?.[0] ?? 60; return w; }
 function renderDemos() {

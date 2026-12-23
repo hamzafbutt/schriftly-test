@@ -1283,7 +1283,7 @@ async function photoPage(file, raw) {
 let wsLastPhoto = null;
 async function wsUpload(file, raw = false) {
   if (!file) return;
-  const info = $('wsInfo'), say = t => { info.textContent = t; info.hidden = !t; };
+  const info = $('wsInfo'), say = t => { for (const el of [info, $('wsInfo2')]) { el.textContent = t; el.hidden = !t; } };
   const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   if (!pdf && !/^image\//.test(file.type) && !/\.(jpe?g|png|heic|heif|webp|gif)$/i.test(file.name)) return say('Bitte ein PDF oder ein Foto wählen.');
   say('Arbeitsblatt wird geladen …');
@@ -1292,6 +1292,7 @@ async function wsUpload(file, raw = false) {
     wsLastPhoto = pdf ? null : file;
     if (!r.pages.length) return say('In diesem PDF sind keine Seiten.');
     WS.name = file.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 40) || 'Arbeitsblatt';
+    $('wsKiInfo').hidden = $('wsKiSave').hidden = $('wsAutoInfo').hidden = true;
     WS.pages = r.pages; WS.fields = []; WS.sel = null; pageNo = 0; wsEditState(null); histReset('blatt');
     idb.set('seiten', { name: WS.name, pages: WS.pages.map(({ img, ...p }) => p) });
     idb.set('felder', []);
@@ -1555,7 +1556,7 @@ async function wsKi() {
   const wish = $('wsWish').value.trim();
   S.wsMe = name; S.wsWish = wish; store.set('schriftlytest.v2', S);
   const datum = new Date().toLocaleDateString('de-DE');
-  btn.disabled = true;
+  btn.disabled = true; $('wsKiSave').hidden = true;
   const filled = [];
   let fehler = '', alle = 0, ki = '';
   try {
@@ -1593,6 +1594,7 @@ async function wsKi() {
   WS.sel = null; wsEditState(null); wsSave();
   pageNo = filled[0][0];
   say(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? fehler + ' ' : '') + (ki === 'llama' ? 'Gemini war gerade nicht verfügbar, darum hat die einfache KI ausgefüllt. ' : '') + '<b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.');
+  $('wsKiSave').hidden = false;
   renderAll();
 }
 
@@ -1651,7 +1653,8 @@ function renderWs() {
   const has = WS.pages.length > 0;
   $('sheetWrap').hidden = !has;
   $('wsEmpty').hidden = has;
-  $('wsEdit').hidden = !has;
+  $('wsEdit').hidden = !has || !wsField(WS.sel);
+  $('wsHint').hidden = !has;
   $('sampleNote').hidden = true;
   pageCount = Math.max(1, WS.pages.length);
   pageNo = Math.min(pageNo, pageCount - 1);
@@ -1714,11 +1717,27 @@ function wsSelect(id, focus) {
     if (focus) $('wsText').focus({ preventScroll: true });
   } else $('wsText').blur();
   wsSave(); renderAll();
+  if (fl) wsReveal(fl);
 }
-// Das Eingabefeld unter der Vorschau bleibt stehen (sonst springt das Blatt), ist aber ohne gewähltes Feld gesperrt
+// Das Eingabefeld liegt unten über der Vorschau (das Blatt behält so seine Größe) und erscheint nur bei gewähltem Feld.
+// Verdeckt es das Feld, wird das Blatt gerade so weit hochgeschoben, dass man das Feld sieht.
+// Es dockt am unteren Rand des sichtbaren Bereichs an, auch über der Bildschirmtastatur.
+function wsDock() {
+  if ($('wsEdit').hidden) return;
+  const r = document.querySelector('.preview').getBoundingClientRect(), v = window.visualViewport;
+  const seen = v ? v.offsetTop + v.height : innerHeight;
+  $('wsEdit').style.bottom = Math.max(0, Math.min(r.bottom - seen, r.height - $('wsEdit').offsetHeight - 70)) + 'px';
+}
+function wsReveal(fl) {
+  wsDock();
+  const d = $('desk'), wrap = $('sheetWrap').getBoundingClientRect(), pg = WS.pages[fl.page];
+  d.style.paddingBottom = $('wsEdit').offsetHeight + parseFloat($('wsEdit').style.bottom || 0) + 24 + 'px';
+  const bottom = wrap.top + (fl.y + fl.h) / pg.h * wrap.height, free = $('wsEdit').getBoundingClientRect().top - 16;
+  if (bottom > free) d.scrollTop += bottom - free;
+}
 function wsEditState(fl) {
   $('wsText').disabled = !fl;
-  $('wsText').placeholder = fl ? 'Was soll hier stehen?' : 'Tippe zuerst auf eine Stelle im Blatt, an der du schreiben willst.';
+  $('wsEdit').hidden = !fl; if (!fl) $('desk').style.paddingBottom = '';
   if (!fl) $('wsText').value = '';
   for (const id of ['wsSmaller', 'wsBigger', 'wsHead', 'wsDel', 'wsDone', 'wsKiBtn']) $(id).disabled = !fl;
   // KI-Leiste nur für Felder mit Text, die keine Ankreuzfelder sind
@@ -1783,6 +1802,9 @@ function wsBind() {
   $('wsText').addEventListener('input', e => { const fl = wsField(WS.sel); if (!fl) return; fl.text = e.target.value; wsSave(); schedule(); });
   $('wsAuto').onclick = wsAutoFill;
   $('wsKi').onclick = wsKi;
+  addEventListener('scroll', wsDock, { passive: true });
+  window.visualViewport?.addEventListener('resize', () => { const fl = wsField(WS.sel); if (fl && !$('wsEdit').hidden) wsReveal(fl); });
+  $('wsKiSave').onclick = () => $('openExport').click();
   $('wsMe').value = S.wsMe || '';
   $('wsWish').value = S.wsWish || '';
   let armedDel = 0;
@@ -1791,7 +1813,7 @@ function wsBind() {
     $('wsRemove').textContent = 'Arbeitsblatt entfernen';
     WS.pages = []; WS.fields = []; WS.sel = null; WS.name = ''; pageNo = 0; wsEditState(null); histReset('blatt');
     idb.set('seiten', null); idb.set('felder', []);
-    for (const id of ['wsKiInfo', 'wsAutoInfo', 'wsInfo']) $(id).hidden = true;
+    for (const id of ['wsKiInfo', 'wsKiSave', 'wsAutoInfo', 'wsInfo', 'wsInfo2']) $(id).hidden = true;
     wsPanel(); renderAll();
   };
   $('wsAllPaste').onclick = async () => { try { $('wsAll').value = await navigator.clipboard.readText(); } catch { $('wsAll').focus(); } };
@@ -1820,8 +1842,12 @@ function wsBind() {
 }
 function wsPanel() {
   const has = WS.pages.length > 0;
-  $('wsLoaded').hidden = !has;
-  if (has) $('wsName').textContent = `${WS.name} · ${WS.pages.length} ${WS.pages.length === 1 ? 'Seite' : 'Seiten'}`;
+  $('wsLoaded').hidden = !has; $('wsStart').hidden = has;
+  // Ohne Blatt nur Hochladen und die drei Schritte zeigen
+  const leer = S.mode === 'blatt' && !has;
+  $('gen').classList.toggle('leer', leer);
+  if (leer) showTab('text', true);
+  if (has) { $('wsName').textContent = WS.name; $('wsCount').textContent = `${WS.pages.length} ${WS.pages.length === 1 ? 'Seite' : 'Seiten'}`; }
 }
 function setMode(m) {
   S.mode = m === 'blatt' ? 'blatt' : 'text';
@@ -1833,7 +1859,7 @@ function setMode(m) {
   $('tabs').querySelector('[data-tab=text]').textContent = blatt ? 'Blatt' : 'Text';
   $('size').closest('.sl').hidden = blatt;
   $('wsLayer').hidden = !blatt;
-  if (!blatt) { $('sheetWrap').hidden = false; $('wsEmpty').hidden = true; $('wsEdit').hidden = true; if (WS.sel) wsSelect(null); }
+  if (!blatt) { $('sheetWrap').hidden = false; $('wsEmpty').hidden = true; $('wsEdit').hidden = true; $('wsHint').hidden = true; if (WS.sel) wsSelect(null); }
   wsEditState(WS.sel && wsField(WS.sel));
   $('withPaperLabel').textContent = blatt ? 'Arbeitsblatt mit ins PDF (aus: nur deine Schrift, z. B. zum Bedrucken des echten Blatts)' : 'Papier mit ins PDF';
   const cur = $('tabs').querySelector('[aria-selected=true]')?.dataset.tab;
@@ -2188,7 +2214,7 @@ function handSvg(text, font, { lead = 0, k = 0.5, sw = 8, underline = false, spe
   const html = `<svg aria-hidden="true" viewBox="${r(-p)} ${r(minY - p)} ${r(x + 2 * p)} ${r(vh)}" ${fit ? '' : `style="height:${(vh / 100 * k).toFixed(3)}em;vertical-align:${(-(maxY + p) / 100 * k).toFixed(3)}em"`} stroke-width="${sw}">${out}</svg>`;
   return { html, end: t };
 }
-let heroFont = null;
+let heroFont = null, heroRun = 0;
 function heroHand() {
   const w = $('hwWord'), v = $('vnHand');
   if (!F || !w || heroFont === S.font) return;
@@ -2200,7 +2226,15 @@ function heroHand() {
     w.innerHTML = '<span class="sr">Handschrift.</span>' + h.html;
     lead = h.end + 0.25;
   }
-  v.innerHTML = handSvg('Ich lerne Mathe.', S.font, { sw: 7, lead, speed: 3200, fit: true }).html;
+  // Schreiben, zweimal wegradieren und neu schreiben: zeigt, dass jede Schrift radierbar ist
+  const run = ++heroRun, rub = $('vnRub'), later = (s, f) => setTimeout(() => { if (run === heroRun) f(); }, s * 1000);
+  const write = (lead, left) => {
+    v.classList.remove('wipe'); rub.classList.remove('go');
+    const h = handSvg('Ich lerne Mathe.', S.font, { sw: 7, lead, speed: 3200, fit: true });
+    v.innerHTML = h.html;
+    if (left && !matchMedia('(prefers-reduced-motion:reduce)').matches) later(h.end + 1.2, () => { v.classList.add('wipe'); rub.classList.add('go'); later(1.7, () => write(0.1, left - 1)); });
+  };
+  write(lead, 2);
 }
 function textWidth(text, font) { let w = 0; for (const ch of text) w += ch === ' ' ? 70 : glyph(ch, font)?.[0] ?? 60; return w; }
 function renderDemos() {

@@ -2369,13 +2369,13 @@ function exportZu() {
 // Zeile unter den großen Knöpfen: Durchschnitt, Nutzer (Geräte, auf denen schon gespeichert wurde), wie viele bewertet haben
 function sterneZeigen(d) {
   if (!d?.n) return;
-  const rund = n => n < 100 ? String(n) : 'über ' + (Math.floor(n / (n < 1000 ? 10 : 100)) * (n < 1000 ? 10 : 100)).toLocaleString('de-DE');
-  $('bwSchnitt').textContent = d.schnitt.toFixed(1).replace('.', ',');
-  $('bwNutzer').textContent = `${rund(d.nutzer)} Nutzer`;
-  $('bwZahl').textContent = d.n === 1 ? '1 hat bewertet' : `${d.n.toLocaleString('de-DE')} haben bewertet`;
-  // Große Bildschirme: links die Bewertung, rechts die Nutzer
-  $('bwL1').textContent = $('bwSchnitt').textContent; $('bwL2').style.setProperty('--p', d.schnitt / 5 * 100 + '%'); $('bwL3').textContent = $('bwZahl').textContent;
-  $('bwR1').textContent = rund(d.nutzer).replace('über ', '') + (d.nutzer < 100 ? '' : '+');
+  // 87 → 87, 1284 → 1,2k, 120400 → 120k (immer abgerundet)
+  const kurz = n => n < 1000 ? String(n) : (n < 10000 ? Math.floor(n / 100) / 10 : Math.floor(n / 1000)).toLocaleString('de-DE') + 'k';
+  const setze = (k, t) => { for (const e of document.querySelectorAll('.ehead .' + k)) e.textContent = t; };
+  setze('bw1', d.schnitt.toFixed(1).replace('.', ','));
+  setze('bw2', `aus ${d.n.toLocaleString('de-DE')} ${d.n === 1 ? 'Bewertung' : 'Bewertungen'}`);
+  setze('bwp', kurz(d.nutzer) + ' Nutzer');
+  for (const e of document.querySelectorAll('.bws')) e.style.setProperty('--p', d.schnitt / 5 * 100 + '%');
   for (const e of document.querySelectorAll('#bw,.bwx')) e.hidden = false;
 }
 async function sterneMelden(b) {

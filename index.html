@@ -488,9 +488,9 @@ details.autobox[open] summary{margin-bottom:8px}
       <button type="button" data-m="text" aria-pressed="true"><span class="ei ei-t" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5l4.5 4.5L10 18.5H5.5V14z"/><path d="M13 6.5l4.5 4.5"/><path d="M4 21.5h16" opacity=".7"/></svg></span><span><b>Text schreiben</b><small>Tippen oder einfügen</small></span></button>
       <button type="button" data-m="blatt" aria-pressed="false"><span class="ei ei-b" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3h8l4 4v6"/><path d="M13.5 3v4h4"/><path d="M5.5 3v18h7"/><path d="M8.5 11h6M8.5 15h3"/><path d="M18 15.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="currentColor" stroke-width="1.2"/></svg></span><span><b>Arbeitsblatt ausfüllen</b><small>PDF oder Foto · 1 gratis</small></span></button>
     </div>
-    <a class="bwx bwl" href="#bwFrage" title="So wird bewertet" hidden><b id="bwL1"></b><span class="bws" id="bwL2" aria-hidden="true">★★★★★</span><small id="bwL3"></small></a>
-    <a class="bwx bwr" href="#bwFrage" title="So wird gezählt" hidden><b id="bwR1"></b><span>Nutzer</span><small>schreiben mit Schriftly</small></a>
-    <a id="bw" href="#bwFrage" title="So wird bewertet" hidden><i aria-hidden="true">★</i><b><span id="bwSchnitt"></span></b><span class="v5"> von 5</span> · <span id="bwNutzer"></span> · <span id="bwZahl"></span></a>
+    <a class="bwx bwl" href="#bwFrage" title="So wird bewertet" hidden><span class="bws" aria-hidden="true">★★★★★</span><span class="bwt"><b class="bw1"></b> <span class="bw2"></span></span></a>
+    <a class="bwx bwr" href="#bwFrage" title="So wird gezählt" hidden><span class="bwp"></span></a>
+    <a id="bw" href="#bwFrage" title="So wird bewertet" hidden><span class="bws" aria-hidden="true">★★★★★</span><span class="bwt"><b class="bw1"></b> <span class="bw2"></span></span><span class="bwp"></span></a>
   </div>
   <div class="gen" id="gen">
     <div class="panel">
@@ -840,15 +840,17 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
 #bspC{width:min(100%,max(240px,calc(100vh - 330px)));margin:0 auto;aspect-ratio:160/158;display:block;border-radius:10px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.18)}
 .bspw p{font-size:14px;color:var(--sec);margin:12px 0}.bspw .primary,.bspw .gbtn{width:100%;justify-content:center;min-height:50px;font-size:17px;border-radius:12px}.bspw .gbtn{margin-top:10px}
 #wsEmpty #bspP{margin:12px 0 0;font-size:15px}
-#bw{display:block;width:max-content;max-width:100%;margin:14px auto 0;font-size:15px;color:var(--sec);text-decoration:none}
-@media(max-width:759px){#bw{margin-top:12px;font-size:14px;text-wrap:balance;text-align:center}#bw .v5{display:none}}
+#bw,.bwx{color:var(--sec);text-decoration:none}
+#bw:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;margin:14px auto 0;font-size:15px}
+.bws{--p:0%;font-size:19px;line-height:1;letter-spacing:2px;margin-right:-2px;background:linear-gradient(90deg,#ffc400 var(--p),color-mix(in srgb,var(--sec) 38%,transparent) var(--p));-webkit-background-clip:text;background-clip:text;color:transparent}
+.bwt{white-space:nowrap}.bwt b{color:var(--ink);font-weight:700}
+.bwp{display:inline-block;background:var(--acc);color:#fff;font-weight:700;border-radius:999px;padding:5px 12px;white-space:nowrap;font-size:14px}
 .ehead{position:relative}.bwx{display:none}
-@media(min-width:1200px){#bw{display:none}
-.bwx:not([hidden]){--ab:clamp(15px,(50vw - 570px)/2,150px);position:absolute;top:50%;transform:translateY(-50%);width:200px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--sec);text-decoration:none;font-size:19px}
+@media(max-width:759px){#bw:not([hidden]){font-size:14px;gap:6px 8px;margin-top:12px}.bws{font-size:16px;letter-spacing:1px;margin-right:-1px}.bwp{font-size:13px;padding:4px 10px}}
+@media(min-width:1260px){#bw:not([hidden]){display:none}
+.bwx:not([hidden]){--ab:clamp(10px,(50vw - 590px)/2,150px);position:absolute;top:50%;transform:translateY(-50%);width:210px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:17px}
 .bwl{right:calc(50% + 370px + var(--ab))}.bwr{left:calc(50% + 370px + var(--ab))}
-.bwx b{font-size:52px;line-height:1.05;font-weight:700;color:var(--ink);letter-spacing:-.02em;white-space:nowrap}.bwx small{font-size:15px}.bwx span{line-height:28px}
-.bws{--p:0%;font-size:24px;letter-spacing:3px;margin-right:-3px;background:linear-gradient(90deg,#ffb800 var(--p),var(--sep) var(--p));-webkit-background-clip:text;background-clip:text;color:transparent}}
-#bw[hidden]{display:none}#bw b{color:var(--ink);font-weight:700}#bw i{font-style:normal;color:#ffb800;margin-right:3px}
+.bwx .bws{font-size:30px;letter-spacing:4px;margin-right:-4px}.bwx .bwt b{font-size:20px}.bwx .bwp{font-size:19px;padding:11px 22px}}
 </style>
 
 <style>
@@ -911,7 +913,7 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
   </div>
 </div>
 
-<script src="app.js?v=52"></script>
+<script src="app.js?v=53"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

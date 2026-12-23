@@ -43,10 +43,10 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 .ehead .mode button{display:flex;align-items:center;gap:12px;text-align:left;min-height:72px;padding:10px 16px;border-radius:16px;font-weight:400}
 .ehead .mode button b{display:block;font-size:17px;font-weight:650}
 .ehead .mode button small{font-size:13px}
-.ehead .mode .ei{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,#4c8dff,#5b5cf6);box-shadow:0 3px 10px rgba(80,90,250,.3)}
+.ehead .mode .ei{color:#fff;flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--acc)}
 .ehead .mode .ei svg{width:26px;height:26px}
-.ehead .mode .ei-b{background:linear-gradient(135deg,#a259ff,#e0479e);box-shadow:0 3px 10px rgba(200,80,200,.28)}
-.ehead .mode button[aria-pressed=false] .ei{filter:saturate(.75)}
+.ehead .mode button[aria-pressed=false] .ei{color:var(--acc);background:color-mix(in srgb,var(--acc) 13%,var(--grp))}
+.ehead .mode button[aria-pressed=false] .ei svg{stroke:currentColor}
 .ehead .mode button[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 8%,var(--grp))}
 .ehead .mode button[aria-pressed=true] b{color:var(--acc)}
 @media(max-width:759px){.ehead .mode button{min-height:64px;padding:8px 12px;gap:8px}.ehead .mode .ei{width:36px;height:36px;border-radius:10px}.ehead .mode .ei svg{width:22px;height:22px}.ehead .mode button b{font-size:15px}.ehead h1{font-size:24px;margin-bottom:12px}}
@@ -226,7 +226,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .fmenu[hidden]{display:none}
 .fsec h4{margin:14px 4px 8px;font-size:13px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;color:var(--sec)}
 .fsec:first-child h4{margin-top:4px}
-.owncard{display:flex;align-items:center;gap:14px;width:100%;margin-top:12px;padding:14px 16px;border:0;border-radius:16px;text-align:left;color:#fff;background:linear-gradient(135deg,#3a8bff,#6d4aff);box-shadow:0 6px 18px rgba(77,80,255,.28);transition:transform .12s}
+.owncard{display:flex;align-items:center;gap:14px;width:100%;margin-top:12px;padding:14px 16px;border:0;border-radius:16px;text-align:left;color:#fff;background:var(--acc);transition:transform .12s}
 .owncard:active{transform:scale(.98)}
 .oc-ic{flex:none;width:46px;height:46px;border-radius:12px;background:rgba(255,255,255,.2);display:grid;place-items:center}
 .oc-t{flex:1;min-width:0}
@@ -436,18 +436,18 @@ details.autobox[open] summary{margin-bottom:8px}
 .gen.leer .tabs,.gen.leer .pvbar{display:none}
 .wst{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}
 .wst li{display:flex;align-items:center;gap:14px;background:var(--grp);border-radius:16px;padding:14px 16px;box-shadow:inset 0 0 0 1px var(--sep)}
-.wst i{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;color:#fff;background:linear-gradient(135deg,#a259ff,#e0479e)}
+.wst i{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;color:var(--acc);background:color-mix(in srgb,var(--acc) 13%,var(--grp))}
 .wst b{display:block;font-size:17px}.wst span{font-size:14px;color:var(--sec);line-height:1.3;display:block}
 .filec{display:flex;align-items:center;gap:12px;background:var(--grp);border-radius:16px;padding:12px;box-shadow:inset 0 0 0 1px var(--sep)}
 .filec .fi{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
 .filec .fn{flex:1;min-width:0}.filec .fn b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}.filec .fn small{color:var(--sec);font-size:14px}
 .filec .gbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;font-size:15px;font-weight:600}
 #wsLoaded{margin-top:0}#wsInfo:not([hidden])+#wsLoaded{margin-top:12px}#wsInfo{margin:0}
-.kibox{padding:16px;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,#a259ff 45%,var(--sep))}
+.kibox{padding:16px;}
 .kibox h4{display:flex;align-items:center;gap:10px;margin-bottom:14px;font-size:19px}
-.kii{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#a259ff,#e0479e)}
+.kii{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--acc);background:color-mix(in srgb,var(--acc) 13%,var(--grp))}
 .fl{display:block;font-size:15px;font-weight:600;margin:0 0 6px}.fl em{font-style:normal;font-weight:400;font-size:13px;color:var(--sec);margin-left:4px}
-.kibox #wsKi{min-height:54px;justify-content:center;gap:8px;font-size:17px;border-radius:14px;background:linear-gradient(100deg,#7a3ff0,#c9348b)}
+.kibox #wsKi{min-height:54px;justify-content:center;gap:8px;font-size:17px;border-radius:14px}
 .kibox #wsKi:disabled{opacity:.6}
 .kibox #wsKiInfo{margin:12px 0 0;padding:12px;border-radius:12px;background:var(--fill);color:var(--ink)}
 .kibox #wsKiSave{width:100%;margin-top:10px;font-weight:650;color:var(--acc)}
@@ -459,7 +459,7 @@ details.autobox[open] summary{margin-bottom:8px}
 #wsEdit{position:absolute;left:0;right:0;bottom:0;z-index:5;border-radius:18px 18px 0 0;border-top:0;box-shadow:0 -6px 24px rgba(0,0,0,.16);padding:14px 14px 12px}
 #wsEmpty{padding:30px 26px;border-radius:22px;width:100%}
 .gen.leer #desk>#wsEmpty{margin:24px auto auto}
-#wsEmpty .upi{width:64px;height:64px;margin:0 auto 14px;border-radius:18px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#a259ff,#e0479e)}
+#wsEmpty .upi{width:64px;height:64px;margin:0 auto 14px;border-radius:18px;display:grid;place-items:center;color:var(--acc);background:color-mix(in srgb,var(--acc) 13%,var(--grp))}
 #wsEmpty .upi svg{width:34px;height:34px}
 #wsEmpty b{font-size:21px}
 #wsEmpty .primary{width:100%;min-height:54px;font-size:17px;gap:8px;border-radius:14px}
@@ -478,7 +478,7 @@ details.autobox[open] summary{margin-bottom:8px}
     <div class="vn" aria-hidden="true"><span class="vn-a">Ich lerne Mathe.</span><span class="vn-arrow">→</span><span class="vn-b"><span id="vnHand"></span><span class="rub" id="vnRub"></span></span></div>
     <div class="mode" id="mode" role="group" aria-label="Was möchtest du machen?">
       <button type="button" data-m="text" aria-pressed="true"><span class="ei ei-t" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5l4.5 4.5L10 18.5H5.5V14z"/><path d="M13 6.5l4.5 4.5"/><path d="M4 21.5h16" opacity=".7"/></svg></span><span><b>Text schreiben</b><small>Tippen oder einfügen</small></span></button>
-      <button type="button" data-m="blatt" aria-pressed="false"><span class="ei ei-b" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3h8l4 4v6"/><path d="M13.5 3v4h4"/><path d="M5.5 3v18h7"/><path d="M8.5 11h6M8.5 15h3"/><path d="M18 15.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="#fff" stroke-width="1.2"/></svg></span><span><b>Arbeitsblatt ausfüllen</b><small>PDF oder Foto · mit KI</small></span></button>
+      <button type="button" data-m="blatt" aria-pressed="false"><span class="ei ei-b" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3h8l4 4v6"/><path d="M13.5 3v4h4"/><path d="M5.5 3v18h7"/><path d="M8.5 11h6M8.5 15h3"/><path d="M18 15.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="currentColor" stroke-width="1.2"/></svg></span><span><b>Arbeitsblatt ausfüllen</b><small>PDF oder Foto · mit KI</small></span></button>
     </div>
   </div>
   <div class="gen" id="gen">
@@ -862,7 +862,7 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
   </div>
 </div>
 
-<script src="app.js?v=40"></script>
+<script src="app.js?v=41"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

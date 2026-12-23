@@ -84,9 +84,20 @@ function validOwn(o) {
   for (const [ch, g] of Object.entries(o)) {
     if ([...ch].length !== 1 || !Array.isArray(g) || typeof g[0] !== 'number' || g.length > 60) continue;
     const strokes = g.slice(1).filter(s => Array.isArray(s) && s.length >= 2 && s.length <= 4000 && s.every(Number.isFinite));
-    out[ch] = [g[0], ...strokes];
+    out[ch] = ohneKleckse([g[0], ...strokes]);
   }
   return out;
+}
+// Winzige Punkte weit neben dem Buchstaben (Handballen, Finger) weglassen, sonst entsteht mitten im Wort eine Lücke
+function ohneKleckse(g) {
+  const box = s => { const x = s.filter((_, i) => i % 2 === 0), y = s.filter((_, i) => i % 2); return [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)]; };
+  const b = g.slice(1).map(box), gross = b.filter(([l, r, o, u]) => r - l >= 14 || u - o >= 14);
+  if (!gross.length || gross.length === b.length) return g;
+  const L = Math.min(...gross.map(v => v[0])), R = Math.max(...gross.map(v => v[1]));
+  const bleibt = b.map(([l, r, o, u]) => r - l >= 14 || u - o >= 14 || (l - R < 80 && L - r < 80));
+  if (bleibt.every(Boolean)) return g;
+  const st = g.slice(1).filter((_, i) => bleibt[i]), bb = st.map(box), x0 = Math.min(...bb.map(v => v[0])), x1 = Math.max(...bb.map(v => v[1]));
+  return [Math.round(Math.max(x1 - x0, 20) + 22), ...st.map(s => s.map((v, i) => i % 2 ? v : v - x0 + 8))];
 }
 
 // ---------- Zufall ----------
@@ -418,6 +429,7 @@ const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(
 
 // ---------- Bedienung ----------
 const CHECK = '<svg class="ck" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="currentColor"/><path d="M6 11.5l3.3 3.3L16 8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// Bei der eigenen Schrift stehen Zeichen, die noch fehlen (und von „Lena“ kommen), blass da
 function sample(cv, font, color, txt = 'Hallo, so schreibe ich!', lw = cv.width / 150) {
   const ctx = cv.getContext('2d');
   ctx.clearRect(0, 0, cv.width, cv.height);
@@ -425,6 +437,8 @@ function sample(cv, font, color, txt = 'Hallo, so schreibe ich!', lw = cv.width 
   let w = 0;
   for (const ch of txt) w += ch === ' ' ? 70 : glyph(ch, font)?.[0] ?? 60;
   const sc = Math.min(cv.height / 260, (cv.width - 16) / w * 0.86);
+  const fehlt = ch => font === 'own' && !own[ch] && !composeOwn(ch);
+  for (const blass of font === 'own' ? [true, false] : [false]) {
   let x = 8;
   ctx.beginPath();
   const r = mulberry(5);
@@ -432,6 +446,7 @@ function sample(cv, font, color, txt = 'Hallo, so schreibe ich!', lw = cv.width 
     if (ch === ' ') { x += 70 * sc; continue; }
     const g = glyph(ch, font, r());
     if (!g) { x += 60 * sc; continue; }
+    if (fehlt(ch) !== blass) { x += g[0] * sc; continue; }
     for (const s of g.slice(1)) {
       const pts = []; for (let i = 0; i < s.length; i += 2) pts.push([x + s[i] * sc, cv.height * 0.68 + s[i + 1] * sc]);
       if (pts.length === 1) pts.push([pts[0][0] + .6, pts[0][1]]);
@@ -439,14 +454,15 @@ function sample(cv, font, color, txt = 'Hallo, so schreibe ich!', lw = cv.width 
     }
     x += g[0] * sc;
   }
-  ctx.stroke();
+  ctx.globalAlpha = blass ? 0.25 : 1; ctx.stroke(); ctx.globalAlpha = 1;
+  }
 }
 function fontList() {
   if (!F) return;
   const n = Object.keys(own).length;
   if (S.font === 'own' && !n) S.font = DEF.font;
   if (S.font !== 'own' && !FONTS.some(f => f.id === S.font)) S.font = DEF.font;
-  const list = [...(n ? [{ id: 'own', name: 'Meine Schrift', desc: n + ' Zeichen' }] : []), ...FONTS];
+  const list = [...(n ? [{ id: 'own', name: 'Meine Schrift', desc: `${n} von ${CHARS.length} Zeichen` }] : []), ...FONTS];
   // Menü: nach Art gruppiert, je Zeile Name, darunter klein die Beschreibung, rechts eine Schriftprobe
   const groups = [
     ['Meine Schrift', list.filter(f => f.id === 'own')],
@@ -474,7 +490,7 @@ function fontList() {
       btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
   }
-  $('ownBox').innerHTML = `<button type="button" class="owncard" id="own"><span class="oc-ic" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/><path d="M14 6l3 3"/></svg></span><span class="oc-t"><b>${n ? 'Meine Handschrift bearbeiten' : 'Deine eigene Handschrift'}</b><small>${n ? `${n} Zeichen aufgenommen – tippen zum Weiterschreiben` : 'Jeden Buchstaben einmal schreiben – dann schreibt Schriftly wie du.'}</small></span><span class="oc-go" aria-hidden="true">›</span></button>`;
+  $('ownBox').innerHTML = `<button type="button" class="owncard" id="own"><span class="oc-ic" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/><path d="M14 6l3 3"/></svg></span><span class="oc-t"><b>${n ? 'Meine Handschrift bearbeiten' : 'Deine eigene Handschrift'}</b><small>${n >= CHARS.length ? `Alle ${CHARS.length} Zeichen aufgenommen – tippen zum Ändern` : n ? `${n} von ${CHARS.length} Zeichen – der Rest kommt noch von „Lena“` : 'Jeden Buchstaben einmal schreiben – dann schreibt Schriftly wie du.' + (konto ? '' : ' Schon aufgenommen? Dann melde dich oben an.')}</small></span><span class="oc-go" aria-hidden="true">›</span></button>`;
   $('own').onclick = openRecorder;
 }
 // Format-Auswahl (im Reiter Papier und beim Arbeitsblatt)
@@ -1940,21 +1956,22 @@ function recLoadChar() {
   $('recStep').textContent = `Zeichen ${rec.i + 1} von ${CHARS.length}`;
   $('recBar').style.width = (done / CHARS.length * 100) + '%';
   recPreview();
-  const g = own[ch];
-  rec.strokes = g ? g.slice(1).map(s => { const p = []; for (let i = 0; i < s.length; i += 2) p.push([s[i] + 150, s[i + 1]]); return p; }) : [];
+  const g = own[ch], links = $('pad').width * 0.08 / (rec.xhPx / 100); // genau auf der blassen Vorlage
+  rec.strokes = g ? g.slice(1).map(s => { const p = []; for (let i = 0; i < s.length; i += 2) p.push([s[i] + links, s[i + 1]]); return p; }) : [];
   padDraw();
   $('charGrid').innerHTML = CHARS.map((c, i) => `<button type="button" data-i="${i}" class="${own[c] ? 'done' : ''}${i === rec.i ? ' now' : ''}">${esc(c)}</button>`).join('');
   $('recCount').textContent = `${done} von ${CHARS.length}`;
 }
-// Vorschau: ein Satz in der bisher aufgenommenen Schrift (fehlende Zeichen aus der Ersatzschrift)
+// Vorschau: ein Satz in der bisher aufgenommenen Schrift (fehlende Zeichen blass aus der Ersatzschrift)
 function recPreview() {
+  $('recLab').textContent = CHARS.every(c => own[c]) ? 'So sieht deine Schrift aus' : 'So sieht deine Schrift aus (blass = fehlt noch)';
   const cv = $('recPrevw');
   if (cv) sample(cv, 'own', getComputedStyle($('rec')).color, 'Hallo, so schreibe ich!');
 }
 function recCommit() {
   const ch = CHARS[rec.i];
   const st = rec.strokes.filter(s => s.length);
-  if (!st.length) { delete own[ch]; ownChanged(); return; }
+  if (!st.length) { if (own[ch]) { delete own[ch]; ownChanged([ch]); } return; }
   let minX = Infinity, maxX = -Infinity;
   for (const s of st) for (const [x] of s) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); }
   const g = [Math.round(Math.max(maxX - minX, 20) + 22)];
@@ -1968,8 +1985,10 @@ function recCommit() {
     if (flat.length === 2) flat.push(flat[0] + 1, flat[1]);
     g.push(flat);
   }
-  own[ch] = g;
-  ownChanged();
+  const neu = ohneKleckse(g);
+  if (JSON.stringify(own[ch]) === JSON.stringify(neu)) return;
+  own[ch] = neu; S.font = 'own'; // wer schreibt, will die eigene Schrift auch sehen
+  ownChanged([ch]); store.set('schriftlytest.v2', S);
 }
 function openRecorder() {
   $('rec').classList.add('open');
@@ -1992,10 +2011,10 @@ function recBind() {
   $('recClear').onclick = () => { rec.strokes = []; recCommit(); recLoadChar(); };
   $('charGrid').onclick = e => { const b = e.target.closest('button'); if (!b) return; recCommit(); rec.i = +b.dataset.i; recLoadChar(); };
   $('recClose').onclick = () => {
-    recCommit();
+    recCommit(); ownPush();
     $('rec').classList.remove('open');
     if (Object.keys(own).length) S.font = 'own';
-    fontList(); schedule(); renderDemos();
+    fontList(); inkList(); schedule(); renderDemos();
   };
   $('recSave').onclick = async () => {
     recCommit();
@@ -2009,13 +2028,13 @@ function recBind() {
     try {
       const o = validOwn(JSON.parse(await file.text()));
       if (!o || !Object.keys(o).length) return;
-      own = o; ownChanged(); rec.i = 0; recLoadChar();
+      own = o; ownChanged(CHARS); rec.i = 0; recLoadChar();
     } catch { }
   };
   let armed = 0;
   $('recWipe').onclick = () => {
     if (Date.now() - armed > 3000) { armed = Date.now(); $('recWipe').textContent = 'Wirklich alles löschen?'; setTimeout(() => { $('recWipe').textContent = 'Alles löschen'; }, 3000); return; }
-    own = {}; ownChanged(); rec.strokes = []; recLoadChar(); $('recWipe').textContent = 'Alles löschen';
+    own = {}; ownChanged(CHARS); rec.strokes = []; recLoadChar(); $('recWipe').textContent = 'Alles löschen';
   };
   new ResizeObserver(() => { if ($('rec').classList.contains('open')) { padSize(); padDraw(); } }).observe(cv);
 }
@@ -2033,27 +2052,48 @@ const kontoApi = async (path, opts = {}) => {
   return d;
 };
 let pushT = 0, pushing = Promise.resolve();
-// Eigene Schrift wurde geändert: lokal speichern und (angemeldet) kurz danach hochladen
-function ownChanged() {
-  store.set('schriftlytest.schrift', own);
-  if (!konto) return;
+// Zu jedem Zeichen gehört die Zeit der letzten Änderung (z), dazu das Konto, zu dem die Schrift auf diesem Gerät gehört (von).
+// So gewinnt beim Abgleich je Zeichen immer das neuere, und nichts geht verloren (der Speicher im Dienst hinkt bis zu 1 Minute nach).
+let ownMeta = { von: '', z: {}, ...store.get('schriftlytest.schriftMeta') };
+const ownStore = () => { store.set('schriftlytest.schrift', own); store.set('schriftlytest.schriftMeta', ownMeta); };
+// Eigene Schrift wurde geändert: sofort lokal speichern und (angemeldet) nach einer Schreibpause hochladen
+function ownChanged(chars) {
+  const t = Date.now(); for (const c of chars) ownMeta.z[c] = t;
+  ownMeta.neu = true; ownStore();
   clearTimeout(pushT);
-  pushT = setTimeout(() => { pushing = kontoApi('/schrift', { method: 'PUT', body: JSON.stringify(own) }).catch(() => { }); }, 1200);
+  if (konto) pushT = setTimeout(ownPush, 6000);
 }
-// Nach dem Anmelden / beim Start: Schrift aus dem Konto holen; ist dort noch keine, die von diesem Gerät hochladen
-async function kontoSync() {
+function ownPush() {
+  clearTimeout(pushT);
+  if (!konto || !ownMeta.neu || ownMeta.von !== konto.name) return pushing;
+  const stand = JSON.stringify(ownMeta.z);
+  return pushing = pushing.then(() => kontoApi('/schrift', { method: 'PUT', body: JSON.stringify({ ...own, _z: ownMeta.z }) }))
+    .then(() => { if (JSON.stringify(ownMeta.z) === stand) { ownMeta.neu = false; ownStore(); } }).catch(() => { });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ownPush(); });
+// Nach dem Anmelden / beim Start: Schrift aus dem Konto und von diesem Gerät zusammenführen
+async function kontoSync(login) {
   if (!konto) return '';
   const d = await kontoApi('/schrift');
   // kurz nach dem Freischalten kann der Dienst noch den alten Stand melden
   if ((!!d.abo !== hatAbo() || !!d.probe !== !!konto.probe) && !(Date.now() - (konto.aboSeit || 0) < 120000)) { konto.abo = !!d.abo; konto.probe = !!d.probe; store.set('schriftlytest.konto', konto); aboUpd(); }
-  const remote = validOwn(d.schrift);
-  if (remote && Object.keys(remote).length) {
-    own = remote; store.set('schriftlytest.schrift', own);
-    if (S.font !== 'own') S.font = 'own';
-    fontList(); schedule(); renderDemos();
-    return `Deine Handschrift (${Object.keys(own).length} Zeichen) ist geladen.`;
+  const dort = validOwn(d.schrift) || {}, dz = d.schrift?._z || {}, warLeer = !Object.keys(own).length, dortN = Object.keys(dort).length;
+  const mein = ownMeta.von === konto.name, fremd = !mein && !!ownMeta.von && dortN > 0; // Schrift eines anderen Kontos nicht mischen
+  const hier = fremd ? {} : own, hz = mein ? ownMeta.z : {}, neu = {}, z = {};
+  let hoch = false;
+  for (const c of new Set([hier, dort, hz, dz].flatMap(Object.keys))) {
+    const a = hz[c] || 0, b = dz[c] || 0, nimm = a > b || (!dort[c] && (a === b || !mein));
+    const g = nimm ? hier[c] : dort[c];
+    if (g) neu[c] = g;
+    z[c] = nimm ? a || (g ? Date.now() : 0) : b;
+    if (nimm && (g || a > b)) hoch = true;
   }
-  if (Object.keys(own).length) { await kontoApi('/schrift', { method: 'PUT', body: JSON.stringify(own) }); return 'Deine Handschrift von diesem Gerät ist jetzt im Konto gespeichert.'; }
+  own = neu; ownMeta = { von: konto.name, z, neu: hoch }; ownStore();
+  const n = Object.keys(own).length;
+  if (n && (login || warLeer)) S.font = 'own';
+  fontList(); inkList(); schedule(); renderDemos();
+  if (hoch) await ownPush();
+  if (n) return dortN ? `Deine Handschrift (${n} Zeichen) ist geladen.` : 'Deine Handschrift von diesem Gerät ist jetzt im Konto gespeichert.';
   return 'Nimm jetzt deine Handschrift auf – sie wird automatisch im Konto gespeichert.';
 }
 function kontoShow() {
@@ -2117,11 +2157,11 @@ function kontoView(view, msg = '') {
     B.querySelector('.kme b').textContent = konto.anzeige || konto.name;
     if (konto.via) B.querySelector('.kme small').textContent = 'Angemeldet mit ' + (konto.via === 'google' ? 'Google' : 'Apple') + ' als';
     $('kRec').onclick = () => { $('konto').classList.remove('open'); openRecorder(); };
-    $('kOut').onclick = async () => { await pushing; kontoApi('/abmelden', { method: 'POST' }).catch(() => { }); konto = null; store.set('schriftlytest.konto', null); kontoShow(); kontoView('login'); };
+    $('kOut').onclick = async () => { await ownPush(); kontoApi('/abmelden', { method: 'POST' }).catch(() => { }); konto = null; store.set('schriftlytest.konto', null); kontoShow(); kontoView('login'); };
     let armed = 0;
     $('kDel').onclick = async () => {
       if (Date.now() - armed > 4000) { armed = Date.now(); $('kDel').textContent = 'Wirklich löschen? Nochmal tippen'; setTimeout(() => { $('kDel').textContent = 'Konto löschen'; }, 4000); return; }
-      try { await kontoApi('/konto', { method: 'DELETE' }); konto = null; store.set('schriftlytest.konto', null); kontoShow(); kontoView('login'); $('kErr').textContent = 'Dein Konto ist gelöscht. Deine Handschrift bleibt nur noch auf diesem Gerät.'; $('kErr').style.color = 'var(--sec)'; }
+      try { await kontoApi('/konto', { method: 'DELETE' }); konto = null; ownMeta.von = ''; ownStore(); store.set('schriftlytest.konto', null); kontoShow(); kontoView('login'); $('kErr').textContent = 'Dein Konto ist gelöscht. Deine Handschrift bleibt nur noch auf diesem Gerät.'; $('kErr').style.color = 'var(--sec)'; }
       catch (e) { $('kErr').textContent = e.message; }
     };
     return;
@@ -2146,7 +2186,7 @@ function kontoView(view, msg = '') {
 }
 async function kontoDone(d, via) {
   konto = { name: d.name, token: d.token, anzeige: d.anzeige, via }; store.set('schriftlytest.konto', konto); kontoShow();
-  let info = ''; try { info = await kontoSync(); } catch { }
+  let info = ''; try { info = await kontoSync(true); } catch { }
   if (d.notfallcode) kontoView('code', { code: d.notfallcode, next: info }); else kontoView('me', info);
 }
 // Google und Apple: Knöpfe nur, wenn im Dienst eingerichtet (öffentliche Kennungen kommen von /config)

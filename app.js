@@ -2373,7 +2373,10 @@ function sterneZeigen(d) {
   $('bwSchnitt').textContent = d.schnitt.toFixed(1).replace('.', ',');
   $('bwNutzer').textContent = `${rund(d.nutzer)} Nutzer`;
   $('bwZahl').textContent = d.n === 1 ? '1 hat bewertet' : `${d.n.toLocaleString('de-DE')} haben bewertet`;
-  $('bw').hidden = false;
+  // Große Bildschirme: links die Bewertung, rechts die Nutzer
+  $('bwL1').textContent = $('bwSchnitt').textContent; $('bwL2').style.setProperty('--p', d.schnitt / 5 * 100 + '%'); $('bwL3').textContent = $('bwZahl').textContent;
+  $('bwR1').textContent = rund(d.nutzer).replace('über ', '') + (d.nutzer < 100 ? '' : '+');
+  for (const e of document.querySelectorAll('#bw,.bwx')) e.hidden = false;
 }
 async function sterneMelden(b) {
   const r = await fetch(STERNE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
@@ -2396,7 +2399,7 @@ async function sterneGeben(n) {
 }
 function sterneBind() {
   [...$('sterneB').children].forEach((b, i) => { b.onclick = () => sterneGeben(i + 1); });
-  $('bw').onclick = () => { $('bwFrage').open = true; };
+  for (const e of document.querySelectorAll('#bw,.bwx')) e.onclick = () => { $('bwFrage').open = true; };
   fetch(STERNE_URL).then(r => r.ok ? r.json() : null).then(sterneZeigen).catch(() => { });
 }
 

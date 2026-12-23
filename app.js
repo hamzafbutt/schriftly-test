@@ -1419,8 +1419,15 @@ function wsSpots(pg) {
   for (let i = free.length - 1; i >= 0; i--) if (boxCells.some(c => edge(free[i].y, free[i].x0, free[i].x1, c))) free.splice(i, 1);
   // 3. Untereinanderliegende Linien mit gleichem Abstand zu Blöcken
   const blocks = [];
+  // Steht links neben der Linie gedruckter Text („b) 15 % von 240 € sind ____“)? Dann beginnt dort eine neue Aufgabe.
+  const labelled = f => {
+    const y0 = Math.round((f.y - 5) / k), y1 = Math.round((f.y - 0.8) / k);
+    let n = 0;
+    for (let x = Math.max(0, Math.round((f.x0 - 14) / k)); x < Math.round((f.x0 - 0.5) / k); x++) if (darkIn(x, x + 1, y0, y1) > 0) n++;
+    return n * k > 2;
+  };
   for (const f of free) {
-    const b = blocks.find(b => {
+    const b = labelled(f) ? null : blocks.find(b => {
       const last = b.lines[b.lines.length - 1], d = f.y - last;
       const ov = Math.min(b.x1, f.x1) - Math.max(b.x0, f.x0);
       return d > 4 && d <= 14 && ov > 0.6 * Math.min(b.x1 - b.x0, f.x1 - f.x0) && (b.lines.length < 2 || Math.abs(d - b.step) < b.step * 0.25);

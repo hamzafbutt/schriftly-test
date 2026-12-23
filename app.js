@@ -1570,7 +1570,7 @@ async function wsKi() {
     for (let i = 0; i < WS.pages.length; i++) {
       const pg = WS.pages[i], spots = wsSpots(pg).filter(b => kiFree(i, b));
       alle += spots.length;
-      say(`<span class="spin"></span> Die KI liest ${WS.pages.length > 1 ? `Seite ${i + 1} von ${WS.pages.length}` : 'dein Arbeitsblatt'} … (dauert etwa 10–40 Sekunden)`);
+      say(`<span class="spin"></span> Die KI liest ${WS.pages.length > 1 ? `Seite ${i + 1} von ${WS.pages.length}` : 'dein Arbeitsblatt'} … (dauert meist 5–15 Sekunden)`);
       const stellen = spots.map((b, j) => { const size = Math.round(b.step * 10) / 10; return { nr: j + 1, art: b.art, zeilen: b.lines.length, zeichen: Math.round((b.x1 - b.x0) / (size * 0.62) * b.lines.length) }; });
       let r;
       try {
@@ -1584,7 +1584,7 @@ async function wsKi() {
         t = t.replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
         if (t) filled.push([i, kiField(b, i, t)]);
       });
-      if (r.gemini === 'fehler') ki = 'llama';
+      if (r.ki === 'gemma') ki = 'gemma';
       const all = wsSpots(pg);
       for (const e of r.extra || []) {
         const b = kiBoxSpot(pg, e.box), t = e.text.replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
@@ -1600,7 +1600,7 @@ async function wsKi() {
   WS.fields = WS.fields.filter(f => !f.auto).concat(filled.map(x => x[1]));
   WS.sel = null; wsEditState(null); wsSave();
   pageNo = filled[0][0];
-  say(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? fehler + ' ' : '') + (ki === 'llama' ? 'Gemini war gerade nicht verfügbar, darum hat die einfache KI ausgefüllt. ' : '') + '<b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.');
+  say(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? fehler + ' ' : '') + (ki === 'gemma' ? 'Gerade hat die kleinere KI ausgefüllt, schau besonders genau hin. ' : '') + '<b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.');
   $('wsKiSave').hidden = false;
   renderAll();
 }

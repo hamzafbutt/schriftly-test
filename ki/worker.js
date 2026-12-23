@@ -2,64 +2,33 @@ import { konto } from './konto.js';
 // Schriftly-KI: liest ein Arbeitsblatt (Bild einer Seite) und schlägt Antworten für die markierten Schreibstellen vor.
 // Die Seite schickt das Bild mit eingezeichneten Nummern [1], [2] … an den Schreibstellen und eine Liste dieser Stellen.
 // Antwort: { antworten: { "1": "…", "2": "…" }, extra: [{ text, box: [y0, x0, y1, x1] }], ki }. Nichts wird gespeichert, nur ein Zähler je IP und Tag.
-// Mit Secret GEMINI_KEY (Google AI Studio) liest Google Gemini das Blatt; ohne Schlüssel, bei Fehler oder voller
-// Tagesmenge springt Workers AI (Llama) ein. Gemini darf zusätzlich übersehene Schreibstellen melden (extra, Kasten 0–1000).
+// Die KI läuft bei Cloudflare (Workers AI, kein Schlüssel nötig): Qwen füllt aus; ist die Tagesmenge fast leer oder
+// Qwen gestört, übernimmt das viel sparsamere Gemma. Die KI darf übersehene Schreibstellen melden (extra, Kasten 0–1000).
 const ORIGINS = ['https://hamzafbutt.github.io', 'http://localhost:8000', 'http://localhost:8765'];
-const MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
+const QWEN = '@cf/qwen/qwen3.8-27b', GEMMA = '@cf/google/gemma-4-26b-a4b-it';
 const PRO_IP = 40, GESAMT = 600; // Seiten pro Tag
-const GEMINI = ['gemini-flash-latest', 'gemini-flash-lite-latest']; // der Reihe nach, bis eins klappt
-let found = null; // passendes Modell aus der Liste von Google, falls die festen Namen fehlen
-async function findModel(env) {
-  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': env.GEMINI_KEY } });
-  const d = await r.json().catch(() => ({}));
-  const ok = (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''))
-    .filter(n => n.startsWith('gemini') && !/image|tts|live|audio|embed|exp|preview/.test(n));
-  return ok.find(n => /flash/.test(n) && !/lite/.test(n)) || ok.find(n => /flash/.test(n)) || ok[0] || null;
-}
-async function geminiAsk(env, model, prompt, bild) {
-  // wenig nachdenken = schnell; ältere Modelle kennen thinkingLevel nicht → dann thinkingBudget, dann ohne
-  const ask = thinking => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: bild.slice(bild.indexOf(',') + 1) } }] }],
-      generationConfig: { temperature: 0.2, responseMimeType: 'application/json', maxOutputTokens: 12000, ...(thinking ? { thinkingConfig: thinking } : {}) },
+const GRATIS = 10000; // „Neuronen“ (Recheneinheiten) pro Tag, die Cloudflare gratis gibt; Qwen braucht rund 160 je Seite, Gemma 15
+async function frage(env, model, prompt, bild) {
+  const r = await Promise.race([
+    env.AI.run(model, {
+      messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: bild } }] }],
+      max_tokens: 3500, temperature: 0.2, chat_template_kwargs: { enable_thinking: false }, // ohne langes Nachdenken: 5 statt 60 Sekunden
     }),
-  });
-  let r = await ask({ thinkingLevel: env.GEMINI_DENKEN || 'low' });
-  if (r.status === 400) r = await ask({ thinkingBudget: 512 });
-  if (r.status === 400) r = await ask(null);
-  return r;
+    new Promise((_, no) => setTimeout(() => no(new Error('Zeit abgelaufen')), 45000)),
+  ]);
+  const c = r?.choices?.[0]?.message?.content ?? r?.response, m = typeof c === 'string' ? c.match(/\{[\s\S]*\}/) : null;
+  const out = c && typeof c === 'object' ? c : m ? JSON.parse(m[0]) : null;
+  if (!out) throw new Error('keine Antwort');
+  return { out, neuronen: Number(r.usage?.neurons) || 0 };
 }
-async function gemini(env, prompt, bild) {
-  const list = env.GEMINI_MODEL ? [env.GEMINI_MODEL] : [...new Set([found, ...GEMINI].filter(Boolean))];
-  let last = '', all404 = true; const codes = [];
-  for (let i = 0; i <= list.length; i++) {
-    let model = list[i];
-    if (!model) { if (!all404 || env.GEMINI_MODEL) break; model = found = await findModel(env); if (!model || list.includes(model)) break; }
-    const r = await geminiAsk(env, model, prompt, bild);
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      last = 'Gemini ' + r.status + ' (' + model + '): ' + (d.error?.message || '').slice(0, 160); codes.push(r.status + ':' + model);
-      if (r.status !== 404) all404 = false;
-      if (r.status === 404 && model === found) found = null;
-      if ([404, 429, 500, 503].includes(r.status)) continue; // anderes Modell versuchen
-      throw Object.assign(new Error(last), { codes });
-    }
-    const t = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
-    const m = t.match(/\{[\s\S]*\}/);
-    if (!m) { last = 'Gemini (' + model + '): keine Antwort'; all404 = false; continue; }
-    return { out: JSON.parse(m[0]), model, codes };
-  }
-  throw Object.assign(new Error(last || 'Gemini: kein Modell'), { codes });
-}
-// Zähl-Seite: wie oft Gemini ausgefüllt hat und wie oft die Ersatz-KI einspringen musste (je Tag, 8 Tage lang)
-const LEER = { n: 0, gemini: 0, ersatz: 0, grenze: 0, ueberlastet: 0, gfehler: 0, fehler: 0, abgelehnt: 0, modelle: {}, abgewiesen: {} };
+// Zähl-Seite: wie viele Seiten ausgefüllt wurden und wie viel von der Gratis-Menge weg ist (je Tag, 8 Tage lang)
+const LEER = { n: 0, qwen: 0, gemma: 0, neuronen: 0, leer: 0, fehler: 0, abgelehnt: 0, gemini: 0, ersatz: 0 }; // gemini/ersatz: ältere Tage
 async function statistik(env) {
   const tage = Array.from({ length: 7 }, (_, i) => new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
   const rows = await Promise.all(tage.map(async t => ({ t, ...LEER, ...JSON.parse(await env.ZAEHLER.get('st:' + t) || '{}') })));
   const de = t => new Date(t + 'T12:00:00Z').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'Europe/Berlin' }).replace(',', '');
-  const h = rows[0], ampel = !h.gemini && !h.ersatz ? ['grau', 'Heute wurde noch nichts ausgefüllt.'] : h.grenze ? ['rot', 'Die Gemini-Tagesgrenze war heute erreicht – danach hat die Ersatz-KI ausgefüllt. Morgen geht es wieder normal (neuer Tag bei Google: gegen 9 Uhr deutscher Zeit).'] : h.ersatz ? ['gelb', 'Gemini war heute ab und zu überlastet; dann hat die Ersatz-KI ausgefüllt. Das ist normal.'] : ['gruen', 'Alles gut: Heute hat immer Gemini ausgefüllt.'];
+  const h = rows[0], spar = +env.QWEN_BIS || 8500, pz = Math.min(100, Math.round(h.neuronen / GRATIS * 100));
+  const ampel = h.leer ? ['rot', 'Die Gratis-Menge von Cloudflare ist für heute aufgebraucht. Um Mitternacht (Weltzeit) geht es weiter.'] : !h.n ? ['grau', 'Heute wurde noch nichts ausgefüllt.'] : h.neuronen >= spar ? ['gelb', 'Die Gratis-Menge ist fast leer – jetzt füllt die sparsame KI (Gemma) aus.'] : ['gruen', 'Alles gut: Es ist noch genug Gratis-Menge da.'];
   const td = v => `<td>${v || '–'}</td>`;
   const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Schriftly-KI – Zähler</title>
 <style>body{font:16px/1.45 -apple-system,system-ui,sans-serif;margin:0;padding:24px;background:#f5f5f7;color:#1d1d1f}main{max-width:760px;margin:auto}h1{font-size:26px;margin:0 0 4px}p{margin:6px 0}
@@ -69,12 +38,11 @@ async function statistik(env) {
 @media(max-width:480px){body{padding:14px}.box{padding:14px 12px}th,td{padding:7px 3px;font-size:14px}th{font-size:12px}}@media(prefers-color-scheme:dark){body{background:#000;color:#f5f5f7}.box{background:#1c1c1e}.big div{background:#2c2c2e}th,td{border-color:#38383a}}</style></head><body><main>
 <h1>Schriftly-KI – Zähler</h1><p class="s">Testseite · Stand ${new Date().toLocaleString('de-DE', { timeZone: 'Europe/Berlin' })} · Seite neu laden zum Aktualisieren</p>
 <div class="box"><div class="am"><span class="dot ${ampel[0]}"></span><p><b>Heute:</b> ${ampel[1]}</p></div>
-<div class="big"><div><b>${h.gemini}</b>von Gemini ausgefüllt</div><div><b>${h.ersatz}</b>von der Ersatz-KI</div><div><b>${h.grenze}</b>× Gemini-Grenze erreicht</div></div></div>
-<div class="box"><div class="tw"><table><tr><th>Tag</th><th>Seiten</th><th>Gemini</th><th>Ersatz</th><th>Grenze</th><th>Voll</th><th>Fehler</th></tr>
-${rows.map(r => `<tr><td>${de(r.t)}</td>${td(r.n)}${td(r.gemini)}${td(r.ersatz)}${td(r.grenze)}${td(r.ueberlastet)}${td(r.gfehler + r.fehler)}</tr>`).join('')}</table></div></div>
-<div class="box s"><p><b>Seiten</b> = so oft wurde „Mit KI ausfüllen“ oder ✨ benutzt (je Seite einmal). <b>Gemini</b> = Gemini hat geantwortet. <b>Ersatz</b> = Gemini ging nicht, die einfache KI hat ausgefüllt. <b>Grenze</b> = Google meldete „zu viele Anfragen“ (Minuten- oder Tagesgrenze der Gratis-Stufe). <b>Voll</b> = Gemini war bei Google gerade überlastet. ${h.abgelehnt ? `Heute ${h.abgelehnt}× abgelehnt, weil Schriftlys eigene Tagesgrenze erreicht war.` : ''}</p>
-<p>Gemini-Modelle heute: ${Object.entries(h.modelle).map(([m, n]) => `${m} (${n})`).join(', ') || '–'}.</p>
-<p>Von Google abgewiesen heute (Schriftly hat dann das nächste Modell versucht): ${Object.entries(h.abgewiesen).map(([k, n]) => { const [c, m] = k.split(':'); return `${m} ${c === '429' ? 'Grenze erreicht' : c === '503' ? 'überlastet' : 'Fehler ' + c} (${n}×)`; }).join(', ') || '–'}.</p><p> Gezählt wird ungefähr (bei gleichzeitigen Anfragen kann einmal eine fehlen). Es werden keine Blätter oder Texte gespeichert.</p></div>
+<div class="big"><div><b>${h.n}</b>Seiten ausgefüllt</div><div><b>${pz} %</b>der Gratis-Menge weg</div><div><b>≈ ${Math.max(0, Math.floor((spar - h.neuronen) / 160))}</b>Seiten mit Qwen übrig</div></div></div>
+<div class="box"><div class="tw"><table><tr><th>Tag</th><th>Seiten</th><th>Qwen</th><th>Gemma</th><th>Menge</th><th>Fehler</th></tr>
+${rows.map(r => `<tr><td>${de(r.t)}</td>${td(r.n)}${td(r.qwen)}${td(r.gemma)}<td>${r.neuronen ? Math.round(r.neuronen / GRATIS * 100) + ' %' : '–'}</td>${td(r.fehler)}</tr>`).join('')}</table></div></div>
+<div class="box s"><p><b>Seiten</b> = so oft wurde „Mit KI ausfüllen“ oder ✨ benutzt (je Seite einmal; bis zum 23.12.2026 mit Gemini). <b>Qwen</b> = die gute KI. <b>Gemma</b> = die sparsame KI, sie springt ein, wenn die Gratis-Menge fast leer oder Qwen gestört ist. <b>Menge</b> = verbrauchter Anteil der Gratis-Menge eines Tages. ${h.abgelehnt ? `Heute ${h.abgelehnt}× abgelehnt, weil Schriftlys eigene Tagesgrenze erreicht war.` : ''}</p>
+<p>Gezählt wird ungefähr (bei gleichzeitigen Anfragen kann einmal eine fehlen). Es werden keine Blätter oder Texte gespeichert.</p></div>
 </main></body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
@@ -95,15 +63,18 @@ export default {
     const kIp = `ip:${tag}:${ip}`, kSt = `st:${tag}`;
     const [vIp, vSt] = await Promise.all([env.ZAEHLER.get(kIp), env.ZAEHLER.get(kSt)]);
     const nIp = +(vIp || 0), st = { ...LEER, ...JSON.parse(vSt || '{}') };
-    st.modelle = { ...st.modelle }; st.abgewiesen = { ...st.abgewiesen };
-    const abgew = c => { for (const x of (c || []).filter(x => !x.startsWith('404'))) st.abgewiesen[x] = (st.abgewiesen[x] || 0) + 1; };
-    const zaehl = (...k) => { for (const x of k) st[x]++; ctx.waitUntil(env.ZAEHLER.put(kSt, JSON.stringify(st), { expirationTtl: 9 * 86400 })); };
+    // erst jetzt frisch lesen und erhöhen: Während die KI arbeitet, können andere Anfragen mitgezählt haben
+    const zaehl = (k, neuronen = 0) => ctx.waitUntil((async () => {
+      const z = { ...LEER, ...JSON.parse(await env.ZAEHLER.get(kSt) || '{}') };
+      z[k]++; if (k !== 'abgelehnt' && k !== 'leer') z.n++; z.neuronen += neuronen;
+      await env.ZAEHLER.put(kSt, JSON.stringify(z), { expirationTtl: 9 * 86400 });
+    })().catch(() => {}));
     if (nIp >= PRO_IP || st.n >= GESAMT) { zaehl('abgelehnt'); return json({ fehler: 'Die KI ist für heute ausgelastet. Bitte morgen wieder versuchen oder die Antworten selbst einfügen.' }, 429); }
     let b;
     try { b = await req.json(); } catch { return json({ fehler: 'Ungültige Anfrage.' }, 400); }
     const bild = String(b.bild || ''), stellen = Array.isArray(b.stellen) ? b.stellen.slice(0, 40) : [];
     if (!bild.startsWith('data:image/jpeg;base64,') || bild.length > 2_500_000) return json({ fehler: 'Das Bild fehlt oder ist zu groß.' }, 400);
-    if (!stellen.length && !(b.extra === true && env.GEMINI_KEY)) return json({ antworten: {} });
+    if (!stellen.length && b.extra !== true) return json({ antworten: {} });
     ctx.waitUntil(env.ZAEHLER.put(kIp, String(nIp + 1), { expirationTtl: 90000 }));
     const art = s => {
       const z = Math.max(1, +s.zeilen || 1), n = Math.max(5, +s.zeichen || 60);
@@ -137,36 +108,22 @@ Antworte NUR mit JSON in dieser Form: {"antworten": {"1": "Antwort", "2": "Antwo
       for (const s of stellen) { const v = a[String(s.nr)] ?? a[s.nr]; if (typeof v === 'string') antworten[s.nr] = v.trim().slice(0, 1200); }
       return antworten;
     };
-    let geminiFehler = '';
-    if (env.GEMINI_KEY) {
+    let grund = '';
+    for (const model of st.neuronen < (+env.QWEN_BIS || 8500) ? [QWEN, GEMMA] : [GEMMA, QWEN]) {
       try {
-        const { out, model, codes } = await gemini(env, promptG, bild);
-        abgew(codes);
+        const { out, neuronen } = await frage(env, model, promptG, bild);
         const ex = (Array.isArray(out.extra) ? out.extra : []).slice(0, 30)
           .filter(e => typeof e?.text === 'string' && e.text.trim() && Array.isArray(e.box) && e.box.length === 4 && e.box.every(v => Number.isFinite(+v)))
           .map(e => ({ text: e.text.trim().slice(0, 1200), box: e.box.map(v => Math.max(0, Math.min(1000, Math.round(+v)))) }));
-        st.modelle[model] = (st.modelle[model] || 0) + 1; zaehl('n', 'gemini');
-        return json({ antworten: pick(out), extra: extra ? ex : [], ki: 'gemini', modell: model });
+        const ki = model === QWEN ? 'qwen' : 'gemma';
+        zaehl(ki, neuronen);
+        return json({ antworten: pick(out), extra: extra ? ex : [], ki });
       } catch (e) {
-        console.log('gemini', e.message); geminiFehler = ((e.codes || []).join(',') + ' · ' + String(e.message)).slice(0, 220);
-        const c = e.codes || []; abgew(c);
-        st[c.some(x => x.startsWith('429')) ? 'grenze' : c.some(x => x >= '500') ? 'ueberlastet' : 'gfehler']++;
+        grund = String(e.message).slice(0, 200); console.log(model, grund);
+        if (/3036|daily free allocation|account limited/i.test(grund)) { zaehl('leer'); return json({ fehler: 'Die KI ist für heute ausgelastet. Bitte morgen wieder versuchen oder die Antworten selbst einfügen.' }, 429); }
       }
     }
-    try {
-      const r = await env.AI.run(MODEL, {
-        messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: bild } }] }],
-        max_tokens: 1500, temperature: 0.2,
-      });
-      let out = r.response;
-      if (typeof out !== 'object') { const m = String(out || '').match(/\{[\s\S]*\}/); out = m ? JSON.parse(m[0]) : {}; }
-      const antworten = {};
-      for (const s of stellen) { const v = out[String(s.nr)] ?? out[s.nr]; if (typeof v === 'string') antworten[s.nr] = v.trim().slice(0, 1200); }
-      zaehl('n', 'ersatz');
-      return json({ antworten, ki: 'llama', gemini: env.GEMINI_KEY ? 'fehler' : 'kein-schluessel', geminiFehler });
-    } catch (e) {
-      zaehl('n', 'fehler');
-      return json({ fehler: 'Die KI konnte das Blatt gerade nicht lesen. Bitte nochmal versuchen.' }, 502);
-    }
+    zaehl('fehler');
+    return json({ fehler: 'Die KI konnte das Blatt gerade nicht lesen. Bitte nochmal versuchen.' }, 502);
   },
 };

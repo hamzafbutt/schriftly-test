@@ -2232,7 +2232,11 @@ function heroHand() {
     v.classList.remove('wipe'); rub.classList.remove('go');
     const h = handSvg('Ich lerne Mathe.', S.font, { sw: 7, lead, speed: 3200, fit: true });
     v.innerHTML = h.html;
-    if (left && !matchMedia('(prefers-reduced-motion:reduce)').matches) later(h.end + 1.2, () => { v.classList.add('wipe'); rub.classList.add('go'); later(1.7, () => write(0.1, left - 1)); });
+    if (left && !matchMedia('(prefers-reduced-motion:reduce)').matches) later(h.end + 1.2, () => {
+      // Jeder Strich verschwindet, sobald der Radierer bei ihm ankommt (wie der Strich-Radierer in GoodNotes)
+      const box = v.parentElement.getBoundingClientRect();
+      for (const p of v.querySelectorAll('path')) { const r = p.getBoundingClientRect(); p.style.setProperty('--e', Math.max(0, (r.left + r.width / 2 - box.left) / box.width * 1.6).toFixed(2) + 's'); }
+      v.classList.add('wipe'); rub.classList.add('go'); later(2.2, () => write(0.1, left - 1)); });
   };
   write(lead, 2);
 }

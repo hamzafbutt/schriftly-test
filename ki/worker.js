@@ -7,7 +7,7 @@ import { konto } from './konto.js';
 const ORIGINS = ['https://hamzafbutt.github.io', 'http://localhost:8000', 'http://localhost:8765'];
 const MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
 const PRO_IP = 40, GESAMT = 600; // Seiten pro Tag
-const GEMINI = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest']; // der Reihe nach, bis eins klappt
+const GEMINI = ['gemini-flash-latest', 'gemini-flash-lite-latest']; // der Reihe nach, bis eins klappt
 let found = null; // passendes Modell aus der Liste von Google, falls die festen Namen fehlen
 async function findModel(env) {
   const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': env.GEMINI_KEY } });
@@ -33,28 +33,53 @@ async function geminiAsk(env, model, prompt, bild) {
 }
 async function gemini(env, prompt, bild) {
   const list = env.GEMINI_MODEL ? [env.GEMINI_MODEL] : [...new Set([found, ...GEMINI].filter(Boolean))];
-  let last = '', all404 = true;
+  let last = '', all404 = true; const codes = [];
   for (let i = 0; i <= list.length; i++) {
     let model = list[i];
     if (!model) { if (!all404 || env.GEMINI_MODEL) break; model = found = await findModel(env); if (!model || list.includes(model)) break; }
     const r = await geminiAsk(env, model, prompt, bild);
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      last = 'Gemini ' + r.status + ' (' + model + '): ' + (d.error?.message || '').slice(0, 160);
+      last = 'Gemini ' + r.status + ' (' + model + '): ' + (d.error?.message || '').slice(0, 160); codes.push(r.status + ':' + model);
       if (r.status !== 404) all404 = false;
       if (r.status === 404 && model === found) found = null;
       if ([404, 429, 500, 503].includes(r.status)) continue; // anderes Modell versuchen
-      throw new Error(last);
+      throw Object.assign(new Error(last), { codes });
     }
     const t = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
     const m = t.match(/\{[\s\S]*\}/);
     if (!m) { last = 'Gemini (' + model + '): keine Antwort'; all404 = false; continue; }
-    return { out: JSON.parse(m[0]), model };
+    return { out: JSON.parse(m[0]), model, codes };
   }
-  throw new Error(last || 'Gemini: kein Modell');
+  throw Object.assign(new Error(last || 'Gemini: kein Modell'), { codes });
+}
+// Zähl-Seite: wie oft Gemini ausgefüllt hat und wie oft die Ersatz-KI einspringen musste (je Tag, 8 Tage lang)
+const LEER = { n: 0, gemini: 0, ersatz: 0, grenze: 0, ueberlastet: 0, gfehler: 0, fehler: 0, abgelehnt: 0, modelle: {}, abgewiesen: {} };
+async function statistik(env) {
+  const tage = Array.from({ length: 7 }, (_, i) => new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
+  const rows = await Promise.all(tage.map(async t => ({ t, ...LEER, ...JSON.parse(await env.ZAEHLER.get('st:' + t) || '{}') })));
+  const de = t => new Date(t + 'T12:00:00Z').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'Europe/Berlin' });
+  const h = rows[0], ampel = !h.gemini && !h.ersatz ? ['grau', 'Heute wurde noch nichts ausgefüllt.'] : h.grenze ? ['rot', 'Die Gemini-Tagesgrenze war heute erreicht – danach hat die Ersatz-KI ausgefüllt. Morgen geht es wieder normal (neuer Tag bei Google: gegen 9 Uhr deutscher Zeit).'] : h.ersatz ? ['gelb', 'Gemini war heute ab und zu überlastet; dann hat die Ersatz-KI ausgefüllt. Das ist normal.'] : ['gruen', 'Alles gut: Heute hat immer Gemini ausgefüllt.'];
+  const td = v => `<td>${v || '–'}</td>`;
+  const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Schriftly-KI – Zähler</title>
+<style>body{font:16px/1.45 -apple-system,system-ui,sans-serif;margin:0;padding:24px;background:#f5f5f7;color:#1d1d1f}main{max-width:760px;margin:auto}h1{font-size:26px;margin:0 0 4px}p{margin:6px 0}
+.box{background:#fff;border-radius:16px;padding:16px 18px;margin:16px 0;box-shadow:0 1px 3px #0001}.am{display:flex;gap:12px;align-items:flex-start}.dot{flex:none;width:16px;height:16px;border-radius:50%;margin-top:4px}
+.gruen{background:#34c759}.gelb{background:#ffcc00}.rot{background:#ff3b30}.grau{background:#aeaeb2}.big{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.big div{background:#f5f5f7;border-radius:12px;padding:10px;text-align:center}.big b{display:block;font-size:28px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 6px;text-align:right;border-bottom:1px solid #e5e5ea}th:first-child,td:first-child{text-align:left}th{font-size:13px;color:#6e6e73;font-weight:600}.s{font-size:13px;color:#6e6e73}
+@media(prefers-color-scheme:dark){body{background:#000;color:#f5f5f7}.box{background:#1c1c1e}.big div{background:#2c2c2e}th,td{border-color:#38383a}}</style></head><body><main>
+<h1>Schriftly-KI – Zähler</h1><p class="s">Testseite · Stand ${new Date().toLocaleString('de-DE', { timeZone: 'Europe/Berlin' })} · Seite neu laden zum Aktualisieren</p>
+<div class="box"><div class="am"><span class="dot ${ampel[0]}"></span><p><b>Heute:</b> ${ampel[1]}</p></div>
+<div class="big"><div><b>${h.gemini}</b>von Gemini ausgefüllt</div><div><b>${h.ersatz}</b>von der Ersatz-KI</div><div><b>${h.grenze}</b>× Gemini-Grenze erreicht</div></div></div>
+<div class="box"><table><tr><th>Tag</th><th>Seiten</th><th>Gemini</th><th>Ersatz-KI</th><th>Grenze erreicht</th><th>Überlastet</th><th>Fehler</th></tr>
+${rows.map(r => `<tr><td>${de(r.t)}</td>${td(r.n)}${td(r.gemini)}${td(r.ersatz)}${td(r.grenze)}${td(r.ueberlastet)}${td(r.gfehler + r.fehler)}</tr>`).join('')}</table></div>
+<div class="box s"><p><b>Seiten</b> = so oft wurde „Mit KI ausfüllen“ oder ✨ benutzt (je Seite einmal). <b>Gemini</b> = Gemini hat geantwortet. <b>Ersatz-KI</b> = Gemini ging nicht, die einfache KI hat ausgefüllt. <b>Grenze erreicht</b> = Google meldete „zu viele Anfragen“ (Minuten- oder Tagesgrenze der Gratis-Stufe). <b>Überlastet</b> = Gemini war bei Google gerade zu voll. ${h.abgelehnt ? `Heute ${h.abgelehnt}× abgelehnt, weil Schriftlys eigene Tagesgrenze erreicht war.` : ''}</p>
+<p>Gemini-Modelle heute: ${Object.entries(h.modelle).map(([m, n]) => `${m} (${n})`).join(', ') || '–'}.</p>
+<p>Von Google abgewiesen heute (Schriftly hat dann das nächste Modell versucht): ${Object.entries(h.abgewiesen).map(([k, n]) => { const [c, m] = k.split(':'); return `${m} ${c === '429' ? 'Grenze erreicht' : c === '503' ? 'überlastet' : 'Fehler ' + c} (${n}×)`; }).join(', ') || '–'}.</p><p> Gezählt wird ungefähr (bei gleichzeitigen Anfragen kann einmal eine fehlen). Es werden keine Blätter oder Texte gespeichert.</p></div>
+</main></body></html>`;
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const origin = req.headers.get('Origin') || '';
     const cors = { 'Access-Control-Allow-Origin': ORIGINS.includes(origin) ? origin : ORIGINS[0], 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', 'Vary': 'Origin' };
     const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -62,19 +87,24 @@ export default {
     const path = new URL(req.url).pathname;
     // Konto der Testseite (Anmelden, eigene Handschrift speichern)
     if (path.startsWith('/konto/')) return konto(req, env, path.slice(6), json, (m, st = 400) => json({ fehler: m }, st));
+    if (path === '/statistik' && req.method === 'GET') return statistik(env);
     if (path !== '/ausfuellen' || req.method !== 'POST') return json({ fehler: 'Unbekannte Adresse.' }, 404);
     if (!ORIGINS.includes(origin)) return json({ fehler: 'Nicht erlaubt.' }, 403);
     // Tageszähler
     const tag = new Date().toISOString().slice(0, 10), ip = req.headers.get('CF-Connecting-IP') || '?';
-    const kIp = `ip:${tag}:${ip}`, kAll = `all:${tag}`;
-    const [nIp, nAll] = await Promise.all([env.ZAEHLER.get(kIp), env.ZAEHLER.get(kAll)]).then(a => a.map(v => +(v || 0)));
-    if (nIp >= PRO_IP || nAll >= GESAMT) return json({ fehler: 'Die KI ist für heute ausgelastet. Bitte morgen wieder versuchen oder die Antworten selbst einfügen.' }, 429);
+    const kIp = `ip:${tag}:${ip}`, kSt = `st:${tag}`;
+    const [vIp, vSt] = await Promise.all([env.ZAEHLER.get(kIp), env.ZAEHLER.get(kSt)]);
+    const nIp = +(vIp || 0), st = { ...LEER, ...JSON.parse(vSt || '{}') };
+    st.modelle = { ...st.modelle }; st.abgewiesen = { ...st.abgewiesen };
+    const abgew = c => { for (const x of (c || []).filter(x => !x.startsWith('404'))) st.abgewiesen[x] = (st.abgewiesen[x] || 0) + 1; };
+    const zaehl = (...k) => { for (const x of k) st[x]++; ctx.waitUntil(env.ZAEHLER.put(kSt, JSON.stringify(st), { expirationTtl: 9 * 86400 })); };
+    if (nIp >= PRO_IP || st.n >= GESAMT) { zaehl('abgelehnt'); return json({ fehler: 'Die KI ist für heute ausgelastet. Bitte morgen wieder versuchen oder die Antworten selbst einfügen.' }, 429); }
     let b;
     try { b = await req.json(); } catch { return json({ fehler: 'Ungültige Anfrage.' }, 400); }
     const bild = String(b.bild || ''), stellen = Array.isArray(b.stellen) ? b.stellen.slice(0, 40) : [];
     if (!bild.startsWith('data:image/jpeg;base64,') || bild.length > 2_500_000) return json({ fehler: 'Das Bild fehlt oder ist zu groß.' }, 400);
     if (!stellen.length && !(b.extra === true && env.GEMINI_KEY)) return json({ antworten: {} });
-    await Promise.all([env.ZAEHLER.put(kIp, String(nIp + 1), { expirationTtl: 90000 }), env.ZAEHLER.put(kAll, String(nAll + 1), { expirationTtl: 90000 })]);
+    ctx.waitUntil(env.ZAEHLER.put(kIp, String(nIp + 1), { expirationTtl: 90000 }));
     const art = s => {
       const z = Math.max(1, +s.zeilen || 1), n = Math.max(5, +s.zeichen || 60);
       if (s.art === 'ankreuzen') return 'Ankreuzfeld: "X", wenn es angekreuzt werden muss, sonst ""';
@@ -110,12 +140,18 @@ Antworte NUR mit JSON in dieser Form: {"antworten": {"1": "Antwort", "2": "Antwo
     let geminiFehler = '';
     if (env.GEMINI_KEY) {
       try {
-        const { out, model } = await gemini(env, promptG, bild);
+        const { out, model, codes } = await gemini(env, promptG, bild);
+        abgew(codes);
         const ex = (Array.isArray(out.extra) ? out.extra : []).slice(0, 30)
           .filter(e => typeof e?.text === 'string' && e.text.trim() && Array.isArray(e.box) && e.box.length === 4 && e.box.every(v => Number.isFinite(+v)))
           .map(e => ({ text: e.text.trim().slice(0, 1200), box: e.box.map(v => Math.max(0, Math.min(1000, Math.round(+v)))) }));
+        st.modelle[model] = (st.modelle[model] || 0) + 1; zaehl('n', 'gemini');
         return json({ antworten: pick(out), extra: extra ? ex : [], ki: 'gemini', modell: model });
-      } catch (e) { console.log('gemini', e.message); geminiFehler = String(e.message).slice(0, 200); }
+      } catch (e) {
+        console.log('gemini', e.message); geminiFehler = ((e.codes || []).join(',') + ' · ' + String(e.message)).slice(0, 220);
+        const c = e.codes || []; abgew(c);
+        st[c.some(x => x.startsWith('429')) ? 'grenze' : c.some(x => x >= '500') ? 'ueberlastet' : 'gfehler']++;
+      }
     }
     try {
       const r = await env.AI.run(MODEL, {
@@ -126,8 +162,10 @@ Antworte NUR mit JSON in dieser Form: {"antworten": {"1": "Antwort", "2": "Antwo
       if (typeof out !== 'object') { const m = String(out || '').match(/\{[\s\S]*\}/); out = m ? JSON.parse(m[0]) : {}; }
       const antworten = {};
       for (const s of stellen) { const v = out[String(s.nr)] ?? out[s.nr]; if (typeof v === 'string') antworten[s.nr] = v.trim().slice(0, 1200); }
+      zaehl('n', 'ersatz');
       return json({ antworten, ki: 'llama', gemini: env.GEMINI_KEY ? 'fehler' : 'kein-schluessel', geminiFehler });
     } catch (e) {
+      zaehl('n', 'fehler');
       return json({ fehler: 'Die KI konnte das Blatt gerade nicht lesen. Bitte nochmal versuchen.' }, 502);
     }
   },

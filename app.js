@@ -2214,12 +2214,29 @@ function handSvg(text, font, { lead = 0, k = 0.5, sw = 8, underline = false, spe
   const html = `<svg aria-hidden="true" viewBox="${r(-p)} ${r(minY - p)} ${r(x + 2 * p)} ${r(vh)}" ${fit ? '' : `style="height:${(vh / 100 * k).toFixed(3)}em;vertical-align:${(-(maxY + p) / 100 * k).toFixed(3)}em"`} stroke-width="${sw}">${out}</svg>`;
   return { html, end: t };
 }
+// Handschrift als stehende SVG-Striche (für die kleinen Papiere in den zwei großen Knöpfen)
+function handPaths(text, font, x, base, sc) {
+  let d = '';
+  for (const ch of text) {
+    const g = ch === ' ' ? null : glyph(ch, font);
+    if (!g) { x += 70 * sc; continue; }
+    for (const s of g.slice(1)) for (let i = 0; i < s.length; i += 2) d += `${i ? 'L' : 'M'}${(x + s[i] * sc).toFixed(1)} ${(base + s[i + 1] * sc).toFixed(1)}`;
+    x += g[0] * sc;
+  }
+  return d;
+}
+function modePapers() {
+  const ink = d => `<path d="${d}" stroke="#1f3a9e" stroke-width="2"/>`, line = (y, x0 = 0, x1 = 84) => `<path d="M${x0} ${y}H${x1}" stroke="#b9c6d8" stroke-width="1"/>`;
+  $('epText').innerHTML = `<svg viewBox="0 0 84 60">${line(17) + line(38) + line(55)}<path d="M13 0V60" stroke="#ef9a9a" stroke-width="1"/>${ink(handPaths('Hallo', S.font, 19, 38, 58 / Math.max(200, textWidth('Hallo', S.font))))}</svg>`;
+  $('epBlatt').innerHTML = `<svg viewBox="0 0 84 60"><g fill="#222" font-family="Arial,Helvetica,sans-serif"><text x="7" y="16" font-size="9" font-weight="700">Rechne aus.</text><text x="7" y="40" font-size="13">12+7=</text></g>${line(43, 46, 68) + ink(handPaths('19', S.font, 48, 41, 18 / Math.max(90, textWidth('19', S.font))))}<path d="M66 45l5 7 9-17" stroke="#e0332c" stroke-width="2.6"/></svg>`;
+}
 let heroFont = null, heroRun = 0;
 function heroHand() {
   const w = $('hwWord'), v = $('vnHand');
   if (!F || !w || heroFont === S.font) return;
   const first = heroFont === null;
   heroFont = S.font;
+  modePapers();
   let lead = 0;
   if (first) {
     const h = handSvg('Handschrift.', 'r_a', { k: 0.52, sw: 8, underline: true, lead: 0.15 });

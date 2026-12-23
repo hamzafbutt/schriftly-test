@@ -1838,7 +1838,7 @@ function wsBind() {
     if (Date.now() - armed > 3000) { armed = Date.now(); $('wsClear').textContent = 'Wirklich alle Felder löschen?'; setTimeout(() => { $('wsClear').textContent = 'Alle Felder löschen'; }, 3000); return; }
     WS.fields = []; WS.sel = null; wsEditState(null); $('wsClear').textContent = 'Alle Felder löschen'; wsSave(); renderAll();
   };
-  for (const b of $('mode').children) b.onclick = () => { setMode(b.dataset.m); modePapers(b.dataset.m); };
+  for (const b of $('mode').children) b.onclick = () => setMode(b.dataset.m);
 }
 function wsPanel() {
   const has = WS.pages.length > 0;
@@ -2214,33 +2214,12 @@ function handSvg(text, font, { lead = 0, k = 0.5, sw = 8, underline = false, spe
   const html = `<svg aria-hidden="true" viewBox="${r(-p)} ${r(minY - p)} ${r(x + 2 * p)} ${r(vh)}" ${fit ? '' : `style="height:${(vh / 100 * k).toFixed(3)}em;vertical-align:${(-(maxY + p) / 100 * k).toFixed(3)}em"`} stroke-width="${sw}">${out}</svg>`;
   return { html, end: t };
 }
-// Handschrift als stehende SVG-Striche (für die kleinen Papiere in den zwei großen Knöpfen)
-function handPaths(text, font, x, base, sc) {
-  let d = '';
-  for (const ch of text) {
-    const g = ch === ' ' ? null : glyph(ch, font);
-    if (!g) { x += 70 * sc; continue; }
-    for (const s of g.slice(1)) for (let i = 0; i < s.length; i += 2) d += `${i ? 'L' : 'M'}${(x + s[i] * sc).toFixed(1)} ${(base + s[i + 1] * sc).toFixed(1)}`;
-    x += g[0] * sc;
-  }
-  return d;
-}
-// which: 'text' | 'blatt' = nur dieses Papier neu schreiben lassen, sonst beide
-function modePapers(which) {
-  if (!F) return;
-  const line = (y, x0 = 0, x1 = 148) => `<path d="M${x0} ${y}H${x1}" stroke="#b9c6d8" stroke-width="1"/>`;
-  const pen = (d, start, dur, c = '#1f3a9e', w = 2.3) => `<path class="w" pathLength="1" style="--d:${start}s;--t:${dur}s" d="${d}" stroke="${c}" stroke-width="${w}"/>`;
-  const fit = (t, x, y, width, max) => handPaths(t, S.font, x, y, Math.min(max, width / textWidth(t, S.font)));
-  if (which !== 'blatt') $('epText').innerHTML = `<svg viewBox="0 0 148 104">${[19, 45, 71, 97].map(y => line(y)).join('')}<path d="M20 0V104" stroke="#ef9a9a" stroke-width="1"/>${pen(fit('Hallo,', 28, 45, 70, 0.2), 0.1, 0.8)}${pen(fit('ich bin Lea.', 28, 71, 110, 0.2), 1, 1.2)}</svg>`;
-  if (which !== 'text') $('epBlatt').innerHTML = `<svg viewBox="0 0 148 104"><g fill="#222" font-family="Arial,Helvetica,sans-serif"><text x="12" y="21" font-size="12" font-weight="700">1. Rechne aus.</text><text x="12" y="54" font-size="17">12 + 7 =</text><text x="12" y="88" font-size="17">8 · 6 =</text></g>${line(57, 80, 116) + line(91, 80, 116)}${pen(fit('19', 84, 55, 28, 0.2), 0.1, 0.5)}${pen('M121 47l5 8 10-19', 0.7, 0.25, '#e0332c', 2.8)}${pen(fit('48', 84, 89, 28, 0.2), 1.1, 0.5)}${pen('M121 81l5 8 10-19', 1.7, 0.25, '#e0332c', 2.8)}</svg>`;
-}
 let heroFont = null, heroRun = 0;
 function heroHand() {
   const w = $('hwWord'), v = $('vnHand');
   if (!F || !w || heroFont === S.font) return;
   const first = heroFont === null;
   heroFont = S.font;
-  modePapers();
   let lead = 0;
   if (first) {
     const h = handSvg('Handschrift.', 'r_a', { k: 0.52, sw: 8, underline: true, lead: 0.15 });

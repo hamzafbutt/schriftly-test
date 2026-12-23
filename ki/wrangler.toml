@@ -22,3 +22,5 @@ id = "6d790341fae64950857d064a5f163f40"
 [vars]
 GOOGLE_CLIENT_ID = "891310600136-u134hsdhgk20jahhccal6r1m9ueg9ho6.apps.googleusercontent.com"
 APPLE_SERVICE_ID = ""
+# Gemini: wie lange es „nachdenkt“ (minimal = schnell). Der Schlüssel GEMINI_KEY ist ein Secret (nicht hier).
+GEMINI_DENKEN = "minimal"

@@ -1356,7 +1356,27 @@ function wsSpots(pg) {
     let room = 0;
     const step = Math.max(1, Math.round(1 / k));
     for (let h = 2; (h + step) * k <= 12; h += step) { if (darkIn(l.x0 + 2, l.x1 - 2, l.y0 - h - step, l.y0 - h) > 0.004) break; room = h + step; }
-    if (room * k < 4.5) continue;
+    if (room * k < 4.5) {
+      // Beschriftungen direkt auf der Linie („Name: ____ Klasse: ____“): freie Stücke dazwischen einzeln nehmen
+      if ((l.x1 - l.x0) * k < 40) continue;
+      // Rand einer Tabelle oder eines Kastens (senkrechte Linie am Ende nach oben oder unten) ist keine Schreiblinie
+      const side = x => darkIn(x - 2, x + 3, l.y1 + 2, l.y1 + Math.round(4 / k)) > 0.15 || darkIn(x - 2, x + 3, l.y0 - Math.round(4 / k), l.y0 - 2) > 0.15;
+      if (side(l.x0) || side(l.x1)) continue;
+      const band = Math.round(5 / k), runs = [];
+      let r0 = -1;
+      for (let x = l.x0; x <= l.x1; x++) {
+        const empty = x < l.x1 && darkIn(x, x + 1, l.y0 - band, l.y0 - 1) === 0;
+        if (empty) { if (r0 < 0) r0 = x; }
+        else if (r0 >= 0) { runs.push([r0, x - 1]); r0 = -1; }
+      }
+      for (const [a0, a1] of runs) {
+        const x0 = a0 + Math.round(1.5 / k), x1 = a1 - Math.round(0.5 / k);
+        if ((x1 - x0) * k < 15) continue;
+        if (darkIn(x0, x1, l.y1 + Math.round(0.5 / k), l.y1 + Math.round(2 / k)) > 0.06) continue;
+        free.push({ y: l.sy / l.n * k, x0: x0 * k, x1: x1 * k, room: 7 });
+      }
+      continue;
+    }
     // direkt darunter Schrift? Dann ist es die Oberkante einer (fetten) Textzeile, keine Schreiblinie
     if (darkIn(l.x0 + 2, l.x1 - 2, l.y1 + Math.round(0.5 / k), l.y1 + Math.round(2 / k)) > 0.06) continue;
     free.push({ y: l.sy / l.n * k, x0: l.x0 * k, x1: l.x1 * k, room: room * k });
@@ -1523,7 +1543,7 @@ async function wsKi() {
       const pg = WS.pages[i], spots = wsSpots(pg).filter(b => kiFree(i, b));
       alle += spots.length;
       say(`<span class="spin"></span> Die KI liest ${WS.pages.length > 1 ? `Seite ${i + 1} von ${WS.pages.length}` : 'dein Arbeitsblatt'} … (dauert etwa 10–40 Sekunden)`);
-      const stellen = spots.map((b, j) => { const size = Math.round(b.step * 10) / 10; return { nr: j + 1, art: b.art, zeilen: b.lines.length, zeichen: Math.round((b.x1 - b.x0) / (size * 0.5) * b.lines.length) }; });
+      const stellen = spots.map((b, j) => { const size = Math.round(b.step * 10) / 10; return { nr: j + 1, art: b.art, zeilen: b.lines.length, zeichen: Math.round((b.x1 - b.x0) / (size * 0.62) * b.lines.length) }; });
       let r;
       try {
         const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bild: kiImage(pg, spots), stellen, text: pg.text || '', hinweis: wish, extra: true }) });
@@ -1572,8 +1592,8 @@ async function wsKiRedo(mode) {
   btns.forEach(b => b.disabled = true);
   say('Die KI schreibt neu …');
   try {
-    const wish = [($('wsWish').value || '').trim(), KI_REDO[mode](fl.text.trim(), Math.round(fl.w / (fl.size * 0.5) * (n + 1)))].filter(Boolean).join(' – ');
-    const stelle = { nr: 1, art: spot.art, zeilen: n, zeichen: Math.round(fl.w / (fl.size * 0.5) * (mode === 'laenger' ? n + 1 : n)) };
+    const wish = [($('wsWish').value || '').trim(), KI_REDO[mode](fl.text.trim(), Math.round(fl.w / (fl.size * 0.62) * (n + 1)))].filter(Boolean).join(' – ');
+    const stelle = { nr: 1, art: spot.art, zeilen: n, zeichen: Math.round(fl.w / (fl.size * 0.62) * (mode === 'laenger' ? n + 1 : n)) };
     // Nur der Ausschnitt mit dieser Aufgabe: etwas Platz über dem Feld (dort steht die Frage), bis knapp darunter
     const crop = [fl.y - 32, fl.y + fl.h + 4];
     const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bild: kiImage(pg, [spot], crop), stellen: [stelle], hinweis: wish }) });

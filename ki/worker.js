@@ -7,27 +7,51 @@ import { konto } from './konto.js';
 const ORIGINS = ['https://hamzafbutt.github.io', 'http://localhost:8000', 'http://localhost:8765'];
 const MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
 const PRO_IP = 40, GESAMT = 600; // Seiten pro Tag
-const GEMINI = ['gemini-flash-latest', 'gemini-2.5-flash']; // erstes, das klappt
+const GEMINI = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest']; // der Reihe nach, bis eins klappt
+let found = null; // passendes Modell aus der Liste von Google, falls die festen Namen fehlen
+async function findModel(env) {
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': env.GEMINI_KEY } });
+  const d = await r.json().catch(() => ({}));
+  const ok = (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''))
+    .filter(n => n.startsWith('gemini') && !/image|tts|live|audio|embed|exp|preview/.test(n));
+  return ok.find(n => /flash/.test(n) && !/lite/.test(n)) || ok.find(n => /flash/.test(n)) || ok[0] || null;
+}
+async function geminiAsk(env, model, prompt, bild) {
+  // wenig nachdenken = schnell; ältere Modelle kennen thinkingLevel nicht → dann thinkingBudget, dann ohne
+  const ask = thinking => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: bild.slice(bild.indexOf(',') + 1) } }] }],
+      generationConfig: { temperature: 0.2, responseMimeType: 'application/json', maxOutputTokens: 12000, ...(thinking ? { thinkingConfig: thinking } : {}) },
+    }),
+  });
+  let r = await ask({ thinkingLevel: env.GEMINI_DENKEN || 'low' });
+  if (r.status === 400) r = await ask({ thinkingBudget: 512 });
+  if (r.status === 400) r = await ask(null);
+  return r;
+}
 async function gemini(env, prompt, bild) {
-  let last = '';
-  for (const model of (env.GEMINI_MODEL ? [env.GEMINI_MODEL] : GEMINI)) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: bild.slice(bild.indexOf(',') + 1) } }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: 'application/json', maxOutputTokens: 12000 },
-      }),
-    });
-    if (r.status === 404) { last = 'Modell ' + model + ' fehlt'; continue; }
+  const list = env.GEMINI_MODEL ? [env.GEMINI_MODEL] : [...new Set([found, ...GEMINI].filter(Boolean))];
+  let last = '', all404 = true;
+  for (let i = 0; i <= list.length; i++) {
+    let model = list[i];
+    if (!model) { if (!all404 || env.GEMINI_MODEL) break; model = found = await findModel(env); if (!model || list.includes(model)) break; }
+    const r = await geminiAsk(env, model, prompt, bild);
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error('Gemini ' + r.status + ': ' + (d.error?.message || '').slice(0, 200));
+    if (!r.ok) {
+      last = 'Gemini ' + r.status + ' (' + model + '): ' + (d.error?.message || '').slice(0, 160);
+      if (r.status !== 404) all404 = false;
+      if (r.status === 404 && model === found) found = null;
+      if ([404, 429, 500, 503].includes(r.status)) continue; // anderes Modell versuchen
+      throw new Error(last);
+    }
     const t = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
     const m = t.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error('Gemini: keine Antwort');
-    return JSON.parse(m[0]);
+    if (!m) { last = 'Gemini (' + model + '): keine Antwort'; all404 = false; continue; }
+    return { out: JSON.parse(m[0]), model };
   }
-  throw new Error(last);
+  throw new Error(last || 'Gemini: kein Modell');
 }
 export default {
   async fetch(req, env) {
@@ -83,14 +107,15 @@ Antworte NUR mit JSON in dieser Form: {"antworten": {"1": "Antwort", "2": "Antwo
       for (const s of stellen) { const v = a[String(s.nr)] ?? a[s.nr]; if (typeof v === 'string') antworten[s.nr] = v.trim().slice(0, 1200); }
       return antworten;
     };
+    let geminiFehler = '';
     if (env.GEMINI_KEY) {
       try {
-        const out = await gemini(env, promptG, bild);
+        const { out, model } = await gemini(env, promptG, bild);
         const ex = (Array.isArray(out.extra) ? out.extra : []).slice(0, 30)
           .filter(e => typeof e?.text === 'string' && e.text.trim() && Array.isArray(e.box) && e.box.length === 4 && e.box.every(v => Number.isFinite(+v)))
           .map(e => ({ text: e.text.trim().slice(0, 1200), box: e.box.map(v => Math.max(0, Math.min(1000, Math.round(+v)))) }));
-        return json({ antworten: pick(out), extra: extra ? ex : [], ki: 'gemini' });
-      } catch (e) { console.log('gemini', e.message); }
+        return json({ antworten: pick(out), extra: extra ? ex : [], ki: 'gemini', modell: model });
+      } catch (e) { console.log('gemini', e.message); geminiFehler = String(e.message).slice(0, 200); }
     }
     try {
       const r = await env.AI.run(MODEL, {
@@ -101,7 +126,7 @@ Antworte NUR mit JSON in dieser Form: {"antworten": {"1": "Antwort", "2": "Antwo
       if (typeof out !== 'object') { const m = String(out || '').match(/\{[\s\S]*\}/); out = m ? JSON.parse(m[0]) : {}; }
       const antworten = {};
       for (const s of stellen) { const v = out[String(s.nr)] ?? out[s.nr]; if (typeof v === 'string') antworten[s.nr] = v.trim().slice(0, 1200); }
-      return json({ antworten, ki: 'llama', gemini: env.GEMINI_KEY ? 'fehler' : 'kein-schluessel' });
+      return json({ antworten, ki: 'llama', gemini: env.GEMINI_KEY ? 'fehler' : 'kein-schluessel', geminiFehler });
     } catch (e) {
       return json({ fehler: 'Die KI konnte das Blatt gerade nicht lesen. Bitte nochmal versuchen.' }, 502);
     }

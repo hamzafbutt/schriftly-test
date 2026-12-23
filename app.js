@@ -1527,6 +1527,26 @@ const kiOverlap = (a, b) => {
   const w = Math.min(ax1, bx1) - Math.max(ax0, bx0), h = Math.min(ay1, by1) - Math.max(ay0, by0);
   return w > 0 && h > 0 && w * h > 0.3 * Math.min((ax1 - ax0) * (ay1 - ay0), (bx1 - bx0) * (by1 - by0));
 };
+// Zu lange KI-Antwort: erst kleiner schreiben (bis 72 %, Linienabstand bleibt), dann von hinten kürzen.
+// Geprüft wird mit der echten Handschrift, ob der Text auf die Linien der Stelle passt.
+function kiFits(fl, n) {
+  if (!fl.text.trim()) return true;
+  const pages = layout({ ...S, text: fl.text, seed: fl.seed, area: { left: fl.x + 0.8, right: fl.x + fl.w - 0.8, first: fl.y + fl.size * 0.72, step: fl.size, xh: fieldXh(fl) } });
+  if (pages.length > 1) return false;
+  let bottom = 0;
+  for (const g of pages.flat()) for (const st of g) for (const [, y] of st) bottom = Math.max(bottom, y);
+  return bottom - fl.y <= fl.size * (0.72 + n - 1) + fl.size * 0.6;
+}
+function kiField(b, page, t) {
+  const fl = spotField(b, page, t), n = b.lines.length;
+  if (b.art === 'ankreuzen' || kiFits(fl, n)) return fl;
+  for (const k of [0.9, 0.8, 0.72]) { fl.shrink = k; if (kiFits(fl, n)) return fl; }
+  const sents = t.split(/(?<=[.!?])\s+/);
+  while (sents.length > 1) { sents.pop(); fl.text = sents.join(' '); if (kiFits(fl, n)) return fl; }
+  const words = fl.text.split(/\s+/);
+  while (words.length > 1) { words.pop(); fl.text = words.join(' ').replace(/[,;:]$/, ''); if (kiFits(fl, n)) return fl; }
+  return fl;
+}
 const kiFree = (i, b) => !WS.fields.some(f => !f.auto && f.page === i && f.x < b.x1 && f.x + f.w > b.x0 && f.y < b.lines[b.lines.length - 1] && f.y + f.h > b.lines[0] - b.step);
 async function wsKi() {
   const btn = $('wsKi'), say = t => { $('wsKiInfo').innerHTML = t; $('wsKiInfo').hidden = !t; };
@@ -1554,7 +1574,7 @@ async function wsKi() {
         let t = String(r.antworten?.[j + 1] ?? '');
         if (b.art === 'ankreuzen') t = /^\s*[xX✗✘☒]/.test(t) ? 'X' : '';
         t = t.replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
-        if (t) filled.push([i, spotField(b, i, t)]);
+        if (t) filled.push([i, kiField(b, i, t)]);
       });
       if (r.gemini === 'fehler') ki = 'llama';
       const all = wsSpots(pg);
@@ -1562,7 +1582,7 @@ async function wsKi() {
         const b = kiBoxSpot(pg, e.box), t = e.text.replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
         if (!b || !t || all.some(s => kiOverlap(s, b)) || WS.fields.some(f => !f.auto && f.page === i && kiOverlap({ x0: f.x, x1: f.x + f.w, lines: [f.y + f.h], step: f.h }, b))) continue;
         all.push(b); alle++;
-        filled.push([i, spotField(b, i, t)]);
+        filled.push([i, kiField(b, i, t)]);
       }
     }
   } finally { btn.disabled = false; }
@@ -1613,7 +1633,7 @@ async function wsKiRedo(mode) {
 }
 
 const wsField = id => WS.fields.find(f => f.id === id);
-function fieldXh(fl) { return fl.size * 0.42 * (FONTS.find(f => f.id === S.font)?.scale || 1); }
+function fieldXh(fl) { return fl.size * 0.42 * (fl.shrink || 1) * (FONTS.find(f => f.id === S.font)?.scale || 1); }
 // Buchstaben eines Felds (gleiches Layout wie der normale Text, nur im Rechteck des Felds)
 function fieldGlyphs(fl) {
   if (!fl.text.trim()) return [];
@@ -1776,7 +1796,7 @@ function wsBind() {
   };
   $('wsAllPaste').onclick = async () => { try { $('wsAll').value = await navigator.clipboard.readText(); } catch { $('wsAll').focus(); } };
   $('wsText').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); wsSelect(null); } });
-  const resize = d => () => { const fl = wsField(WS.sel); if (!fl) return; fl.size = Math.max(3, Math.min(25, Math.round((fl.size + d) * 2) / 2)); WS.lastSize = fl.size; fl.h = Math.max(fl.h, fl.size); wsSave(); schedule(); };
+  const resize = d => () => { const fl = wsField(WS.sel); if (!fl) return; delete fl.shrink; fl.size = Math.max(3, Math.min(25, Math.round((fl.size + d) * 2) / 2)); WS.lastSize = fl.size; fl.h = Math.max(fl.h, fl.size); wsSave(); schedule(); };
   $('wsSmaller').onclick = resize(-0.5);
   $('wsBigger').onclick = resize(0.5);
   keepFocus($('wsHead'));

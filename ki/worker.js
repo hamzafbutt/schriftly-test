@@ -1,3 +1,5 @@
+import { bewertung, Bewertungen } from './bewertung.js';
+export { Bewertungen };
 import { konto, nutzer, probeWeg } from './konto.js';
 // Schriftly-KI: liest ein Arbeitsblatt (Bild einer Seite) und schlägt Antworten für die markierten Schreibstellen vor.
 // Die Seite schickt das Bild mit eingezeichneten Nummern [1], [2] … an den Schreibstellen und eine Liste dieser Stellen.
@@ -56,6 +58,7 @@ export default {
     const path = new URL(req.url).pathname;
     // Konto der Testseite (Anmelden, eigene Handschrift speichern)
     if (path.startsWith('/konto/')) return konto(req, env, path.slice(6), json, (m, st = 400) => json({ fehler: m }, st));
+    if (path === '/bewertung') { if (req.method === 'POST' && !ORIGINS.includes(origin)) return json({ fehler: 'Nicht erlaubt.' }, 403); return bewertung(req, env, origin, json); }
     if (path === '/statistik' && req.method === 'GET') return statistik(env);
     if (path !== '/ausfuellen' || req.method !== 'POST') return json({ fehler: 'Unbekannte Adresse.' }, 404);
     if (!ORIGINS.includes(origin)) return json({ fehler: 'Nicht erlaubt.' }, 403);

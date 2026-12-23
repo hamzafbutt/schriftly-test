@@ -640,7 +640,7 @@ async function saveFile(name, blob, fallbackName) {
     try { await navigator.share({ files: [file] }); return { ok: true, name, shared: true }; }
     catch (e) {
       if (e.name === 'AbortError') return { ok: false, code: 'declined' };
-      if (e.name === 'NotAllowedError') return { ok: false, code: 'again', retry: () => navigator.share({ files: [file] }).catch(() => { }) };
+      if (e.name === 'NotAllowedError') return { ok: false, code: 'again', retry: () => navigator.share({ files: [file] }).then(() => ({ ok: true, name, shared: true }), () => null) };
     }
   }
   const url = URL.createObjectURL(blob);
@@ -988,7 +988,7 @@ function toast(text) {
 function report(r, kind) {
   // Gratis-Blatt von Hand ausgefüllt: verbraucht, sobald es gespeichert ist
   if (S.mode === 'blatt' && r.ok && WS.fields.some(f => f.text.trim()) && konto && !hatAbo() && !konto.probe) { probeWeg(); kontoApi('/probe', { method: 'POST' }).catch(() => { }); }
-  if (r.ok) toast(r.shared ? 'Geteilt' : 'Gespeichert');
+  if (r.ok) { toast(r.shared ? 'Geteilt' : 'Gespeichert'); sterneFragen(); }
   if (r.ok && r.renamed) return status(`<b>Gespeichert als „${esc(r.name)}“.</b> Claude lässt beim Speichern die Endung .goodnotes nicht zu, deshalb hängt hinten „.zip“ dran. So öffnest du sie in GoodNotes:<ol><li>Dateien-App öffnen, die Datei lange drücken, <b>Umbenennen</b>.</li><li>„.zip“ am Ende löschen, sodass sie auf <b>.goodnotes</b> endet. Siehst du keine Endungen, schalte sie in den Darstellungsoptionen der Dateien-App ein („Alle Endungen einblenden“).</li><li>Datei antippen → GoodNotes öffnet sie.</li></ol>Auf deiner eigenen Webseite entfällt das, dort kommt direkt eine .goodnotes-Datei heraus.`);
   if (r.ok) {
     if (kind === 'gn') return status(r.shared ? '<b>Fertig.</b> Wenn du im Teilen-Menü GoodNotes gewählt hast, liegt das Dokument jetzt dort.' : `<b>Gespeichert: „${esc(r.name)}“.</b> In GoodNotes: <b>+</b> → <b>Importieren</b> und die Datei wählen – oder in der Dateien-App antippen.`);
@@ -1003,7 +1003,7 @@ function report(r, kind) {
     again: 'Die Datei ist fertig. Tippe noch einmal, um sie zu teilen.',
   }[r.code] || `Das Speichern hat nicht geklappt (Code: ${esc(r.code)}). Versuch es noch einmal oder nimm das PDF.`;
   status(msg + (r.retry ? ' <button class="primary" id="retry" type="button">Teilen</button>' : ''));
-  if (r.retry) $('retry').onclick = r.retry;
+  if (r.retry) $('retry').onclick = async () => { const x = await r.retry(); if (x) report(x, kind); };
 }
 let busy = false;
 async function run(btn, job) {
@@ -2350,16 +2350,107 @@ function route() {
   else if (wasLegal) { const el = h && document.getElementById(h); el ? el.scrollIntoView() : scrollTo(0, 0); schedule(); }
 }
 
+// ---------- Sterne: nach jedem Speichern bewerten, Durchschnitt unten auf der Seite ----------
+const STERNE_URL = 'https://schriftly-ki.schriftly.workers.dev/bewertung';
+let sterneOffen = false; // solange nicht bewertet wurde, bleibt das Speichern-Fenster offen (Wunsch der Nutzerin)
+function sterneFragen() {
+  sterneOffen = true; $('exportVeil').classList.add('fragt');
+  $('sterne').hidden = false; $('sterneT').textContent = 'Wie gefällt dir Schriftly?';
+  for (const b of $('sterneB').children) { b.classList.remove('an'); b.disabled = false; }
+  setTimeout(() => $('sterne').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
+}
+function sterneZu() { sterneOffen = false; $('exportVeil').classList.remove('fragt'); $('sterne').hidden = true; }
+function exportZu() {
+  if (!sterneOffen) return $('exportVeil').classList.remove('open');
+  $('sterneT').textContent = 'Bitte tippe noch kurz auf die Sterne.';
+  $('sterne').classList.remove('ruck'); void $('sterne').offsetWidth; $('sterne').classList.add('ruck');
+  $('sterne').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function sterneZeigen(d) {
+  if (!d?.n) return;
+  const komma = d.schnitt.toFixed(1).replace('.', ',');
+  $('bewertungen').hidden = false;
+  $('bwSchnitt').textContent = komma;
+  $('bwSterne').style.setProperty('--p', d.schnitt / 5 * 100 + '%');
+  $('bwSterne').setAttribute('aria-label', komma + ' von 5 Sternen');
+  $('bwZahl').textContent = d.n === 1 ? '1 Bewertung' : d.n.toLocaleString('de-DE') + ' Bewertungen';
+  $('bwListe').innerHTML = [5, 4, 3, 2, 1].map(s => `<li><span>${s} ★</span><i><b style="width:${d.je[s - 1] / d.n * 100}%"></b></i><span>${d.je[s - 1].toLocaleString('de-DE')}</span></li>`).join('');
+}
+async function sterneGeben(n) {
+  sterneOffen = false; setTimeout(() => { if (!sterneOffen) $('exportVeil').classList.remove('fragt'); }, 1200);
+  [...$('sterneB').children].forEach((b, i) => { b.classList.toggle('an', i < n); b.disabled = true; });
+  $('sterneT').textContent = 'Danke für deine Bewertung!';
+  try {
+    const r = await fetch(STERNE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sterne: n }) });
+    if (r.ok) sterneZeigen(await r.json());
+  } catch { }
+}
+function sterneBind() {
+  [...$('sterneB').children].forEach((b, i) => { b.onclick = () => sterneGeben(i + 1); });
+  fetch(STERNE_URL).then(r => r.ok ? r.json() : null).then(sterneZeigen).catch(() => { });
+}
+
+// ---------- Beispiel-Blatt: schreibt sich vor den Augen aus (feste Antworten, ohne Konto und ohne KI) ----------
+const BSP = { w: 160, h: 158, felder: [
+  // x, y = Schreiblinie, w, Text (alles in mm)
+  { x: 34, y: 27, w: 60, t: 'Lea Müller' },
+  { x: 33, y: 52, w: 17, t: '19' }, { x: 78, y: 52, w: 17, t: '48' }, { x: 126, y: 52, w: 17, t: '9' },
+  { x: 90, y: 76, w: 42, t: 'Paris' },
+  { x: 87.6, y: 100.6, w: 12, t: 'X' },
+  { x: 12, y: 126, w: 138, t: 'Pflanzen brauchen Licht, um mit der Fotosynthese ihre Nahrung selbst herzustellen.' },
+] };
+let bspLauf = 0;
+function bspBlatt(ctx, f) {
+  const T = (t, x, y, g = 4.6, fett) => { ctx.font = `${fett ? 700 : 400} ${g * f}px Inter,system-ui,sans-serif`; ctx.fillText(t, x * f, y * f); };
+  const L = (x0, x1, y) => ctx.fillRect(x0 * f, y * f, (x1 - x0) * f, Math.max(1, 0.25 * f));
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, BSP.w * f, BSP.h * f);
+  ctx.fillStyle = '#1d1d1f';
+  T('Wiederholung – Klasse 6', 12, 14, 6, true);
+  T('Name:', 12, 26); L(28, 98, 27);
+  T('1. Rechne aus.', 12, 40, 4.6, true); T('12 + 7 =', 12, 51); L(32, 50, 52); T('8 · 6 =', 60, 51); L(77, 95, 52); T('45 : 5 =', 105, 51); L(125, 143, 52);
+  T('2. Setze ein.', 12, 65, 4.6, true); T('Die Hauptstadt von Frankreich ist', 12, 75); L(89, 133, 76); T('.', 134, 75);
+  T('3. Was sind Wale? Kreuze an.', 12, 89, 4.6, true); T('Fische', 21, 100); T('Säugetiere', 97, 100);
+  ctx.strokeStyle = '#1d1d1f'; ctx.lineWidth = Math.max(1, 0.3 * f); for (const x of [12, 88]) ctx.strokeRect(x * f, 95.2 * f, 5.6 * f, 5.6 * f);
+  T('4. Warum brauchen Pflanzen Licht?', 12, 114, 4.6, true); for (let i = 0; i < 3; i++) L(12, 150, 126 + i * 10);
+}
+function bspStart() {
+  const cv = $('bspC'), lauf = ++bspLauf, ctx = cv.getContext('2d');
+  cv.width = Math.round(Math.min(560, cv.clientWidth || 340) * Math.min(2, devicePixelRatio || 1)); cv.height = Math.round(cv.width * BSP.h / BSP.w);
+  const f = cv.width / BSP.w, o = { ...S, ink: '#1f3a9e' };
+  const glyphs = BSP.felder.flatMap((b, i) => fieldGlyphs({ x: b.x, y: b.y - 7.7, w: b.w, h: 10, size: 10, text: b.t, seed: 11 + i }));
+  const zeichne = n => { bspBlatt(ctx, f); drawInk(ctx, glyphs.slice(0, n), o, f); };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return zeichne(glyphs.length);
+  zeichne(0);
+  const t0 = performance.now() + 700, dauer = 5000; let zuletzt = 0;
+  requestAnimationFrame(function tick(t) {
+    if (lauf !== bspLauf || !$('bspVeil').classList.contains('open')) return;
+    const n = Math.max(0, Math.min(glyphs.length, Math.round((t - t0) / dauer * glyphs.length)));
+    if (n !== zuletzt) zeichne(zuletzt = n);
+    if (n < glyphs.length) requestAnimationFrame(tick);
+  });
+}
+function bspBind() {
+  const zu = () => { $('bspVeil').classList.remove('open'); bspLauf++; };
+  $('bspBtn').onclick = () => { $('bspVeil').classList.add('open'); bspStart(); };
+  $('bspNochmal').onclick = bspStart;
+  $('bspZu').onclick = zu;
+  $('bspVeil').onclick = e => { if (e.target === $('bspVeil')) zu(); };
+  addEventListener('keydown', e => { if (e.key === 'Escape') zu(); });
+  $('bspEigen').onclick = () => { zu(); if (!konto) kontoOpen(); };
+}
+
 // ---------- Start ----------
 async function start() {
   bind();
   recBind();
   wsBind();
   kontoBind();
+  sterneBind();
+  bspBind();
   setMode(S.mode);
   $('exportFromFine').onclick = () => $('openExport').click();
   $('openExport').onclick = () => {
-    $('status').classList.remove('show');
+    $('status').classList.remove('show'); sterneZu();
     // kleines Vorschaubild der aktuellen Seite
     const src = $('sheet'), th = $('xThumb'), show = !$('sheetWrap').hidden && src.width > 0;
     th.hidden = !show;
@@ -2367,9 +2458,9 @@ async function start() {
     $('xInfo').textContent = show ? (pageCount === 1 ? '1 Seite' : `${pageCount} Seiten`) : '';
     $('exportVeil').classList.add('open');
   };
-  $('closeExport').onclick = () => $('exportVeil').classList.remove('open');
-  $('exportVeil').onclick = e => { if (e.target === $('exportVeil')) $('exportVeil').classList.remove('open'); };
-  addEventListener('keydown', e => { if (e.key === 'Escape') { if (WS.sel && !$('exportVeil').classList.contains('open') && !$('rec').classList.contains('open')) wsSelect(null); $('exportVeil').classList.remove('open'); if ($('rec').classList.contains('open')) $('recClose').click(); } });
+  $('closeExport').onclick = exportZu;
+  $('exportVeil').onclick = e => { if (e.target === $('exportVeil')) exportZu(); };
+  addEventListener('keydown', e => { if (e.key === 'Escape') { if (WS.sel && !$('exportVeil').classList.contains('open') && !$('rec').classList.contains('open')) wsSelect(null); if ($('exportVeil').classList.contains('open')) exportZu(); if ($('rec').classList.contains('open')) $('recClose').click(); } });
   $('ownCta').onclick = openRecorder;
   addEventListener('hashchange', route); route();
   $('xGn').onclick = e => run(e.currentTarget, exportGoodnotes);

@@ -18,6 +18,15 @@ id = "631a495e7e5b44dfb9e1b76103062b0f"
 binding = "KONTO"
 id = "6d790341fae64950857d064a5f163f40"
 
+# Sterne nach dem Speichern (ki/bewertung.js)
+[[durable_objects.bindings]]
+name = "BEWERTUNGEN"
+class_name = "Bewertungen"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Bewertungen"]
+
 # Anmelden mit Google / Apple: öffentliche IDs (keine Geheimnisse). Leer = Knopf wird nicht angezeigt.
 [vars]
 GOOGLE_CLIENT_ID = "891310600136-u134hsdhgk20jahhccal6r1m9ueg9ho6.apps.googleusercontent.com"

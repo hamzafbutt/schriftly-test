@@ -2106,6 +2106,7 @@ async function kontoSync(login) {
   const n = Object.keys(own).length;
   if (n && (login || warLeer)) S.font = 'own';
   fontList(); inkList(); schedule(); renderDemos();
+  if ($('rec').classList.contains('open') && !rec.strokes.length) recLoadChar(); // Aufnahme war schon offen: sonst gälte das leere Feld als gelöscht
   if (hoch) await ownPush();
   if (n) return dortN ? `Deine Handschrift (${n} Zeichen) ist geladen.` : 'Deine Handschrift von diesem Gerät ist jetzt im Konto gespeichert.';
   return 'Nimm jetzt deine Handschrift auf – sie wird automatisch im Konto gespeichert.';

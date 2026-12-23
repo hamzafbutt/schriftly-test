@@ -2177,7 +2177,7 @@ async function kontoSocial(box) {
   if (kontoCfg.google) {
     const g = document.createElement('div'); g.className = 'kgoogle'; box.append(g);
     try {
-      await loadScript('https://accounts.google.com/gsi/client');
+      await loadScript('https://accounts.google.com/gsi/client?hl=de');
       google.accounts.id.initialize({ client_id: kontoCfg.google, callback: r => social('google', r.credential), ux_mode: 'popup' });
       google.accounts.id.renderButton(g, { theme: matchMedia('(prefers-color-scheme: dark)').matches || document.documentElement.dataset.theme === 'dark' ? 'filled_black' : 'outline', size: 'large', text: 'continue_with', shape: 'pill', locale: 'de', width: Math.min(360, box.clientWidth || 320) });
     } catch { g.remove(); }
@@ -2273,7 +2273,7 @@ function heroHand() {
   heroFont = S.font;
   let lead = 0;
   if (first) {
-    const h = handSvg('Handschrift.', 'r_a', { k: 0.52, sw: 8, underline: true, lead: 0.15 });
+    const h = handSvg('Handschrift.', 'r_a', { k: 0.52, sw: 11, underline: true, lead: 0.15 });
     w.innerHTML = '<span class="sr">Handschrift.</span>' + h.html;
     lead = h.end + 0.25;
   }
@@ -2346,7 +2346,7 @@ function route() {
   const wasLegal = $('site').hidden;
   $('site').hidden = legal;
   for (const id of ['impressum', 'datenschutz']) $(id).classList.toggle('show', h === id);
-  if (legal) scrollTo(0, 0);
+  if (legal) scrollTo({ top: 0, behavior: 'instant' });
   else if (wasLegal) { const el = h && document.getElementById(h); el ? el.scrollIntoView() : scrollTo(0, 0); schedule(); }
 }
 

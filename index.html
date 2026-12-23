@@ -423,7 +423,7 @@ details.autobox[open] summary{margin-bottom:8px}
 .xopt .tg{padding:8px 14px}
 .xopt .tg+.tg::before{left:14px}
 /* ---------- Radierbar + Arbeitsblatt aufgeräumt ---------- */
-.erase{margin:-4px 0 20px;font-size:clamp(17px,2.2vw,21px);line-height:1.35;color:var(--sec)}
+.erase{max-width:740px;text-wrap:balance;margin:-4px auto 20px;font-size:clamp(17px,2.2vw,21px);line-height:1.35;color:var(--sec)}
 .erase b{color:var(--ink);font-weight:700}
 .vn-b{position:relative}
 #vnHand{display:block;width:100%;height:100%}
@@ -472,7 +472,7 @@ details.autobox[open] summary{margin-bottom:8px}
 #wsEmpty .primary{width:100%;min-height:54px;font-size:17px;gap:8px;border-radius:14px}
 #wsInfo2:not([hidden]){color:var(--ink)!important;font-weight:600}
 @media(pointer:coarse){.onlypc{display:none}}
-@media(max-width:759px){.erase{margin:-2px 0 14px;font-size:16px}.gen.leer .preview{height:auto!important}.gen.leer #desk{padding:18px 16px;touch-action:auto}.gen.leer #desk>#wsEmpty{margin:0 auto}#wsEdit{padding:12px 10px 10px}}
+@media(max-width:759px){.erase{margin:-2px auto 14px;font-size:16px}.gen.leer .preview{height:auto!important}.gen.leer #desk{padding:18px 16px;touch-action:auto}.gen.leer #desk>#wsEmpty{margin:0 auto}#wsEdit{padding:12px 10px 10px}}
 @media(prefers-reduced-motion:reduce){.rub{display:none}}
 @media(max-width:350px){#nav nav.enav{display:none!important}#nav .themew{margin-left:0}}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);z-index:60;display:flex;align-items:center;gap:10px;padding:12px 20px 12px 14px;border-radius:30px;background:light-dark(#1c1c1e,#f2f2f7);color:light-dark(#fff,#000);font-weight:650;font-size:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
@@ -482,7 +482,7 @@ details.autobox[open] summary{margin-bottom:8px}
 <section id="generator" aria-label="Generator">
   <div class="ehead">
     <h1>Getippter Text wird <span class="hw" id="hwWord">Handschrift.</span></h1>
-    <p class="erase">Jede Schrift kannst du in GoodNotes <b>wegradieren</b>.</p>
+    <p class="erase">Text eintippen oder Arbeitsblatt hochladen, und Schriftly macht daraus Handschrift: für GoodNotes (<b>wegradierbar</b>), als PDF oder Bild.</p>
     <div class="vn" aria-hidden="true"><span class="vn-a">Ich lerne Mathe.</span><span class="vn-arrow">→</span><span class="vn-b"><span id="vnHand"></span><span class="rub" id="vnRub"></span></span></div>
     <div class="mode" id="mode" role="group" aria-label="Was möchtest du machen?">
       <button type="button" data-m="text" aria-pressed="true"><span class="ei ei-t" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5l4.5 4.5L10 18.5H5.5V14z"/><path d="M13 6.5l4.5 4.5"/><path d="M4 21.5h16" opacity=".7"/></svg></span><span><b>Text schreiben</b><small>Tippen oder einfügen</small></span></button>
@@ -870,7 +870,7 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
   </div>
 </div>
 
-<script src="app.js?v=48"></script>
+<script src="app.js?v=49"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

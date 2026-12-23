@@ -988,7 +988,7 @@ function toast(text) {
 function report(r, kind) {
   // Gratis-Blatt von Hand ausgefüllt: verbraucht, sobald es gespeichert ist
   if (S.mode === 'blatt' && r.ok && WS.fields.some(f => f.text.trim()) && konto && !hatAbo() && !konto.probe) { probeWeg(); kontoApi('/probe', { method: 'POST' }).catch(() => { }); }
-  if (r.ok) { toast(r.shared ? 'Geteilt' : 'Gespeichert'); sterneFragen(); }
+  if (r.ok) { toast(r.shared ? 'Geteilt' : 'Gespeichert'); nutzerZaehlen(); sterneFragen(); }
   if (r.ok && r.renamed) return status(`<b>Gespeichert als „${esc(r.name)}“.</b> Claude lässt beim Speichern die Endung .goodnotes nicht zu, deshalb hängt hinten „.zip“ dran. So öffnest du sie in GoodNotes:<ol><li>Dateien-App öffnen, die Datei lange drücken, <b>Umbenennen</b>.</li><li>„.zip“ am Ende löschen, sodass sie auf <b>.goodnotes</b> endet. Siehst du keine Endungen, schalte sie in den Darstellungsoptionen der Dateien-App ein („Alle Endungen einblenden“).</li><li>Datei antippen → GoodNotes öffnet sie.</li></ol>Auf deiner eigenen Webseite entfällt das, dort kommt direkt eine .goodnotes-Datei heraus.`);
   if (r.ok) {
     if (kind === 'gn') return status(r.shared ? '<b>Fertig.</b> Wenn du im Teilen-Menü GoodNotes gewählt hast, liegt das Dokument jetzt dort.' : `<b>Gespeichert: „${esc(r.name)}“.</b> In GoodNotes: <b>+</b> → <b>Importieren</b> und die Datei wählen – oder in der Dateien-App antippen.`);
@@ -2350,7 +2350,7 @@ function route() {
   else if (wasLegal) { const el = h && document.getElementById(h); el ? el.scrollIntoView() : scrollTo(0, 0); schedule(); }
 }
 
-// ---------- Sterne: nach jedem Speichern bewerten, Durchschnitt unten auf der Seite ----------
+// ---------- Sterne: nach jedem Speichern bewerten, Durchschnitt oben unter den Knöpfen ----------
 const STERNE_URL = 'https://schriftly-ki.schriftly.workers.dev/bewertung';
 let sterneOffen = false; // solange nicht bewertet wurde, bleibt das Speichern-Fenster offen (Wunsch der Nutzerin)
 function sterneFragen() {
@@ -2366,27 +2366,37 @@ function exportZu() {
   $('sterne').classList.remove('ruck'); void $('sterne').offsetWidth; $('sterne').classList.add('ruck');
   $('sterne').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
+// Zeile unter den großen Knöpfen: Durchschnitt, Nutzer (Geräte, auf denen schon gespeichert wurde), wie viele bewertet haben
 function sterneZeigen(d) {
   if (!d?.n) return;
-  const komma = d.schnitt.toFixed(1).replace('.', ',');
-  $('bewertungen').hidden = false;
-  $('bwSchnitt').textContent = komma;
-  $('bwSterne').style.setProperty('--p', d.schnitt / 5 * 100 + '%');
-  $('bwSterne').setAttribute('aria-label', komma + ' von 5 Sternen');
-  $('bwZahl').textContent = d.n === 1 ? '1 Bewertung' : d.n.toLocaleString('de-DE') + ' Bewertungen';
-  $('bwListe').innerHTML = [5, 4, 3, 2, 1].map(s => `<li><span>${s} ★</span><i><b style="width:${d.je[s - 1] / d.n * 100}%"></b></i><span>${d.je[s - 1].toLocaleString('de-DE')}</span></li>`).join('');
+  const rund = n => n < 100 ? String(n) : 'über ' + (Math.floor(n / (n < 1000 ? 10 : 100)) * (n < 1000 ? 10 : 100)).toLocaleString('de-DE');
+  $('bwSchnitt').textContent = d.schnitt.toFixed(1).replace('.', ',');
+  $('bwNutzer').textContent = `${rund(d.nutzer)} Nutzer`;
+  $('bwZahl').textContent = d.n === 1 ? '1 hat bewertet' : `${d.n.toLocaleString('de-DE')} haben bewertet`;
+  $('bw').hidden = false;
+}
+async function sterneMelden(b) {
+  const r = await fetch(STERNE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  if (!r.ok) throw new Error('Bewertung');
+  sterneZeigen(await r.json());
+}
+// Beim ersten Speichern auf diesem Gerät einmal als Nutzer zählen
+function nutzerZaehlen() {
+  if (store.get('schriftlytest.nutzer')) return;
+  store.set('schriftlytest.nutzer', 1);
+  sterneMelden({ neu: true }).catch(() => store.set('schriftlytest.nutzer', null));
 }
 async function sterneGeben(n) {
   sterneOffen = false; setTimeout(() => { if (!sterneOffen) $('exportVeil').classList.remove('fragt'); }, 1200);
   [...$('sterneB').children].forEach((b, i) => { b.classList.toggle('an', i < n); b.disabled = true; });
   $('sterneT').textContent = 'Danke für deine Bewertung!';
-  try {
-    const r = await fetch(STERNE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sterne: n }) });
-    if (r.ok) sterneZeigen(await r.json());
-  } catch { }
+  const vorher = store.get('schriftlytest.sterne') || undefined;
+  if (vorher === n) return; // unverändert
+  try { await sterneMelden({ sterne: n, vorher }); store.set('schriftlytest.sterne', n); } catch { }
 }
 function sterneBind() {
   [...$('sterneB').children].forEach((b, i) => { b.onclick = () => sterneGeben(i + 1); });
+  $('bw').onclick = () => { $('bwFrage').open = true; };
   fetch(STERNE_URL).then(r => r.ok ? r.json() : null).then(sterneZeigen).catch(() => { });
 }
 

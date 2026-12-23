@@ -1,6 +1,6 @@
 // Konto der TESTSEITE (getrennt von der echten Seite): Benutzername + Passwort, dazu Anmelden mit Google und Apple.
 // KV „KONTO“ (eigener Speicher nur für die Testseite):
-//   (jeder Eintrag u:<name> kann zusätzlich abo: { seit, art } haben – nur damit geht die Arbeitsblatt-Funktion)
+//   (jeder Eintrag u:<name> kann zusätzlich haben: abo: { seit, art } = Arbeitsblätter frei; probe: Zeitpunkt = Gratis-Blatt verbraucht)
 //   u:<name>   → { salt, hash, rsalt, rhash, created }  bzw. { via: 'google'|'apple', email, anzeige, created }
 //   s:<sha256> → <name>  (Sitzung, 90 Tage);  h:<name> → eigene Handschrift;  f:<name> → Fehlversuche
 // Namen von Google-/Apple-Konten: „google:<sub>“ bzw. „apple:<sub>“.
@@ -51,7 +51,12 @@ export async function nutzer(req, env) {
   const { value: name, metadata } = t.length < 20 ? {} : await env.KONTO.getWithMetadata('s:' + await sha(t));
   const u = name && JSON.parse(await env.KONTO.get('u:' + name) || 'null');
   // Der Speicher (KV) zeigt Änderungen bis zu einer Minute verzögert – kurz nach dem Freischalten zählt der Vermerk an der neuen Sitzung
-  return u ? { name, abo: !!u.abo || Date.now() - (metadata?.abo || 0) < 300000 } : null;
+  return u ? { name, abo: !!u.abo || Date.now() - (metadata?.abo || 0) < 300000, probe: !!u.probe } : null;
+}
+// Gratis-Blatt als verbraucht merken
+export async function probeWeg(env, name) {
+  const u = JSON.parse(await env.KONTO.get('u:' + name) || 'null');
+  if (u && !u.probe) { u.probe = Date.now(); await env.KONTO.put('u:' + name, JSON.stringify(u)); }
 }
 export async function konto(req, env, path, json, fail) {
     const KV = env.KONTO;
@@ -111,7 +116,7 @@ export async function konto(req, env, path, json, fail) {
       }
       const name = await session();
       if (!name) return fail('Bitte melde dich an.', 401);
-      if (path === '/schrift' && req.method === 'GET') { const u = JSON.parse(await KV.get('u:' + name) || '{}'); return json({ name, anzeige: u.anzeige || name, abo: !!u.abo, schrift: JSON.parse(await KV.get('h:' + name) || 'null') }); }
+      if (path === '/schrift' && req.method === 'GET') { const u = JSON.parse(await KV.get('u:' + name) || '{}'); return json({ name, anzeige: u.anzeige || name, abo: !!u.abo, probe: !!u.probe, schrift: JSON.parse(await KV.get('h:' + name) || 'null') }); }
       if (path === '/schrift' && req.method === 'PUT') {
         const text = await req.text();
         if (text.length > MAX_FONT) return fail('Die Schrift ist zu groß.', 413);
@@ -130,6 +135,8 @@ export async function konto(req, env, path, json, fail) {
         await KV.put('u:' + name, JSON.stringify(u));
         return json({ abo: true, token: await newSession(name, { abo: Date.now() }) });
       }
+      // Gratis-Blatt ohne KI ausgefüllt und gespeichert: zählt auch
+      if (path === '/probe' && req.method === 'POST') { await probeWeg(env, name); return json({ probe: true }); }
       if (path === '/abmelden' && req.method === 'POST') {
         const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
         await KV.delete('s:' + await sha(t));

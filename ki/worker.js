@@ -1,4 +1,4 @@
-import { konto, nutzer } from './konto.js';
+import { konto, nutzer, probeWeg } from './konto.js';
 // Schriftly-KI: liest ein Arbeitsblatt (Bild einer Seite) und schlägt Antworten für die markierten Schreibstellen vor.
 // Die Seite schickt das Bild mit eingezeichneten Nummern [1], [2] … an den Schreibstellen und eine Liste dieser Stellen.
 // Antwort: { antworten: { "1": "…", "2": "…" }, extra: [{ text, box: [y0, x0, y1, x1] }], ki }. Nichts wird gespeichert, nur ein Zähler je Konto und Tag.
@@ -6,7 +6,8 @@ import { konto, nutzer } from './konto.js';
 // Qwen gestört, übernimmt das viel sparsamere Gemma. Die KI darf übersehene Schreibstellen melden (extra, Kasten 0–1000).
 const ORIGINS = ['https://hamzafbutt.github.io', 'http://localhost:8000', 'http://localhost:8765'];
 const QWEN = '@cf/qwen/qwen3.8-27b', GEMMA = '@cf/google/gemma-4-26b-a4b-it';
-const PRO_KONTO = 30, NEU_PRO_KONTO = 60, GESAMT = 600; // pro Tag: Seiten je Konto mit Abo, „Antwort neu schreiben“ je Konto, alles zusammen
+const PRO_KONTO = 30, NEU_PRO_KONTO = 60, GESAMT = 600, PROBE_NEU = 5, PROBE_IP = 30; // pro Tag: Seiten je Konto mit Abo, „Antwort neu schreiben“ je Konto, alles zusammen;
+// ohne Abo: 1 Gratis-Seite je Konto (für immer), dazu 5× neu schreiben; höchstens 30 Gratis-Seiten je Internetanschluss und Tag
 const GRATIS = 10000; // „Neuronen“ (Recheneinheiten) pro Tag, die Cloudflare gratis gibt; Qwen braucht rund 160 je Seite, Gemma 15
 async function frage(env, model, prompt, bild) {
   const r = await Promise.race([
@@ -61,7 +62,6 @@ export default {
     // Tageszähler
     const wer = await nutzer(req, env);
     if (!wer) return json({ fehler: 'Bitte melde dich an.' }, 401);
-    if (!wer.abo) return json({ fehler: 'Arbeitsblätter ausfüllen geht nur mit Abo.' }, 402);
     const tag = new Date().toISOString().slice(0, 10);
     const kK = `a:${tag}:${wer.name}`, kSt = `st:${tag}`;
     const [vK, vSt] = await Promise.all([env.ZAEHLER.get(kK), env.ZAEHLER.get(kSt)]);
@@ -80,6 +80,15 @@ export default {
     if (!stellen.length && b.extra !== true) return json({ antworten: {} });
     const was = b.extra === true ? 'seiten' : 'neu';
     if (zk[was] >= (was === 'seiten' ? PRO_KONTO : NEU_PRO_KONTO)) return json({ fehler: `Für heute hast du schon ${was === 'seiten' ? PRO_KONTO + ' Seiten ausgefüllt' : NEU_PRO_KONTO + ' Antworten neu schreiben lassen'}. Morgen geht es weiter.` }, 429);
+    if (!wer.abo) {
+      if (was === 'seiten' && wer.probe) return json({ fehler: 'Dein Gratis-Blatt ist schon verbraucht. Weitere Blätter gibt es im Abo.' }, 402);
+      if (was === 'neu' && zk.neu >= PROBE_NEU) return json({ fehler: 'Beim Gratis-Blatt kannst du 5 Antworten neu schreiben lassen. Mehr gibt es im Abo.' }, 402);
+      if (was === 'seiten') {
+        const kIp = `p:${tag}:${req.headers.get('CF-Connecting-IP') || '?'}`, n = +(await env.ZAEHLER.get(kIp) || 0);
+        if (n >= PROBE_IP) return json({ fehler: 'Von diesem Internetanschluss wurden heute schon viele Gratis-Blätter ausgefüllt. Bitte versuch es morgen wieder.' }, 429);
+        ctx.waitUntil(env.ZAEHLER.put(kIp, String(n + 1), { expirationTtl: 90000 }));
+      }
+    }
     zk[was]++; ctx.waitUntil(env.ZAEHLER.put(kK, JSON.stringify(zk), { expirationTtl: 90000 }));
     const art = s => {
       const z = Math.max(1, +s.zeilen || 1), n = Math.max(5, +s.zeichen || 60);
@@ -122,7 +131,11 @@ Antworte NUR mit JSON in dieser Form: {"antworten": {"1": "Antwort", "2": "Antwo
           .map(e => ({ text: e.text.trim().slice(0, 1200), box: e.box.map(v => Math.max(0, Math.min(1000, Math.round(+v)))) }));
         const ki = model === QWEN ? 'qwen' : 'gemma';
         zaehl(ki, neuronen);
-        return json({ antworten: pick(out), extra: extra ? ex : [], ki });
+        const antworten = pick(out);
+        // Gratis-Blatt nur verbrauchen, wenn wirklich etwas ausgefüllt wurde
+        const weg = !wer.abo && was === 'seiten' && (ex.length > 0 || Object.values(antworten).some(Boolean));
+        if (weg) await probeWeg(env, wer.name).catch(() => {});
+        return json({ antworten, extra: extra ? ex : [], ki, ...(weg ? { probe: true } : {}) });
       } catch (e) {
         grund = String(e.message).slice(0, 200); console.log(model, grund);
         if (/3036|daily free allocation|account limited/i.test(grund)) { zaehl('leer'); return json({ fehler: 'Die KI ist für heute ausgelastet. Bitte morgen wieder versuchen oder die Antworten selbst einfügen.' }, 429); }

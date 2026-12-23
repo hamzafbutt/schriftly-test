@@ -986,6 +986,8 @@ function toast(text) {
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600);
 }
 function report(r, kind) {
+  // Gratis-Blatt von Hand ausgefüllt: verbraucht, sobald es gespeichert ist
+  if (S.mode === 'blatt' && r.ok && WS.fields.some(f => f.text.trim()) && konto && !hatAbo() && !konto.probe) { probeWeg(); kontoApi('/probe', { method: 'POST' }).catch(() => { }); }
   if (r.ok) toast(r.shared ? 'Geteilt' : 'Gespeichert');
   if (r.ok && r.renamed) return status(`<b>Gespeichert als „${esc(r.name)}“.</b> Claude lässt beim Speichern die Endung .goodnotes nicht zu, deshalb hängt hinten „.zip“ dran. So öffnest du sie in GoodNotes:<ol><li>Dateien-App öffnen, die Datei lange drücken, <b>Umbenennen</b>.</li><li>„.zip“ am Ende löschen, sodass sie auf <b>.goodnotes</b> endet. Siehst du keine Endungen, schalte sie in den Darstellungsoptionen der Dateien-App ein („Alle Endungen einblenden“).</li><li>Datei antippen → GoodNotes öffnet sie.</li></ol>Auf deiner eigenen Webseite entfällt das, dort kommt direkt eine .goodnotes-Datei heraus.`);
   if (r.ok) {
@@ -1283,8 +1285,10 @@ async function photoPage(file, raw) {
   return page;
 }
 let wsLastPhoto = null;
+const wsSag = t => { $('wsInfo').textContent = t; $('wsInfo').hidden = !t; };
 async function wsUpload(file, raw = false) {
-  if (!file || !hatAbo()) return;
+  if (!file || !darfBlatt()) return;
+  if (!hatAbo() && konto.probe) return wsSag('Dein Gratis-Blatt ist verbraucht. Weitere Blätter gibt es im Abo (bald verfügbar).');
   const info = $('wsInfo'), say = t => { for (const el of [info, $('wsInfo2')]) { el.textContent = t; el.hidden = !t; } };
   const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   if (!pdf && !/^image\//.test(file.type) && !/\.(jpe?g|png|heic|heif|webp|gif)$/i.test(file.name)) return say('Bitte ein PDF oder ein Foto wählen.');
@@ -1569,10 +1573,11 @@ async function wsKi() {
   const filled = [];
   let fehler = '', alle = 0, ki = '';
   try {
-    for (let i = 0; i < WS.pages.length; i++) {
+    // Mit Abo alle Seiten, beim Gratis-Blatt nur die gerade gezeigte
+    for (const i of hatAbo() ? WS.pages.keys() : [pageNo]) {
       const pg = WS.pages[i], spots = wsSpots(pg).filter(b => kiFree(i, b));
       alle += spots.length;
-      say(`<span class="spin"></span> Die KI liest ${WS.pages.length > 1 ? `Seite ${i + 1} von ${WS.pages.length}` : 'dein Arbeitsblatt'} … (dauert meist 5–15 Sekunden)`);
+      say(`<span class="spin"></span> Die KI liest ${WS.pages.length > 1 && hatAbo() ? `Seite ${i + 1} von ${WS.pages.length}` : 'dein Arbeitsblatt'} … (dauert meist 5–15 Sekunden)`);
       const stellen = spots.map((b, j) => { const size = Math.round(b.step * 10) / 10; return { nr: j + 1, art: b.art, zeilen: b.lines.length, zeichen: Math.round((b.x1 - b.x0) / (size * 0.62) * b.lines.length) }; });
       let r;
       try {
@@ -1587,6 +1592,7 @@ async function wsKi() {
         if (t) filled.push([i, kiField(b, i, t)]);
       });
       if (r.ki === 'gemma') ki = 'gemma';
+      if (r.probe) probeWeg();
       const all = wsSpots(pg);
       for (const e of r.extra || []) {
         const b = kiBoxSpot(pg, e.box), t = e.text.replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
@@ -1602,7 +1608,7 @@ async function wsKi() {
   WS.fields = WS.fields.filter(f => !f.auto).concat(filled.map(x => x[1]));
   WS.sel = null; wsEditState(null); wsSave(); idb.set('felder', WS.fields); // gleich sichern, nicht erst nach der kurzen Wartezeit
   pageNo = filled[0][0];
-  say(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? fehler + ' ' : '') + (ki === 'gemma' ? 'Gerade hat die kleinere KI ausgefüllt, schau besonders genau hin. ' : '') + '<b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.');
+  say(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? fehler + ' ' : '') + (ki === 'gemma' ? 'Gerade hat die kleinere KI ausgefüllt, schau besonders genau hin. ' : '') + '<b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.' + (hatAbo() ? '' : ' Das war dein Gratis-Blatt. Speichere es, bevor du es entfernst.'));
   $('wsKiSave').hidden = false;
   renderAll();
 }
@@ -1659,7 +1665,7 @@ function fieldGlyphs(fl) {
 }
 const wsInk = () => WS.pages.map((_, i) => WS.fields.filter(f => f.page === i).flatMap(fieldGlyphs));
 function renderWs() {
-  const has = WS.pages.length > 0 && hatAbo();
+  const has = WS.pages.length > 0 && darfBlatt();
   $('sheetWrap').hidden = !has;
   $('wsEmpty').hidden = has;
   $('wsEdit').hidden = !has || !wsField(WS.sel);
@@ -1821,6 +1827,7 @@ function wsBind() {
     if (Date.now() - armedDel > 3000) { armedDel = Date.now(); $('wsRemove').textContent = 'Wirklich entfernen?'; setTimeout(() => { $('wsRemove').textContent = 'Arbeitsblatt entfernen'; }, 3000); return; }
     $('wsRemove').textContent = 'Arbeitsblatt entfernen';
     WS.pages = []; WS.fields = []; WS.sel = null; WS.name = ''; pageNo = 0; wsEditState(null); histReset('blatt');
+    if (!hatAbo() && konto?.probe) store.set('schriftlytest.probe', null); // Gratis-Blatt ist damit abgeschlossen
     idb.set('seiten', null); idb.set('felder', []);
     for (const id of ['wsKiInfo', 'wsKiSave', 'wsAutoInfo', 'wsInfo', 'wsInfo2']) $(id).hidden = true;
     wsPanel(); renderAll();
@@ -1850,7 +1857,7 @@ function wsBind() {
   for (const b of $('mode').children) b.onclick = () => setMode(b.dataset.m);
 }
 function wsPanel() {
-  const zu = S.mode === 'blatt' && !hatAbo(), has = WS.pages.length > 0 && !zu;
+  const zu = S.mode === 'blatt' && !darfBlatt(), has = WS.pages.length > 0 && !zu;
   $('gen').classList.toggle('zu', zu); aboCard(zu);
   $('wsLoaded').hidden = !has; $('wsStart').hidden = has;
   // Ohne Blatt nur Hochladen und die drei Schritte zeigen
@@ -2038,7 +2045,7 @@ async function kontoSync() {
   if (!konto) return '';
   const d = await kontoApi('/schrift');
   // kurz nach dem Freischalten kann der Dienst noch den alten Stand melden
-  if (!!d.abo !== hatAbo() && !(Date.now() - (konto.aboSeit || 0) < 120000)) { konto.abo = !!d.abo; store.set('schriftlytest.konto', konto); aboUpd(); }
+  if ((!!d.abo !== hatAbo() || !!d.probe !== !!konto.probe) && !(Date.now() - (konto.aboSeit || 0) < 120000)) { konto.abo = !!d.abo; konto.probe = !!d.probe; store.set('schriftlytest.konto', konto); aboUpd(); }
   const remote = validOwn(d.schrift);
   if (remote && Object.keys(remote).length) {
     own = remote; store.set('schriftlytest.schrift', own);
@@ -2057,13 +2064,20 @@ function kontoShow() {
   fontList();
   aboUpd();
 }
-// ---------- Abo: Arbeitsblätter gehen nur mit einem freigeschalteten Konto (der Dienst prüft es bei der KI noch einmal) ----------
+// ---------- Abo: Arbeitsblätter gehen nur mit Abo, dazu hat jedes Konto 1 Gratis-Blatt (der Dienst prüft es bei der KI noch einmal) ----------
 function hatAbo() { return !!konto?.abo; }
-function aboUpd() { if (S.mode === 'blatt' && $('gen').classList.contains('zu') === hatAbo()) setMode('blatt'); else if (S.mode === 'blatt') aboCard(!hatAbo()); }
+// Darf gerade ein Blatt bearbeitet werden? Abo, Gratis-Blatt noch frei, oder das Gratis-Blatt ist auf diesem Gerät noch offen
+function darfBlatt() { return !!konto && (hatAbo() || !konto.probe || store.get('schriftlytest.probe') === konto.name); }
+function probeWeg() { if (!konto) return; konto.probe = true; konto.aboSeit = Date.now(); store.set('schriftlytest.konto', konto); store.set('schriftlytest.probe', konto.name); }
+let aboZeigen = false; // „Ich habe einen Code“ angetippt
+function aboUpd() { if (S.mode === 'blatt' && $('gen').classList.contains('zu') === darfBlatt()) setMode('blatt'); else if (S.mode === 'blatt') aboCard(!darfBlatt()); }
 function aboCard(zu) {
   if (!$('wsAbo')) return;
-  $('wsAbo').hidden = !zu; $('wsUp').hidden = zu;
-  $('aboLogin').hidden = !!konto; $('aboForm').hidden = !konto;
+  const karte = zu || (aboZeigen && !hatAbo());
+  $('wsAbo').hidden = !karte; $('wsUp').hidden = karte; $('aboFrei').hidden = hatAbo();
+  $('aboT').textContent = !konto ? 'Ein Blatt gratis ausprobieren' : zu ? 'Dein Gratis-Blatt ist verbraucht' : 'Abo freischalten';
+  $('aboP').textContent = !konto ? 'Melde dich an, dann füllst du dein erstes Arbeitsblatt gratis aus. Weitere gibt es bald im Abo für 4,99 € im Monat.' : zu ? 'Weitere Blätter gibt es im Abo: 4,99 € im Monat · bald verfügbar' : 'Gib hier deinen Code ein.';
+  $('aboLogin').hidden = !!konto; $('aboForm').hidden = !konto; $('aboBack').hidden = zu;
 }
 async function aboCode() {
   const say = t => { $('aboErr').textContent = t; };
@@ -2072,7 +2086,7 @@ async function aboCode() {
   try {
     const d = await kontoApi('/abo', { method: 'POST', body: JSON.stringify({ code: $('aboIn').value }) });
     konto.token = d.token; konto.abo = true; konto.aboSeit = Date.now(); store.set('schriftlytest.konto', konto);
-    $('aboIn').value = ''; aboUpd();
+    $('aboIn').value = ''; aboZeigen = false; aboUpd();
   } catch (e) { say(e.message); }
   $('aboGo').disabled = false;
 }
@@ -2099,7 +2113,7 @@ function kontoView(view, msg = '') {
     return;
   } else {
     T('Dein Konto');
-    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b>${hatAbo() ? '<small>Abo aktiv ✓</small>' : ''}</div><p id="kMsg">${msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.'}</p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button><button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}`;
+    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓' : konto.probe ? 'Kein Abo · Gratis-Blatt verbraucht' : 'Kein Abo · 1 Arbeitsblatt gratis'}</small></div><p id="kMsg">${msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.'}</p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button><button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}`;
     B.querySelector('.kme b').textContent = konto.anzeige || konto.name;
     if (konto.via) B.querySelector('.kme small').textContent = 'Angemeldet mit ' + (konto.via === 'google' ? 'Google' : 'Apple') + ' als';
     $('kRec').onclick = () => { $('konto').classList.remove('open'); openRecorder(); };
@@ -2176,6 +2190,8 @@ function kontoBind() {
   $('kontoBtn').onclick = () => kontoOpen();
   $('aboLogin').onclick = () => kontoOpen();
   $('aboGo').onclick = aboCode;
+  $('aboShow').onclick = () => { aboZeigen = true; aboUpd(); };
+  $('aboBack').onclick = () => { aboZeigen = false; aboUpd(); };
   $('aboIn').addEventListener('keydown', e => { if (e.key === 'Enter') aboCode(); });
   $('kClose').onclick = () => $('konto').classList.remove('open');
   $('konto').onclick = e => { if (e.target === $('konto')) $('konto').classList.remove('open'); };

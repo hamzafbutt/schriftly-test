@@ -276,7 +276,7 @@ function codes() {
     };
     return h('div', { className: 'czeile' },
       h('div', {}, h('b', {}, c.fuer), c.gesperrt ? h('span', { className: 'chip zu' }, 'gesperrt') : n ? h('span', { className: 'chip an' }, test ? `${n}× benutzt` : c.anzahl === 1 ? 'eingelöst' : `${n} von ${c.anzahl}`) : h('span', { className: 'chip' }, 'noch offen'),
-        h('div', { className: test ? 'leise' : 'code', style: test ? '' : 'font-size:14.5px;margin-top:4px;color:var(--sec)' }, test ? 'Der alte Code zum Testen, gilt für alle Konten' : mitStrich(c.code))),
+        h('div', { className: test ? 'leise' : 'code', style: test ? '' : 'font-size:14.5px;margin-top:4px;color:var(--sec)' }, test ? 'Nur zum Testen: Wer ihn kennt, kann ihn mit jedem neuen Konto einlösen' : mitStrich(c.code))),
       h('div', { className: 'tun' }, !test && !voll && !c.gesperrt ? kop : null,
         c.gesperrt ? sicher('Entsperren', c.fuer, () => hole('/codes', { method: 'PUT', body: JSON.stringify({ code: c.code, sperren: false }) }), 'auf') : sicher('Sperren', c.fuer, () => hole('/codes', { method: 'PUT', body: JSON.stringify({ code: c.code, sperren: true }) })),
         !test && (c.gesperrt || !n) ? sicher('Löschen', c.fuer, () => hole('/codes?code=' + encodeURIComponent(c.code), { method: 'DELETE' })) : null),

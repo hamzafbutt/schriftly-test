@@ -7,7 +7,9 @@ import { fest, nochmal, tagIn } from './konten.js';
 import { sterneSummen } from './bewertung.js';
 import { daten, anschluss } from './anfrage.js';
 export const GRATIS = 10000, DOLLAR_JE_1000 = 0.011, EURO = 0.9; // Gratis-„Neuronen“ am Tag (Weltzeit), Preis darüber hinaus, 1 $ ≈ 0,90 €
-const PRO_KONTO = 30, NEU_PRO_KONTO = 60, GESAMT = 600, PROBE_NEU = 5, PROBE_IP = 30, FEHLVERSUCHE = 6; // am Tag: Seiten je Konto mit Abo, ✨ je Konto, alles zusammen; ohne Abo 1 Gratis-Seite für immer, dazu 5× ✨, höchstens 30 Gratis-Seiten je Internetanschluss; nach 6 Anfragen, bei denen nichts herauskam, ist für heute Schluss
+const PRO_KONTO = 30, NEU_PRO_KONTO = 60, GESAMT = 600, PROBE_NEU = 5, PROBE_IP = 30, FEHLVERSUCHE = 6, IP_SPAR = 1500, IP_MAX = 3000; // am Tag: Seiten je Konto mit Abo, ✨ je Konto, alles zusammen; ohne Abo 1 Gratis-Seite für immer, dazu 5× ✨, höchstens 30 Gratis-Seiten je Internetanschluss; nach 6 Anfragen, bei denen nichts herauskam, ist für heute Schluss
+// IP_SPAR/IP_MAX: So viele „Neuronen“ verbrauchen alle Konten ohne Abo an einem Internetanschluss am Tag, bis nur noch die sparsame KI antwortet bzw. Schluss ist.
+// Sonst könnte einer allein mit vielen Gratis-Konten die ganze Tagesmenge aller aufbrauchen. Zählt auch, wenn nichts herauskam.
 // Die Gratis-Menge beginnt um Mitternacht Weltzeit neu, das ist bei uns 1 Uhr (im Sommer 2 Uhr) nachts
 export const AUSLASTUNG = () => `Die KI ist für heute ausgelastet. Ab ${new Date(new Date().setUTCHours(24, 0, 0, 0)).toLocaleTimeString('de-DE', { hour: 'numeric', timeZone: 'Europe/Berlin' }).replace(/\D/g, '').replace(/^0/, '')} Uhr nachts geht es weiter. Selbst ausfüllen geht immer: Tippe einfach auf eine Stelle.`;
 
@@ -64,22 +66,27 @@ export class Statistik extends DurableObject {
   // Darf dieses Konto heute noch eine Seite (was = 'seiten') oder ✨ (was = 'neu')? Zählt gleich mit, auch bei gleichzeitigen Anfragen genau.
   async darf({ konto, ip, was, abo, probe }) {
     if (this.zuviel('ki|' + konto, 400)) return { fehler: 'Das waren heute sehr viele Anfragen. Morgen geht es weiter.', status: 429 };
-    const kIp = 'ip:' + await this.pruefwert(ip), kK = `${was}:${konto}`;
+    const h = await this.pruefwert(ip), kIp = 'ip:' + h, kN = 'ipn:' + h, kK = `${was}:${konto}`;
     const nein = (fehler, status = 429) => { this.plus({ 'ki:abgelehnt': 1 }); return { fehler, status }; };
     if (this.heute('alle') >= GESAMT || Date.now() - (this.wert('leer') || 0) < 600000) return nein(AUSLASTUNG());
     if (this.heute(kK) >= (was === 'seiten' ? PRO_KONTO : NEU_PRO_KONTO)) return nein(`Für heute hast du schon ${was === 'seiten' ? PRO_KONTO + ' Seiten ausgefüllt' : NEU_PRO_KONTO + ' Antworten neu schreiben lassen'}. Morgen geht es weiter.`);
     if (this.heute('nichts:' + konto) >= FEHLVERSUCHE) return nein('Das hat heute schon ein paarmal nicht geklappt. Morgen geht es wieder. Selbst ausfüllen geht immer: Tippe einfach auf eine Stelle.');
+    let sparsam = false, vor = 0;
     if (!abo) {
+      const zuViel = 'Von diesem Internetanschluss wurden heute schon viele Gratis-Blätter ausgefüllt. Bitte versuch es morgen wieder.', n = this.heute(kN);
       if (was === 'seiten' && (probe || this.heute(kK))) return nein('Dein Gratis-Blatt ist schon verbraucht. Weitere Blätter gibt es im Abo.', 402);
       if (was === 'neu' && this.heute(kK) >= PROBE_NEU) return nein('Beim Gratis-Blatt kannst du 5 Antworten neu schreiben lassen. Mehr gibt es im Abo.', 402);
-      if (was === 'seiten') { if (this.heute(kIp) >= PROBE_IP) return nein('Von diesem Internetanschluss wurden heute schon viele Gratis-Blätter ausgefüllt. Bitte versuch es morgen wieder.'); this.heute(kIp, 1); }
+      if (n >= IP_MAX || was === 'seiten' && this.heute(kIp) >= PROBE_IP) return nein(zuViel);
+      if (was === 'seiten') this.heute(kIp, 1);
+      sparsam = n >= IP_SPAR; vor = sparsam ? 35 : 350; this.heute(kN, vor); // erst geschätzt, in fertig() dann genau: So hilft es auch nichts, alles gleichzeitig zu schicken
     }
     this.heute('alle', 1); this.heute(kK, 1);
-    return { neuronen: this.neuronenHeute() };
+    return { neuronen: this.neuronenHeute(), sparsam, vor };
   }
   // Ergebnis einer KI-Anfrage; hat es nicht geklappt oder kam nichts heraus, zählt sie für das Konto nicht
-  async fertig({ konto, ip, was, abo, ok, ki, neuronen = 0, stellen = 0, gelb = 0, leer }) {
+  async fertig({ konto, ip, was, abo, ok, ki, vor = 0, neuronen = 0, stellen = 0, gelb = 0, leer }) {
     this.plus({ neuronen }, tagIn('UTC'));
+    if (!abo) this.heute('ipn:' + await this.pruefwert(ip), Math.round(neuronen) - vor);
     if (ok) this.plus({ [was === 'seiten' ? 'ki:' + ki : 'ki:neu']: 1, 'ki:stellen': stellen, 'ki:gelb': gelb });
     else { this.plus({ [leer ? 'ki:leer' : 'ki:fehler']: 1 }); if (leer) this.setze('leer', Date.now()); } // Gratis-Menge weg: 10 Minuten lang nicht mehr fragen
     if (!ok || was === 'seiten' && !stellen) { if (!leer) this.heute('nichts:' + konto, 1); this.heute(`${was}:${konto}`, -1); if (!abo && was === 'seiten') this.heute('ip:' + await this.pruefwert(ip), -1); }
@@ -179,7 +186,7 @@ export async function admin(req, env, path, json) {
   const gilt = new Map(); // Konto → der Code, über den es das Abo gerade hat (dieselbe Regel wie stand() in konten.js)
   for (const x of c.nutzer) if (!x.aus && code.has(x.code) && !code.get(x.code).gesperrt && (x.code !== 'TEST' || !gilt.has(x.konto))) gilt.set(x.konto, x.code);
   const konten = liste.map(({ abo, ...k }) => {
-    const g = gilt.get(k.id), nu = nutzung.get(k.id), bezahlt = !!abo && !['gratis', 'code'].includes(abo.art);
+    const g = gilt.get(k.id), nu = nutzung.get(k.id), bezahlt = abo?.art === 'stripe';
     return { ...k, abo: !!g || bezahlt, wie: bezahlt ? abo.art : g === 'TEST' ? 'code' : g ? 'gratis' : '', zu: zu.has(k.id), seiten: nu?.seiten || 0, zuletzt: nu?.zuletzt || '' };
   });
   return json({ ...d, konten, codes: c.codes, codenutzer: c.nutzer, ...(neu ? { neu } : {}), sterne, gratis: GRATIS, qwenBis: +env.QWEN_BIS || 8500, euroJe1000: DOLLAR_JE_1000 * EURO });

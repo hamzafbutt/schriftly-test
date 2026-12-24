@@ -58,7 +58,8 @@ export class Konten extends DurableObject {
   }
 
   // ---- Konten: v = { salt, hash, rsalt, rhash } bzw. { via: 'google'|'apple', anzeige }, dazu created, abo: { seit, art }, probe (Gratis-Blatt
-  //      verbraucht), admin (Betreiberin), sterne (1–5), nutzer (hat schon einmal gespeichert) ----
+  //      verbraucht), admin (Betreiberin), sterne (1–5), alt (frühere Bewertung ohne Konto, gegen die sterne
+  //      getauscht wurde), nutzer (hat schon einmal gespeichert: 1 = dabei mitgezählt, 2 = das Gerät war schon gezählt) ----
   konto(name) { const r = this.eins('SELECT v FROM konten WHERE name = ?', name); return r ? JSON.parse(r.v) : null; }
   speichern(name, u) { this.sql.exec('INSERT INTO konten VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET v = excluded.v', name, JSON.stringify(u)); }
   // Einzelne Angaben ändern. Nur so wird geändert: Zwei Anfragen gleichzeitig überschreiben sich dann nicht gegenseitig.
@@ -101,7 +102,7 @@ export class Konten extends DurableObject {
   weg(name) {
     const u = this.konto(name); if (!u) return null;
     for (const [t, k] of Object.entries(TABELLEN)) this.sql.exec(`DELETE FROM ${t} WHERE ${k} = ?`, name);
-    return { sterne: u.sterne || 0, nutzer: !!u.nutzer };
+    return { sterne: u.sterne || 0, alt: u.alt || 0, nutzer: u.nutzer === 1 };
   }
   liste() { return this.sql.exec('SELECT name, v FROM konten LIMIT 5000').toArray().map(r => { const u = JSON.parse(r.v); return { id: r.name, name: String(u.anzeige || (u.via ? 'Google-Konto' : r.name)).slice(0, 40), art: u.via || 'passwort', seit: u.created || 0, abo: u.abo, probe: !!u.probe, admin: u.admin === true }; }); }
 
@@ -130,9 +131,9 @@ export class Konten extends DurableObject {
   }
 
   // ---- Sterne: Jedes Konto zählt einmal. Die Summen stehen in bewertung.js; hier steht, was ein Konto zuletzt gegeben hat ----
-  bewerten({ name, sterne }) {
+  bewerten({ name, sterne, gezaehlt }) {
     const u = this.konto(name); if (!u || !this.ruhig('sterne|' + name, 20, 60)) return null;
-    const vorher = u.sterne || 0, neu = !u.nutzer; if (sterne) u.sterne = sterne; u.nutzer = 1;
+    const vorher = u.sterne || 0, neu = !u.nutzer; if (sterne) u.sterne = sterne; if (neu) u.nutzer = gezaehlt ? 2 : 1;
     if (neu || sterne && sterne !== vorher) this.speichern(name, u);
     return { vorher, neu };
   }
@@ -169,13 +170,16 @@ export class Konten extends DurableObject {
   }
   // Einer Person das Abo wegnehmen (aus allen Codes, sonst bliebe es über einen zweiten Code bestehen) oder über diesen Code zurückgeben
   aboGeben({ konto, code, an }) {
-    if (!an) this.sql.exec('UPDATE codenutzer SET aus = ? WHERE konto = ? AND aus = 0', Date.now(), konto);
+    if (!an) { this.sql.exec('UPDATE codenutzer SET aus = ? WHERE konto = ? AND aus = 0', Date.now(), konto); this.plaetzeZu(konto); }
     else if (!this.eins('SELECT 1 FROM codes WHERE code = ? AND gesperrt = 0', code)) return false;
     else this.sql.exec('UPDATE codenutzer SET aus = 0 WHERE konto = ? AND code = ?', konto, code);
     return true;
   }
+  // Die Person kennt den Code noch: Ohne freie Plätze kommt sie auch mit einem zweiten Konto nicht wieder hinein
+  // (der Test-Code hat keine Plätze, den muss die Betreiberin sperren)
+  plaetzeZu(konto) { this.sql.exec("UPDATE codes SET anzahl = benutzt WHERE code <> 'TEST' AND benutzt BETWEEN 1 AND anzahl AND code IN (SELECT code FROM codenutzer WHERE konto = ?)", konto); }
   codeWeg(code) { if (code === 'TEST') return; this.sql.exec('DELETE FROM codenutzer WHERE code = ?', code); this.sql.exec('DELETE FROM codes WHERE code = ?', code); }
-  kontoSperren({ konto, zu }) { if (zu) this.sql.exec('INSERT INTO gesperrt VALUES (?, ?) ON CONFLICT (konto) DO NOTHING', konto, Date.now()); else this.sql.exec('DELETE FROM gesperrt WHERE konto = ?', konto); }
+  kontoSperren({ konto, zu }) { if (zu) { this.sql.exec('INSERT INTO gesperrt VALUES (?, ?) ON CONFLICT (konto) DO NOTHING', konto, Date.now()); this.plaetzeZu(konto); } else this.sql.exec('DELETE FROM gesperrt WHERE konto = ?', konto); }
   // Je Konto nur: wie viele Seiten die KI schon ausgefüllt hat und an welchem Tag zuletzt (gegen Missbrauch von Gratis-Codes)
   benutzt(konto) { if (this.konto(konto)) this.sql.exec('INSERT INTO nutzung VALUES (?, 1, ?) ON CONFLICT (konto) DO UPDATE SET seiten = seiten + 1, zuletzt = excluded.zuletzt', konto, tagIn()); }
   codesAlle() {

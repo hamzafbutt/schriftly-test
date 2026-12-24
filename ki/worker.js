@@ -52,7 +52,7 @@ async function ausfuellen(req, env, ctx, { wer, st, spaeter, cors, json, nein })
   const d = await st.darf({ ...f, probe: wer.probe });
   if (d.fehler) return nein(d.fehler, d.status);
   // Ist die Gratis-Menge des Tages fast leer, füllt nur noch die sehr sparsame KI aus
-  const opt = { sparsam: d.neuronen >= (+env.QWEN_BIS || 8500) };
+  const opt = { sparsam: d.sparsam || d.neuronen >= (+env.QWEN_BIS || 8500) }; f.vor = d.vor;
   const los = async () => {
     try {
       const r = await blatt(env, b, opt), n = Object.values(r.antworten).filter(Boolean).length + r.extra.length;

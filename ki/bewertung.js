@@ -21,13 +21,15 @@ export class Bewertungen extends DurableObject {
     return { n, nutzer: Math.max(n, this.zahl('nutzer')), schnitt: n ? Math.round(je.reduce((a, b, i) => a + b * (i + 1), 0) / n * 10) / 10 : 0, je };
   }
   // sterne: neue Bewertung, vorher: bisherige desselben Kontos (beides weiß der Dienst), alt: Bewertung dieses Geräts von früher, nutzer: +1 oder −1
-  aendern({ sterne = 0, vorher = 0, alt = 0, nutzer = 0 }) {
-    const gesamt = this.stand().nutzer;
-    if (sterne && !vorher && alt && this.sql.exec('UPDATE frueher SET n = n - 1 WHERE s = ? AND n > 0 RETURNING s', alt).toArray().length) vorher = alt;
+  // zurueck: Das Konto wird gelöscht und hatte eine frühere Bewertung eingetauscht. Die zählt dann wieder, sonst könnte man fremde verschwinden lassen
+  aendern({ sterne = 0, vorher = 0, alt = 0, zurueck = 0, nutzer = 0 }) {
+    const gesamt = this.stand().nutzer; let getauscht = 0;
+    if (sterne && !vorher && alt && this.sql.exec('UPDATE frueher SET n = n - 1 WHERE s = ? AND n > 0 RETURNING s', alt).toArray().length) vorher = getauscht = alt;
     if (vorher) this.sql.exec('UPDATE sterne SET n = n - 1 WHERE s = ? AND n > 0', vorher);
     if (sterne) this.sql.exec('INSERT INTO sterne VALUES (?, 1) ON CONFLICT (s) DO UPDATE SET n = n + 1', sterne);
+    if (zurueck) for (const t of ['sterne', 'frueher']) this.sql.exec(`INSERT INTO ${t} VALUES (?, 1) ON CONFLICT (s) DO UPDATE SET n = n + 1`, zurueck);
     if (nutzer) this.sql.exec("INSERT INTO zahl VALUES ('nutzer', ?) ON CONFLICT (k) DO UPDATE SET n = excluded.n", Math.max(0, gesamt + nutzer));
-    return this.stand();
+    return { d: this.stand(), getauscht };
   }
 }
 export const sterneSummen = env => env.BEWERTUNGEN.get(env.BEWERTUNGEN.idFromName('seite'));
@@ -39,8 +41,10 @@ export async function bewertung(req, env, json, wer) {
   if (!wer || wer.extra || wer.gesperrt) return json({ fehler: 'Bitte melde dich an.' }, 401);
   const b = await daten(req), ok = v => [1, 2, 3, 4, 5].includes(v), s = b.sterne, alt = b.alt || {};
   if (s !== undefined && !ok(s)) return json({ fehler: 'Bitte 1 bis 5 Sterne.' }, 400);
-  const r = await fest(env).bewerten({ name: wer.name, sterne: s || 0 });
+  const r = await fest(env).bewerten({ name: wer.name, sterne: s || 0, gezaehlt: alt.gezaehlt === true });
   if (!r) return json({ fehler: 'Das war sehr oft hintereinander. Bitte warte kurz.' }, 429);
-  merk = { t: Date.now(), d: await sterneSummen(env).aendern({ sterne: s || 0, vorher: s ? r.vorher : 0, alt: ok(alt.sterne) ? alt.sterne : 0, nutzer: r.neu && alt.gezaehlt !== true ? 1 : 0 }) };
-  return json(merk.d);
+  const { d, getauscht } = await sterneSummen(env).aendern({ sterne: s || 0, vorher: s ? r.vorher : 0, alt: ok(alt.sterne) ? alt.sterne : 0, nutzer: r.neu && alt.gezaehlt !== true ? 1 : 0 });
+  if (getauscht) await fest(env).aendern(wer.name, { alt: getauscht });
+  merk = { t: Date.now(), d };
+  return json(d);
 }

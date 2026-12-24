@@ -1,0 +1,17 @@
+{
+  "name": "Schriftly",
+  "short_name": "Schriftly",
+  "description": "Getippter Text wird Handschrift: für GoodNotes, als PDF oder Bild.",
+  "lang": "de",
+  "id": "./",
+  "start_url": "./?von=app",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f2f7",
+  "theme_color": "#f2f2f7",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512-voll.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

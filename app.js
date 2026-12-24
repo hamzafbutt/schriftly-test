@@ -2647,7 +2647,7 @@ const STERNE_URL = 'https://schriftly-ki.schriftly.workers.dev/bewertung';
 let sterneOffen = false; // solange nicht bewertet wurde, bleibt das Speichern-Fenster offen (Wunsch der Nutzerin)
 function sterneFragen() {
   sterneOffen = true; $('exportVeil').classList.add('fragt');
-  $('sterne').hidden = false; $('sterneT').textContent = 'Wie gefällt dir Schriftly?';
+  $('sterne').hidden = false; $('danach').hidden = true; $('sterneT').textContent = 'Wie gefällt dir Schriftly?';
   for (const b of $('sterneB').children) { b.classList.remove('an'); b.disabled = false; }
   setTimeout(() => $('sterne').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
 }
@@ -2684,7 +2684,7 @@ function nutzerZaehlen() {
 async function sterneGeben(n) {
   sterneOffen = false; setTimeout(() => { if (!sterneOffen) $('exportVeil').classList.remove('fragt'); }, 1200);
   [...$('sterneB').children].forEach((b, i) => { b.classList.toggle('an', i < n); b.disabled = true; });
-  $('sterneT').textContent = 'Danke für deine Bewertung!';
+  $('sterneT').textContent = 'Danke für deine Bewertung!'; $('danach').hidden = false;
   const vorher = store.get('schriftlytest.sterne') || undefined;
   if (vorher === n) return; // unverändert
   try { await sterneMelden({ sterne: n, vorher }); store.set('schriftlytest.sterne', n); } catch { }
@@ -2693,6 +2693,39 @@ function sterneBind() {
   [...$('sterneB').children].forEach((b, i) => { b.onclick = () => sterneGeben(i + 1); });
   for (const e of document.querySelectorAll('#bw,.bwx')) e.onclick = () => { $('bwFrage').open = true; };
   fetch(STERNE_URL).then(r => r.ok ? r.json() : null).then(sterneZeigen).catch(() => { });
+}
+
+// ---------- Freunden zeigen und als App auf den Startbildschirm ----------
+const alsApp = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+async function teilen(e) {
+  const k = e.currentTarget, t = k.dataset.t ||= k.textContent, url = location.origin + location.pathname + '?von=freunde', text = 'Schriftly macht aus getipptem Text Handschrift, in GoodNotes sogar wegradierbar:';
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Schriftly', text, url }); return; } catch (x) { if (x.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); k.textContent = 'Link kopiert ✓'; } catch { prompt('Kopiere den Link:', url); }
+  setTimeout(() => { k.textContent = t; }, 2500);
+}
+let installieren = null; // Chrome und Edge bieten das Installieren selbst an, sonst zeigt die Seite die Schritte
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installieren = e; });
+function appZeigen() {
+  const u = navigator.userAgent, apfel = /iPhone|iPad|iPod/.test(u) || /Macintosh/.test(u) && navigator.maxTouchPoints > 1, android = /Android/.test(u), eingebaut = /TikTok|musical_ly|Bytedance|Instagram|Snapchat|FBAN|FBAV/i.test(u);
+  const pfeil = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M7 11H5v10h14V11h-2"/></svg>';
+  const schritte = alsApp || installieren ? [] : [
+    ...(eingebaut ? [`Öffne diese Seite zuerst in ${apfel ? 'Safari' : 'Chrome'}. Hier in der App geht es nicht.`] : []),
+    ...(apfel ? [`Tippe in Safari auf <b>Teilen</b> ${pfeil}. Manchmal steckt es hinter den drei Punkten.`, 'Wähle in der Liste <b>„Zum Home-Bildschirm“</b>. Vielleicht musst du etwas nach unten wischen.', 'Tippe oben auf <b>„Hinzufügen“</b>.']
+      : android ? ['Tippe im Browser auf die <b>drei Punkte</b>.', 'Wähle <b>„Zum Startbildschirm hinzufügen“</b> oder <b>„App installieren“</b>.', 'Bestätige mit <b>„Hinzufügen“</b> oder <b>„Installieren“</b>.']
+      : ['<b>Chrome oder Edge:</b> Öffne das Menü mit den drei Punkten und wähle, die Seite als App zu installieren.', '<b>Safari am Mac:</b> Wähle oben im Menü „Ablage“ und dann „Zum Dock hinzufügen“.'])];
+  $('appP').textContent = alsApp ? 'Du benutzt Schriftly schon als App.' : 'Dann öffnet sich Schriftly mit einem Tipp, ohne Adresszeile.';
+  $('appS').innerHTML = schritte.map(x => `<li>${x}</li>`).join(''); $('appS').hidden = !schritte.length; $('appLos').hidden = alsApp || !installieren;
+  $('appH').textContent = apfel ? 'Die App hat auf iPad und iPhone einen eigenen Speicher. Melde dich dort einmal mit deinem Konto an, dann ist deine eigene Handschrift auch da.' : ''; $('appH').hidden = !$('appH').textContent;
+  $('appVeil').classList.add('open');
+}
+function teilenBind() {
+  if (!$('appVeil')) return;
+  document.documentElement.classList.toggle('alsapp', alsApp);
+  for (const k of ['fTeilen', 'dTeilen']) $(k).onclick = teilen;
+  for (const k of ['fApp', 'dApp', 'qApp']) $(k).onclick = appZeigen;
+  const zu = () => $('appVeil').classList.remove('open');
+  $('appZu').onclick = zu; $('appVeil').onclick = e => { if (e.target === $('appVeil')) zu(); }; addEventListener('keydown', e => { if (e.key === 'Escape') zu(); });
+  $('appLos').onclick = async () => { const p = installieren; installieren = null; zu(); try { await p.prompt(); } catch { } };
 }
 
 // ---------- Beispiel-Blatt: schreibt sich vor den Augen aus (feste Antworten, ohne Konto und ohne KI) ----------
@@ -2750,7 +2783,7 @@ async function start() {
   recBind();
   wsBind();
   kontoBind();
-  sterneBind();
+  sterneBind(); teilenBind();
   bspBind();
   setMode(S.mode);
   $('exportFromFine').onclick = () => $('openExport').click();

@@ -2729,7 +2729,7 @@ function kontoView(view, msg = '') {
     for (const b of B.querySelectorAll('.klinks [data-v]')) b.onclick = () => kontoView(b.dataset.v);
     let armed = 0;
     $('kDel').onclick = async () => {
-      if (Date.now() - armed > 4000) { armed = Date.now(); $('kDel').textContent = 'Wirklich löschen? Nochmal tippen'; setTimeout(() => { $('kDel').textContent = 'Konto löschen'; }, 4000); return; }
+      if (Date.now() - armed > 4000) { armed = Date.now(); $('kDel').textContent = 'Wirklich löschen? Nochmal tippen'; setTimeout(() => { if ($('kDel')) $('kDel').textContent = 'Konto löschen'; }, 4000); return; }
       try { await kontoApi('/konto', { method: 'DELETE' }); konto = null; ownMeta.von = ''; ownStore(); store.set('schriftlytest.konto', null); kontoShow(); kontoView('login'); $('kErr').textContent = 'Dein Konto ist gelöscht. Deine Handschrift bleibt nur noch auf diesem Gerät.'; $('kErr').classList.add('gut'); }
       catch (e) { $('kErr').textContent = e.message; }
     };
@@ -2793,7 +2793,8 @@ async function kontoSocial(box) {
     const g = document.createElement('div'); g.className = 'kgoogle'; box.append(g);
     try {
       await loadScript('https://accounts.google.com/gsi/client?hl=de');
-      google.accounts.id.initialize({ client_id: kontoCfg.google, callback: r => social('google', r.credential), ux_mode: 'popup' });
+      if (!kontoCfg.bereit) google.accounts.id.initialize({ client_id: kontoCfg.google, callback: r => social('google', r.credential), ux_mode: 'popup' });
+      kontoCfg.bereit = true;
       google.accounts.id.renderButton(g, { theme: (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : '')) === 'dark' ? 'filled_black' : 'outline', size: 'large', text: 'continue_with', shape: 'pill', locale: 'de', width: Math.min(360, box.clientWidth || 320) });
     } catch { g.remove(); }
   }

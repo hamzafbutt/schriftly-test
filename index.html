@@ -79,7 +79,7 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 .kbody input{width:100%;box-sizing:border-box;min-height:48px;border:0;border-radius:12px;background:var(--grp);box-shadow:inset 0 0 0 1px var(--sep);padding:0 14px;font:inherit;font-size:17px;color:var(--ink)}
 .kbody input:focus{outline:none;box-shadow:inset 0 0 0 2px var(--acc)}
 .kbody .primary{width:100%;justify-content:center;min-height:50px;margin-top:18px;font-size:17px;border-radius:12px}
-.kbody .gbtn{width:100%;margin-top:10px}
+.kbody .gbtn{width:100%;margin-top:10px}.kbody a.gbtn{display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)}
 .klinks{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:14px}
 .klinks button{border:0;background:none;color:var(--acc);font:inherit;font-size:15px;padding:6px 0;cursor:pointer}
 .kerr{color:#ff3b30 !important;font-weight:500;margin:12px 0 0 !important;min-height:1em}
@@ -179,8 +179,8 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 .gen{display:grid;grid-template-columns:clamp(340px,42%,460px) minmax(0,1fr);gap:0;max-width:1400px;margin:0 auto}
 @media(max-width:759px){.gen{grid-template-columns:minmax(0,1fr)}}
 .panel{padding:20px clamp(16px,2.4vw,28px) 40px;font-size:17px}
-@media(min-width:1000px){#generator{border:0;padding:14px 20px 56px}.gen{border-radius:20px;overflow:clip;box-shadow:0 0 0 1px var(--sep),0 12px 40px light-dark(rgba(0,0,0,.07),transparent);background:light-dark(#f8f8fb,#0e0e10)}}
-.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--fill);border-radius:12px;padding:3px;gap:3px;position:sticky;top:64px;z-index:3}
+@media(min-width:1000px){#generator{border:0;padding:14px 20px 56px}.gen{border-radius:20px;overflow:clip;box-shadow:0 0 0 1px var(--sep),0 12px 40px light-dark(rgba(0,0,0,.07),transparent);--pbg:light-dark(#f8f8fb,#0e0e10);background:var(--pbg)}}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--fill);border-radius:12px;padding:3px;gap:3px;position:sticky;top:66px;z-index:3;box-shadow:0 0 0 10px var(--pbg,var(--bg))}
 .tabs button{border:0;background:none;border-radius:9px;min-height:48px;font-size:16px;font-weight:600;color:var(--sec);padding:0 4px;line-height:1.15}
 .tabs button[aria-selected=true]{background:var(--grp);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .tabs small{display:block;font-weight:400;font-size:12px}
@@ -253,8 +253,8 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .fopt[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--acc);background:color-mix(in srgb,var(--acc) 7%,var(--grp))}
 .fopt[aria-pressed=true] .ck{visibility:visible}
 .fc.own{box-shadow:inset 0 0 0 1.5px var(--sep);border:2px dashed var(--sep);background:none}
-.papers{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:14px}
-.pp{border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;color:var(--ink);line-height:1.25;text-align:center}
+.papers{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:14px 12px;margin-top:12px}
+.pp{border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:14.5px;color:var(--ink);line-height:1.25;text-align:center}
 .pp canvas{display:block;width:100%;aspect-ratio:210/297;border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.1)}
 .pp[aria-pressed=true] canvas{box-shadow:0 0 0 3px var(--acc)}
 .pp[aria-pressed=true]{color:var(--acc);font-weight:600}
@@ -303,7 +303,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 @media(max-width:759px){
   .preview{position:relative;top:0;height:62vh;order:-1;border-bottom:.5px solid var(--sep)}
   .gen.blatt .preview{height:76vh}
-  .tabs{position:static}
+  .tabs{position:static;box-shadow:none}
   .tabs button{font-size:15px;padding:0 2px}
   #desk{padding:10px}
   .pvbar{padding:8px 10px;gap:6px}
@@ -355,6 +355,14 @@ details.autobox[open] summary{margin-bottom:8px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .wf{position:absolute;border:1.5px dashed rgba(0,122,255,.5);border-radius:4px;cursor:move;touch-action:none}
 .wf.empty{background:rgba(0,122,255,.08)}
+.wf.pr{border:2px solid #f5a400;background:rgba(255,204,0,.24)}
+.wf.pr::before{content:"?";position:absolute;left:calc(100% + 3px);top:50%;margin-top:-10px;width:20px;height:20px;border-radius:50%;background:#ffcc00;color:#3a2c00;font:700 14px/20px system-ui,sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.wf.pr.sel::before{display:none}
+#wsPr{display:flex;align-items:center;gap:10px;margin:-2px 0 10px;padding:8px 8px 8px 12px;border-radius:12px;background:rgba(255,204,0,.26);font-size:15px;font-weight:600;line-height:1.3}
+#wsPr[hidden]{display:none}
+#wsPr span{flex:1}
+#wsPr .gbtn,.gelbb{background:#ffcc00!important;color:#3a2c00!important}
+b.gelb{background:#ffcc00;color:#3a2c00;padding:1px 7px;border-radius:7px}
 .wf.sel{border:2px solid var(--acc);background:rgba(0,122,255,.06)}
 .wf-h{position:absolute;right:-18px;bottom:-18px;width:36px;height:36px;display:none;cursor:nwse-resize;touch-action:none}
 .wf-h::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--acc);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
@@ -400,7 +408,7 @@ details.autobox[open] summary{margin-bottom:8px}
 .pvbar.one .zoomgrp{margin-left:0}
 #undoBtn[disabled]{display:none}
 #desk{touch-action:pan-x pan-y}
-@media(max-width:759px){.preview{height:66vh}#desk{padding:6px}}
+@media(max-width:759px){.preview{height:48vh;min-height:300px}.gen.blatt .preview{height:66vh}#desk{padding:6px}}
 .xprev{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 16px 4px}
 #xThumb{height:150px;width:auto;border-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.2),0 6px 20px rgba(0,0,0,.12);background:#fff}
 #xInfo{font-size:13px;color:var(--sec)}
@@ -533,6 +541,7 @@ details.autobox[open] summary{margin-bottom:8px}
             <textarea id="wsWish" rows="2" placeholder="z. B. Klasse 6, kurze Antworten"></textarea>
             <button class="primary" id="wsKi" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 3l1.9 5.1L17 10l-5.1 1.9L10 17l-1.9-5.1L3 10l5.1-1.9zM18 14l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z"/></svg>Jetzt ausfüllen</button>
             <p id="wsKiInfo" role="status" hidden></p>
+            <button class="gbtn gelbb" id="wsKiPr" type="button" hidden></button>
             <button class="gbtn" id="wsKiSave" type="button" hidden>Fertig? Blatt speichern ›</button>
             <p class="kinote">Ein Bild des Blatts geht zur KI bei Cloudflare, also bitte nichts Vertrauliches (<a href="#datenschutz">Datenschutz</a>).</p>
           </div>
@@ -604,6 +613,7 @@ details.autobox[open] summary{margin-bottom:8px}
       <p id="sampleNote">Beispieltext – ersetze ihn durch deinen eigenen.</p>
       <p id="wsHint" hidden><i></i>Tippe auf eine blaue Stelle, um selbst zu schreiben.</p>
       <div id="wsEdit" hidden>
+        <div id="wsPr" hidden><span>Hier war sich die KI nicht sicher. Stimmt das?</span><button class="gbtn" id="wsPrOk" type="button">Stimmt</button></div>
         <div id="wsKiBar" hidden><span>✨ KI:</span><button class="gbtn" type="button" data-redo="kuerzer">kürzer</button><button class="gbtn" type="button" data-redo="laenger">länger</button><button class="gbtn" type="button" data-redo="einfacher">einfacher</button><button class="gbtn" type="button" data-redo="neu">neu</button><button class="gbtn" type="button" id="wsKiUndo" hidden>↶ zurück</button><p id="wsKiMsg" role="status" hidden></p></div>
         <textarea id="wsText" placeholder="Was soll hier stehen?" aria-label="Text für dieses Feld" spellcheck="true"></textarea>
         <div class="row2"><button class="gbtn" id="wsSmaller" type="button" aria-label="Schrift kleiner">A−</button><button class="gbtn" id="wsBigger" type="button" aria-label="Schrift größer">A+</button><button class="gbtn" id="wsHead" type="button" title="Zeile als Überschrift (größer, unterstrichen)" aria-label="Überschrift"><u class="lg">Überschrift</u><u class="sm">Ü</u></button><button class="gbtn" id="wsKiBtn" type="button" aria-expanded="false" title="Antwort von der KI ändern lassen">✨</button><button class="gbtn" id="wsDel" type="button" style="color:#ff3b30" aria-label="Löschen"><span class="lg">Löschen</span><svg class="sm" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><button class="primary" id="wsDone" type="button">Fertig</button></div>
@@ -702,7 +712,7 @@ details.autobox[open] summary{margin-bottom:8px}
     <details><summary>Wird mein Text irgendwo hochgeladen?</summary><p>Dein Text nicht: Die Handschrift entsteht komplett in deinem Browser. Zwei Ausnahmen: Lässt du die KI ein Arbeitsblatt ausfüllen, geht ein Bild des Arbeitsblatts an sie. Und wenn du dich anmeldest, wird deine eigene Handschrift in deinem Konto gespeichert.</p></details>
     <details><summary>Wie öffne ich die Datei in GoodNotes?</summary><p>Nach dem Export im Teilen-Menü GoodNotes wählen. Am Computer gespeichert? Dann die Datei aufs iPad schicken (AirDrop, iCloud Drive) und in der Dateien-App antippen. In GoodNotes geht auch: + → Importieren.</p></details>
     <details id="bwFrage"><summary>Woher kommen die Bewertungen?</summary><p>Nach dem Speichern kann man 1 bis 5 Sterne geben. Pro Gerät zählt nur die neueste Bewertung. Wir prüfen nicht, von wem eine Bewertung kommt. Als Nutzer zählt jedes Gerät, auf dem schon einmal etwas gespeichert wurde, die Zahl ist also ungefähr.</p></details>
-    <details><summary>Wie funktioniert das Arbeitsblatt mit KI?</summary><p>Das erste Arbeitsblatt ist gratis (eine Seite, mit Konto). Weitere gibt es im Abo (4,99 € im Monat, bald verfügbar). Text in Handschrift bleibt kostenlos. So geht’s: Wähle oben „Arbeitsblatt ausfüllen“ und lade ein PDF oder Foto hoch – ein schräges Foto wird automatisch gerade gerichtet. Tippe auf „Jetzt ausfüllen“: Die KI liest die Aufgaben und schreibt die Antworten auf Linien, in Lücken, Kästchen, Tabellen und Ankreuzfelder. Jede Antwort kannst du antippen und ändern oder mit ✨ kürzer, länger, einfacher oder neu schreiben lassen. Bitte alles nachlesen – die KI kann sich irren. In GoodNotes ist das Arbeitsblatt das Papier, deine Schrift liegt radierbar darüber.</p></details>
+    <details><summary>Wie funktioniert das Arbeitsblatt mit KI?</summary><p>Das erste Arbeitsblatt ist gratis (eine Seite, mit Konto). Weitere gibt es im Abo (4,99 € im Monat, bald verfügbar). Text in Handschrift bleibt kostenlos. So geht’s: Wähle oben „Arbeitsblatt ausfüllen“ und lade ein PDF oder Foto hoch – ein schräges Foto wird automatisch gerade gerichtet. Tippe auf „Jetzt ausfüllen“: Die KI liest die Aufgaben und schreibt die Antworten auf Linien, in Lücken, Kästchen, Tabellen und Ankreuzfelder. Jede Antwort kannst du antippen und ändern oder mit ✨ kürzer, länger, einfacher oder neu schreiben lassen. Eine zweite KI rechnet mit. Sind sich die beiden nicht einig, wird die Stelle noch einmal geprüft und, wenn sie unsicher bleibt, gelb markiert. Bitte trotzdem alles nachlesen, auch zwei KIs können sich irren. In GoodNotes ist das Arbeitsblatt das Papier, deine Schrift liegt radierbar darüber.</p></details>
     <details><summary>Funktioniert das auf dem iPad und am Handy?</summary><p>Ja, in jedem aktuellen Browser – Safari auf dem iPad, Chrome, Edge oder Firefox am Computer und auf dem Handy.</p></details>
   </div>
 </section>
@@ -737,15 +747,17 @@ details.autobox[open] summary{margin-bottom:8px}
   <div class="wrap">
     <p><a href="#start">← Zur Startseite</a></p>
     <h1>Datenschutz</h1>
-    <p class="hint">Vorlage: Die gelb markierten Stellen musst du selbst ausfüllen. Sie passt nur, solange die Seite wirklich ohne Tracking und Werbung läuft.</p>
+    <p class="hint">Vorlage: Die gelb markierten Stellen musst du selbst ausfüllen. Lass den Text vor dem Start von jemandem mit Fachwissen prüfen.</p>
     <h3>Verantwortlich</h3>
     <p><span class="blank">Vor- und Nachname, Anschrift</span><br>E-Mail: <a href="mailto:schriftly@gmail.com">schriftly@gmail.com</a></p>
     <h3>Kurz gesagt</h3>
-    <p>Schriftly wandelt deine Texte in deinem Browser um, sie werden nicht an uns oder Dritte übertragen. Es gibt kein Tracking und keine Werbung, und Schriftly selbst setzt keine Cookies. Übertragen wird nur etwas, wenn du dich anmeldest (deine eigene Handschrift), die KI ein Arbeitsblatt ausfüllen lässt (ein Bild des Blatts) oder etwas speicherst und bewertest (die Sterne). Einzelheiten stehen unten.</p>
+    <p>Schriftly wandelt deine Texte in deinem Browser um, sie werden nicht an uns oder Dritte übertragen. Es gibt keine Werbung, und Schriftly selbst setzt keine Cookies. Übertragen wird nur etwas, wenn du dich anmeldest (deine eigene Handschrift), die KI ein Arbeitsblatt ausfüllen lässt (ein Bild des Blatts) oder etwas speicherst und bewertest (die Sterne). Außerdem zählen wir anonym, wie oft die Seite benutzt wird. Einzelheiten stehen unten.</p>
     <h3>Konto (freiwillig, für Arbeitsblätter nötig)</h3>
-    <p>Wer ein Konto anlegt, speichert damit seine eigene Handschrift, um sie auf mehreren Geräten zu nutzen. Gespeichert werden der Benutzername, das Passwort nur als verschlüsselter Prüfwert (PBKDF2), die eigene Handschrift und eine Sitzungskennung (90 Tage). Bei Anmeldung mit Google oder Apple erhalten wir von dort eine Kennung, den Vornamen und, falls freigegeben, die E-Mail-Adresse. Öffnest du das Anmelde-Fenster, lädt dein Browser den Google-Knopf direkt von Google; dabei erhält Google deine IP-Adresse und kann Cookies setzen. Die Daten liegen bei Cloudflare, Inc. (Cloudflare Workers und KV-Speicher); der Speicherort kann dabei auch außerhalb der EU liegen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO. Mit „Konto löschen“ werden alle Daten sofort gelöscht.</p>
+    <p>Wer ein Konto anlegt, speichert damit seine eigene Handschrift, um sie auf mehreren Geräten zu nutzen. Gespeichert werden der Benutzername, das Passwort nur als verschlüsselter Prüfwert (PBKDF2), die eigene Handschrift und eine Sitzungskennung (90 Tage). Bei Anmeldung mit Google oder Apple erhalten wir von dort eine Kennung, den Vornamen und, falls freigegeben, die E-Mail-Adresse. Öffnest du das Anmelde-Fenster, lädt dein Browser den Google-Knopf direkt von Google; dabei erhält Google deine IP-Adresse und kann Cookies setzen. Die Daten liegen bei Cloudflare, Inc. (Cloudflare Workers und KV-Speicher); der Speicherort kann dabei auch außerhalb der EU liegen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO. Die Betreiberin sieht in einer Übersicht den Namen des Kontos, wann es angelegt wurde und ob es ein Abo hat. Mit „Konto löschen“ werden alle Daten sofort gelöscht.</p>
     <h3>KI-Ausfüllhilfe (freiwillig)</h3>
-    <p>Tippst du auf „Jetzt ausfüllen“ (oder auf ✨ bei einer Antwort), schickt dein Browser ein verkleinertes Bild der Arbeitsblatt-Seite, bei PDFs auch deren gedruckten Text, und deinen Wunsch an die KI an einen Dienst bei Cloudflare, Inc. (Cloudflare Workers). Dort beantwortet ein KI-Modell (Workers AI, zurzeit Qwen oder Gemma) die Aufgaben; an andere KI-Anbieter gehen Bild und Text nicht. Das Ergebnis geht an deinen Browser zurück. Schriftly speichert Bild und Text nicht. Cloudflare verwendet die Inhalte nach eigener Angabe nicht zum Trainieren von KI-Modellen. Schick trotzdem keine Blätter mit vertraulichen Angaben. Damit niemand den Dienst überlastet, wird je Konto ein Tageszähler geführt, beim Gratis-Blatt zusätzlich je IP-Adresse. Beide werden nach etwa einem Tag gelöscht. In deinem Konto steht außerdem, ob du ein Abo hast und ob dein Gratis-Blatt verbraucht ist. Deinen Namen trägt dein Browser selbst ein; er wird nicht übertragen (außer du schreibst ihn in den Wunsch). Rechtsgrundlage ist deine Einwilligung durch das Antippen (Art. 6 Abs. 1 lit. a DSGVO). Cloudflare kann Daten auch in den USA verarbeiten.</p>
+    <p>Tippst du auf „Jetzt ausfüllen“ (oder auf ✨ bei einer Antwort), schickt dein Browser ein verkleinertes Bild der Arbeitsblatt-Seite, bei PDFs auch deren gedruckten Text, und deinen Wunsch an die KI an einen Dienst bei Cloudflare, Inc. (Cloudflare Workers). Dort beantworten zwei KI-Modelle (Workers AI, zurzeit Qwen und Gemma) die Aufgaben; an andere KI-Anbieter gehen Bild und Text nicht. Das Ergebnis geht an deinen Browser zurück. Schriftly speichert Bild und Text nicht. Cloudflare verwendet die Inhalte nach eigener Angabe nicht zum Trainieren von KI-Modellen. Schick trotzdem keine Blätter mit vertraulichen Angaben. Damit niemand den Dienst überlastet, wird je Konto ein Tageszähler geführt, beim Gratis-Blatt zusätzlich je Internetanschluss unter einem verschlüsselten Prüfwert der IP-Adresse. Beide werden bei der ersten Zählung am nächsten Tag gelöscht. Gezählt wird auch, wie viele Seiten und Antworten die KI insgesamt ausfüllt. In deinem Konto steht außerdem, ob du ein Abo hast und ob dein Gratis-Blatt verbraucht ist. Deinen Namen trägt dein Browser selbst ein; er wird nicht übertragen (außer du schreibst ihn in den Wunsch). Rechtsgrundlage ist deine Einwilligung durch das Antippen (Art. 6 Abs. 1 lit. a DSGVO). Cloudflare kann Daten auch in den USA verarbeiten.</p>
+    <h3>Statistik ohne Cookies</h3>
+    <p>Um zu sehen, ob die Seite gebraucht wird und funktioniert, zählen wir je Tag: Besuche und Besucher, die Art des Geräts (Handy, Tablet, Computer), von welcher Webseite oder App jemand kommt, welche Dateiart gespeichert wurde und technische Fehlermeldungen (ohne deine Texte). Dafür wird nichts auf deinem Gerät gespeichert. Damit ein Besucher am selben Tag nur einmal zählt, wird aus IP-Adresse und Browser-Kennung mit einer täglich neuen Zufallszahl ein Prüfwert gebildet; er wird bei der ersten Zählung am nächsten Tag gelöscht, die IP-Adresse selbst speichern wir nicht. Gespeichert werden nur Anzahlen, Fehlermeldungen höchstens 30 Tage. Die Zahlen liegen bei Cloudflare, Inc. und werden an niemanden weitergegeben. Rechtsgrundlage ist unser berechtigtes Interesse an einer funktionierenden Seite (Art. 6 Abs. 1 lit. f DSGVO); du kannst widersprechen. Sendet dein Browser das Signal „Global Privacy Control“, wird nicht gezählt.</p>
     <h3>Bewertungen</h3>
     <p>Nach dem Speichern kannst du 1 bis 5 Sterne geben. Gespeichert wird bei Cloudflare nur, wie oft jede Sternzahl vergeben wurde und auf wie vielen Geräten schon einmal gespeichert wurde, ohne Namen und ohne Verbindung zu deinem Konto. Damit jedes Gerät nur einmal zählt, merkt sich dein Browser, dass es gezählt wurde und welche Sterne du zuletzt gegeben hast. Damit niemand massenhaft bewertet, wird je Internetanschluss ein Tageszähler unter einem verschlüsselten Prüfwert der IP-Adresse geführt und bei der ersten Bewertung an einem späteren Tag gelöscht.</p>
     <h3>Speicherung auf deinem Gerät</h3>
@@ -805,7 +817,7 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
 <div class="veil" id="exportVeil">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="expTitle">
     <header><b id="expTitle">Speichern</b><button class="txtbtn" id="closeExport" type="button">Fertig</button></header>
-    <div class="xprev"><canvas id="xThumb" width="10" height="14"></canvas><span id="xInfo"></span></div>
+    <div class="xprev"><canvas id="xThumb" width="10" height="14"></canvas><span id="xInfo"></span><button type="button" class="gbtn gelbb" id="xGelb" hidden></button></div>
     <h2>Wähle, wo du weiterschreibst</h2>
     <div class="xtiles">
       <button class="xt" id="xGn" type="button" title="Jeder Strich radierbar – zum Öffnen am iPad, iPhone oder Mac"><span class="ic ic-gn"><img src="goodnotes.png" alt="" width="48" height="48"></span><b>GoodNotes</b><small class="rad">Schrift radierbar</small></button>
@@ -917,7 +929,7 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
   </div>
 </div>
 
-<script src="app.js?v=57"></script>
+<script src="app.js?v=58"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

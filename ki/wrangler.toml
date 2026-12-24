@@ -8,7 +8,7 @@ workers_dev = true
 [ai]
 binding = "AI"
 
-# Zähler gegen zu viele Anfragen (je Gerät/IP und insgesamt pro Tag)
+# Frühere Zähler (bis 24.12.2026); wird nur noch einmal in die Statistik übernommen
 [[kv_namespaces]]
 binding = "ZAEHLER"
 id = "631a495e7e5b44dfb9e1b76103062b0f"
@@ -23,14 +23,23 @@ id = "6d790341fae64950857d064a5f163f40"
 name = "BEWERTUNGEN"
 class_name = "Bewertungen"
 
+# Statistik für die Betreiberin und Tagesgrenzen der KI (ki/statistik.js)
+[[durable_objects.bindings]]
+name = "STATISTIK"
+class_name = "Statistik"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Bewertungen"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Statistik"]
 
 # Anmelden mit Google / Apple: öffentliche IDs (keine Geheimnisse). Leer = Knopf wird nicht angezeigt.
 [vars]
 GOOGLE_CLIENT_ID = "891310600136-u134hsdhgk20jahhccal6r1m9ueg9ho6.apps.googleusercontent.com"
 APPLE_SERVICE_ID = ""
 # Bis zu so vielen „Neuronen“ am Tag füllt Qwen aus, danach das sparsame Gemma. Gratis sind 10000 am Tag;
-# mit dem bezahlten Cloudflare-Plan die Zahl hochsetzen (160 je Seite; 100000 = etwa 600 Seiten am Tag).
+# mit dem bezahlten Cloudflare-Plan die Zahl hochsetzen (rund 400 je Seite; 100000 = etwa 250 Seiten am Tag, 1,10 $).
 QWEN_BIS = "8500"

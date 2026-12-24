@@ -1,9 +1,11 @@
 // Konto der TESTSEITE (getrennt von der echten Seite): Benutzername + Passwort, dazu Anmelden mit Google und Apple.
 // KV „KONTO“ (eigener Speicher nur für die Testseite):
-//   (jeder Eintrag u:<name> kann zusätzlich haben: abo: { seit, art } = Arbeitsblätter frei; probe: Zeitpunkt = Gratis-Blatt verbraucht)
+//   (jeder Eintrag u:<name> kann zusätzlich haben: abo: { seit, art } = Arbeitsblätter frei; probe: Zeitpunkt = Gratis-Blatt verbraucht;
+//    admin: true = Betreiberin, sieht statistik.html). Immer mit putKonto() speichern: Die Kurzangaben für die Konten-Liste gehen mit.
 //   u:<name>   → { salt, hash, rsalt, rhash, created }  bzw. { via: 'google'|'apple', email, anzeige, created }
 //   s:<sha256> → <name>  (Sitzung, 90 Tage);  h:<name> → eigene Handschrift;  f:<name> → Fehlversuche
 // Namen von Google-/Apple-Konten: „google:<sub>“ bzw. „apple:<sub>“.
+import { kontoInfo } from './statistik.js';
 const ITER = 100000, SESSION_TTL = 90 * 24 * 3600, MAX_FONT = 1_500_000, MAX_FAIL = 10;
 const enc = new TextEncoder();
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -45,20 +47,22 @@ async function verifyJwt(token, prov, aud) {
   return pay;
 }
 
+const putKonto = (env, name, u) => env.KONTO.put('u:' + name, JSON.stringify(u), { metadata: kontoInfo(name, u) });
 // Wer fragt an, und hat das Konto ein Abo? (für die KI im Worker)
 export async function nutzer(req, env) {
   const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   const { value: name, metadata } = t.length < 20 ? {} : await env.KONTO.getWithMetadata('s:' + await sha(t));
   const u = name && JSON.parse(await env.KONTO.get('u:' + name) || 'null');
   // Der Speicher (KV) zeigt Änderungen bis zu einer Minute verzögert – kurz nach dem Freischalten zählt der Vermerk an der neuen Sitzung
-  return u ? { name, abo: !!u.abo || Date.now() - (metadata?.abo || 0) < 300000, probe: !!u.probe } : null;
+  return u ? { name, abo: !!u.abo || Date.now() - (metadata?.abo || 0) < 300000, probe: !!u.probe, admin: u.admin === true } : null;
 }
 // Gratis-Blatt als verbraucht merken
 export async function probeWeg(env, name) {
   const u = JSON.parse(await env.KONTO.get('u:' + name) || 'null');
-  if (u && !u.probe) { u.probe = Date.now(); await env.KONTO.put('u:' + name, JSON.stringify(u)); }
+  if (u && !u.probe) { u.probe = Date.now(); await putKonto(env, name, u); return true; }
 }
-export async function konto(req, env, path, json, fail) {
+// zaehl({ … }): Zähler für die Statistik (neue Konten, Freischaltungen)
+export async function konto(req, env, path, json, fail, zaehl) {
     const KV = env.KONTO;
     const body = async () => { try { return await req.json(); } catch { return {}; } };
     const session = async () => {
@@ -78,7 +82,8 @@ export async function konto(req, env, path, json, fail) {
         if (!validPw(passwort)) return fail('Das Passwort braucht mindestens 8 Zeichen.');
         if (await KV.get('u:' + name)) return fail('Diesen Benutzernamen gibt es schon. Such dir bitte einen anderen aus.', 409);
         const code = recoveryCode(), salt = b64(rand(16)), rsalt = b64(rand(16));
-        await KV.put('u:' + name, JSON.stringify({ salt, hash: await pbkdf2(passwort, salt), rsalt, rhash: await pbkdf2(normCode(code), rsalt), created: Date.now() }));
+        await putKonto(env, name, { salt, hash: await pbkdf2(passwort, salt), rsalt, rhash: await pbkdf2(normCode(code), rsalt), created: Date.now() });
+        zaehl({ 'konto:neu': 1 });
         return json({ name, token: await newSession(name), notfallcode: code });
       }
       if (path === '/anmelden' && req.method === 'POST') {
@@ -97,7 +102,7 @@ export async function konto(req, env, path, json, fail) {
         if (!u || !same(await pbkdf2(normCode(notfallcode), u.rsalt), u.rhash)) { await failed(name); return fail('Benutzername oder Notfall-Code stimmt nicht.', 401); }
         // neues Passwort und neuer Notfall-Code (der alte ist damit verbraucht)
         const code = recoveryCode(); u.salt = b64(rand(16)); u.hash = await pbkdf2(passwort, u.salt); u.rsalt = b64(rand(16)); u.rhash = await pbkdf2(normCode(code), u.rsalt);
-        await KV.put('u:' + name, JSON.stringify(u));
+        await putKonto(env, name, u);
         return json({ name, token: await newSession(name), notfallcode: code });
       }
       if (path === '/config' && req.method === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || null, apple: env.APPLE_SERVICE_ID || null });
@@ -108,15 +113,16 @@ export async function konto(req, env, path, json, fail) {
         const pay = await verifyJwt(token, prov, aud);
         if (!pay) return fail('Die Anmeldung hat nicht geklappt. Bitte nochmal versuchen.', 401);
         const name = prov + ':' + pay.sub;
-        const u = JSON.parse(await KV.get('u:' + name) || 'null') || { via: prov, created: Date.now() };
+        const da = JSON.parse(await KV.get('u:' + name) || 'null'), u = da || { via: prov, created: Date.now() };
         u.email = pay.email || u.email || '';
         u.anzeige = String(pay.given_name || pay.name || vorname || u.anzeige || u.email || (prov === 'google' ? 'Google-Konto' : 'Apple-Konto')).slice(0, 60);
-        await KV.put('u:' + name, JSON.stringify(u));
+        await putKonto(env, name, u);
+        if (!da) zaehl({ 'konto:neu': 1 });
         return json({ name, anzeige: u.anzeige, token: await newSession(name) });
       }
       const name = await session();
       if (!name) return fail('Bitte melde dich an.', 401);
-      if (path === '/schrift' && req.method === 'GET') { const u = JSON.parse(await KV.get('u:' + name) || '{}'); return json({ name, anzeige: u.anzeige || name, abo: !!u.abo, probe: !!u.probe, schrift: JSON.parse(await KV.get('h:' + name) || 'null') }); }
+      if (path === '/schrift' && req.method === 'GET') { const u = JSON.parse(await KV.get('u:' + name) || '{}'); return json({ name, anzeige: u.anzeige || name, abo: !!u.abo, probe: !!u.probe, ...(u.admin ? { admin: true } : {}), schrift: JSON.parse(await KV.get('h:' + name) || 'null') }); }
       if (path === '/schrift' && req.method === 'PUT') {
         const text = await req.text();
         if (text.length > MAX_FONT) return fail('Die Schrift ist zu groß.', 413);
@@ -131,12 +137,13 @@ export async function konto(req, env, path, json, fail) {
         const code = normCode((await body()).code), soll = normCode(env.ABO_CODE);
         if (soll.length < 12 || !same(await sha(code), await sha(soll))) { await failed('abo:' + name); return fail('Der Code stimmt nicht.', 403); }
         const u = JSON.parse(await KV.get('u:' + name) || '{}');
+        if (!u.abo) zaehl({ 'abo:code': 1 });
         u.abo = { seit: Date.now(), art: 'code' };
-        await KV.put('u:' + name, JSON.stringify(u));
+        await putKonto(env, name, u);
         return json({ abo: true, token: await newSession(name, { abo: Date.now() }) });
       }
       // Gratis-Blatt ohne KI ausgefüllt und gespeichert: zählt auch
-      if (path === '/probe' && req.method === 'POST') { await probeWeg(env, name); return json({ probe: true }); }
+      if (path === '/probe' && req.method === 'POST') { if (await probeWeg(env, name)) zaehl({ probe: 1 }); return json({ probe: true }); }
       if (path === '/abmelden' && req.method === 'POST') {
         const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
         await KV.delete('s:' + await sha(t));
@@ -145,6 +152,7 @@ export async function konto(req, env, path, json, fail) {
       if (path === '/konto' && req.method === 'DELETE') {
         const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
         await Promise.all([KV.delete('u:' + name), KV.delete('h:' + name), KV.delete('s:' + await sha(t))]);
+        zaehl({ 'konto:weg': 1 });
         return json({ ok: true });
       }
       return fail('Unbekannte Adresse.', 404);

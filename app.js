@@ -113,9 +113,31 @@ function ohneKleckse(g) {
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 // ---------- Zeichen ----------
-const NORM = [[/[–—−]/g, '-'], [/…/g, '...'], [/\t/g, '    '], [/[\u00a0\u2009\u202f]/g, ' '], [/•/g, '·'], [/\r/g, '']];
+const NORM = [[/(\d)([½¼¾⅓⅔⅕⅖⅗⅘⅙⅛])/g, '$1 $2'], [/[½¼¾⅓⅔⅕⅖⅗⅘⅙⅛]/g, c => ({ '½': '1/2', '¼': '1/4', '¾': '3/4', '⅓': '1/3', '⅔': '2/3', '⅕': '1/5', '⅖': '2/5', '⅗': '3/5', '⅘': '4/5', '⅙': '1/6', '⅛': '1/8' })[c]],
+  // x^2 → x², 10^-3 → 10⁻³
+  [/(?<=[\p{L}\d)])\^([-−]?\d+|[nx](?![\p{L}\d]))/gu, (_, e) => [...e.replace('−', '-')].map(c => HOCH[HOCH_.indexOf(c)]).join('')],
+  [/[–—−]/g, '-'], [/…/g, '...'], [/\t/g, '    '], [/[\u00a0\u2009\u202f]/g, ' '], [/•/g, '·'], [/\r/g, '']];
+// Hoch- und tiefgestellte Zeichen (m², 10⁻³, H₂O): die normalen Zeichen der Schrift, klein und versetzt
+const HOCH = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁽⁾ⁿˣ', HOCH_ = '0123456789+-()nx', TIEF = '₀₁₂₃₄₅₆₇₈₉₊₋₍₎ₙₓ';
+// Zeichen aus Mathe, Physik und Chemie, die in keiner Handschrift vorkommen: [Breite, Strich, …], Grundlinie 0, x-Höhe 100
+const MATHE = {
+  '√': [96, [4, -62, 22, -74, 48, -4, 88, -168, 98, -170]], '≈': [96, [8, -66, 26, -80, 48, -68, 68, -58, 86, -72], [8, -34, 26, -48, 48, -36, 68, -26, 86, -40]],
+  '≤': [92, [80, -112, 12, -74, 80, -38], [12, -14, 80, -12]], '≥': [92, [12, -112, 80, -74, 12, -38], [12, -14, 80, -12]], '≠': [92, [10, -72, 82, -74], [10, -40, 82, -42], [66, -106, 28, -8]],
+  '∞': [150, [76, -56, 58, -82, 34, -90, 14, -74, 12, -50, 28, -30, 50, -34, 76, -58, 98, -84, 122, -88, 140, -70, 138, -44, 120, -30, 98, -36, 76, -58]],
+  'π': [104, [6, -80, 20, -96, 50, -94, 98, -98], [38, -94, 32, -44, 20, -2], [70, -96, 66, -40, 74, -6, 92, -8]],
+  'α': [100, [92, -96, 74, -44, 50, -8, 24, -6, 10, -34, 14, -74, 36, -98, 60, -84, 74, -44, 92, -4]], 'β': [92, [16, 44, 22, -60, 34, -132, 58, -150, 78, -132, 72, -102, 44, -86, 76, -76, 84, -42, 62, -8, 34, -6, 20, -22]],
+  'γ': [88, [6, -84, 24, -98, 42, -60, 48, -6, 38, 38, 26, 40, 30, 8, 54, -44, 80, -98]], 'δ': [86, [74, -134, 44, -146, 26, -126, 48, -100, 72, -64, 68, -22, 42, -2, 16, -20, 14, -60, 34, -88, 56, -90]], 'ε': [76, [68, -88, 40, -100, 16, -82, 24, -58, 46, -54, 18, -44, 12, -18, 36, -2, 66, -14]],
+  'λ': [88, [16, -146, 32, -142, 78, -4], [46, -90, 12, -2]], 'μ': [100, [22, -96, 18, -30, 8, 44], [18, -30, 32, -6, 56, -10, 74, -44, 78, -96, 74, -30, 80, -6, 94, -10]], 'ρ': [88, [12, 46, 18, -40, 36, -92, 62, -96, 78, -66, 66, -20, 38, -4, 18, -26]], 'σ': [96, [92, -96, 48, -98, 18, -76, 12, -34, 34, -4, 60, -10, 74, -44, 64, -82, 48, -96]],
+  'τ': [80, [4, -78, 18, -94, 76, -96], [44, -94, 36, -30, 44, -4, 62, -8]], 'θ': [82, [42, -150, 18, -120, 12, -66, 24, -14, 44, -2, 66, -30, 72, -86, 62, -134, 42, -150], [14, -78, 70, -78]], 'φ': [106, [40, -96, 16, -74, 14, -32, 38, -4, 70, -10, 92, -44, 86, -86, 64, -98, 54, -72, 46, 44]], 'ω': [120, [22, -96, 8, -52, 18, -10, 40, -6, 58, -40, 60, -62, 62, -30, 82, -4, 104, -20, 112, -62, 98, -96]],
+  'Δ': [152, [76, -142, 8, -4, 146, -6, 76, -142]], 'Σ': [112, [100, -138, 14, -148, 62, -76, 10, -4, 104, -6]], 'Ω': [134, [8, -4, 44, -4, 20, -52, 18, -100, 44, -142, 84, -144, 114, -104, 112, -54, 90, -6, 126, -4]],
+  '→': [128, [8, -54, 118, -56], [90, -80, 118, -56, 92, -30]], '←': [128, [118, -54, 8, -56], [36, -80, 8, -56, 36, -30]], '↔': [140, [8, -54, 130, -56], [34, -78, 8, -54, 34, -30], [104, -80, 130, -56, 106, -32]], '↑': [70, [34, 0, 34, -140], [10, -112, 34, -140, 58, -112]], '↓': [70, [34, -140, 34, 0], [10, -28, 34, 0, 58, -28]],
+  '⇒': [132, [8, -68, 104, -70], [8, -40, 104, -42], [84, -92, 122, -56, 86, -18]], '⇔': [150, [30, -68, 118, -70], [30, -40, 118, -42], [48, -92, 10, -56, 48, -18], [100, -92, 138, -56, 102, -18]],
+  '∠': [112, [98, -112, 10, -4, 104, -4]], '⊥': [108, [54, -120, 54, -4], [8, -4, 100, -4]], '∥': [66, [18, -132, 18, 8], [46, -132, 46, 8]], '∈': [92, [84, -104, 40, -104, 14, -78, 14, -36, 40, -8, 84, -8], [14, -56, 76, -56]], '∫': [80, [70, -150, 52, -164, 40, -140, 38, -10, 26, 22, 8, 10]],
+  '✓': [104, [8, -62, 34, -10, 98, -148]], '§': [84, [68, -138, 42, -154, 20, -134, 30, -110, 60, -90, 66, -64, 42, -48, 20, -68, 26, -90], [60, -90, 70, -40, 58, -4, 34, 6, 14, -10]], '‰': [176, [28, -140, 12, -118, 26, -96, 42, -116, 28, -140], [104, -148, 26, 2], [92, -52, 76, -28, 90, -4, 106, -26, 92, -52], [146, -52, 130, -28, 144, -4, 160, -26, 146, -52]],
+};
+const klein = (g, dy) => [g[0] * 0.6 + 8, ...g.slice(1).map(s => s.map((v, i) => i % 2 ? v * 0.6 + dy : v * 0.6 + 3))];
 const normText = t => NORM.reduce((s, [re, r]) => s.replace(re, r), t);
-const SUB = { '„': '"', '“': '"', '”': '"', '″': '"', '«': '"', '»': '"', '‚': "'", '‘': "'", '’': "'", '´': "'", '`': "'", 'ß': null };
+const SUB = { '×': '·', 'µ': 'μ', '∆': 'Δ', '∑': 'Σ', '⟶': '→', '⟹': '⇒', '✔': '✓', '☑': '✓', '„': '"', '“': '"', '”': '"', '″': '"', '«': '"', '»': '"', '‚': "'", '‘': "'", '’': "'", '´': "'", '`': "'", 'ß': null };
 
 function topOf(g) { let m = 0; for (const s of g.slice(1)) for (let i = 1; i < s.length; i += 2) m = Math.min(m, s[i]); return m; }
 function composeOwn(ch) {
@@ -128,13 +150,15 @@ function composeOwn(ch) {
 }
 // Alle Varianten eines Zeichens (echte Handschriften haben zwei je Zeichen)
 function variants(ch, font) {
+  const h = HOCH.indexOf(ch), n = h < 0 ? TIEF.indexOf(ch) : h;
+  if (n >= 0) return variants(HOCH_[n], font)?.map(g => klein(g, h < 0 ? 34 : -78)) || null;
   if (font === 'own') {
     const g = own[ch] || composeOwn(ch);
     if (g) return [g];
     font = 'r_a'; // fehlende Zeichen: aus einer echten, ordentlichen Handschrift (Lena)
   }
   const t = F[font] || F.felix;
-  return t[ch] || t[SUB[ch]] || F.felix[ch] || F.felix[SUB[ch]] || F.felix[ch.toLowerCase()] || null;
+  return t[ch] || t[SUB[ch]] || F.felix[ch] || F.felix[SUB[ch]] || (MATHE[ch] || MATHE[SUB[ch]]) && [MATHE[ch] || MATHE[SUB[ch]]] || F.felix[ch.toLowerCase()] || null;
 }
 function glyph(ch, font, r = 0) {
   const v = variants(ch, font);
@@ -207,7 +231,9 @@ function layout(o) {
     used = false;
   };
   // Überschrift (# …): etwas größer und von Hand unterstrichen
-  let hs = 1, ul = null;
+  let hs = 1, ul = null, wurzel = null;
+  // Strich über der Zahl unter einer Wurzel
+  const flushW = () => { if (wurzel && wurzel.x1) pages[pages.length - 1].push([[[wurzel.x0, wurzel.y], [(wurzel.x0 + wurzel.x1) / 2, wurzel.y - 0.02 * xh], [wurzel.x1, wurzel.y]]]); wurzel = null; };
   const flushUL = () => {
     if (!ul || !ul.end || ul.end - ul.x0 < 1) { ul = null; return; }
     const x = ul.end, y = ul.base + 0.32 * xh, pts = [], n = Math.max(4, Math.round((x - ul.x0) / 3));
@@ -245,12 +271,16 @@ function layout(o) {
         pts.push([x + (px * c - py * sn) * sc, y0 + (px * sn + py * c) * sc]);
       }
       if (pts.length === 1) pts.push([pts[0][0] + 0.12, pts[0][1]]);
+      // Punkte (Satzende, i, ä) so kräftig wie mit einem echten Stift getippt
+      if (pts.length <= 3 && Math.hypot(pts.at(-1)[0] - pts[0][0], pts.at(-1)[1] - pts[0][1]) < 0.07 * xh) { const [a, b] = pts[0], d = 0.035 * xh; return [[a - d, b - d], [a + d, b + d * 0.6]]; }
       return pts;
     });
     pages[pages.length - 1].push(strokes);
     used = true;
     x += g[0] * sc + (join ? 0 : N() * 0.035 * m * xh);
     if (ul) ul.end = x;
+    if (ch === '√') wurzel = { x0: x - 0.02 * xh, y: y0 - 1.7 * sc * 100, x1: 0 };
+    else if (wurzel) { if (/[\p{L}\d.,²³]/u.test(ch)) wurzel.x1 = x; else flushW(); }
   };
 
   for (let para of normText(o.text).split('\n')) {
@@ -261,15 +291,20 @@ function layout(o) {
     if (hs > 1) para = para.replace(/^\s*#+\s*/, '');
     for (const word of para.split(/ +/)) {
       if (!word) { x += spaceW; continue; }
-      const w = [...word].reduce((a, ch) => a + adv(ch), 0);
+      const zs = [...word], luft = i => /[.,:]/.test(zs[i]) && /\d/.test(zs[i - 1] || '') && /\d/.test(zs[i + 1] || '') ? 0.1 * xh * hs : 0;
+      const w = zs.reduce((a, ch, i) => a + adv(ch) + 2 * luft(i), 0);
       if (used && x + w > right) newLine();
       done += word.length + 1;
       m = m0 + nat * (0.12 + 0.35 * Math.min(1, done / total)) * Math.max(0.3, m0);
       const wordDy = N() * 0.07 * m * xh, wordSlant = N() * 0.025 * m, wordSize = 1 + N() * 0.025 * m;
-      for (const ch of word) {
-        if (w > right - left && x + adv(ch) > right && used) newLine();
+      for (let i = 0; i < zs.length; i++) {
+        const ch = zs[i];
+        if (w > right - left && x + adv(ch) > right && used && !A?.ganz) newLine();
+        x += luft(i);
         place(ch, wordDy, wordSlant, wordSize);
+        x += luft(i);
       }
+      flushW();
       x += spaceW * (1 + N() * 0.22 * m);
     }
     newLine();
@@ -1018,7 +1053,8 @@ function toast(text) {
 function report(r, kind) {
   // Gratis-Blatt von Hand ausgefüllt: verbraucht, sobald es gespeichert ist
   if (S.mode === 'blatt' && r.ok && WS.fields.some(f => f.text.trim()) && konto && !hatAbo() && !konto.probe) { probeWeg(); kontoApi('/probe', { method: 'POST' }).catch(() => { }); }
-  if (r.ok) { toast(r.shared ? 'Geteilt' : 'Gespeichert'); nutzerZaehlen(); sterneFragen(); }
+  if (r.ok) { toast(r.shared ? 'Geteilt' : 'Gespeichert'); nutzerZaehlen(); sterneFragen(); melden({ art: 'datei', k: (S.mode === 'blatt' ? 'blatt:' : 'text:') + (kind === 'gn' ? 'goodnotes' : kind) }); }
+  else if (!['declined', 'cancelled', 'again'].includes(r.code)) fehlerMelden('Speichern: ' + r.code);
   if (r.ok && r.renamed) return status(`<b>Gespeichert als „${esc(r.name)}“.</b> Claude lässt beim Speichern die Endung .goodnotes nicht zu, deshalb hängt hinten „.zip“ dran. So öffnest du sie in GoodNotes:<ol><li>Dateien-App öffnen, die Datei lange drücken, <b>Umbenennen</b>.</li><li>„.zip“ am Ende löschen, sodass sie auf <b>.goodnotes</b> endet. Siehst du keine Endungen, schalte sie in den Darstellungsoptionen der Dateien-App ein („Alle Endungen einblenden“).</li><li>Datei antippen → GoodNotes öffnet sie.</li></ol>Auf deiner eigenen Webseite entfällt das, dort kommt direkt eine .goodnotes-Datei heraus.`);
   if (r.ok) {
     if (kind === 'gn') return status(r.shared ? '<b>Fertig.</b> Wenn du im Teilen-Menü GoodNotes gewählt hast, liegt das Dokument jetzt dort.' : `<b>Gespeichert: „${esc(r.name)}“.</b> In GoodNotes: <b>+</b> → <b>Importieren</b> und die Datei wählen – oder in der Dateien-App antippen.`);
@@ -1183,8 +1219,11 @@ async function pdfPages(file, progress) {
     const [cv, ctx] = whiteCanvas(Math.round(vp.width), Math.round(vp.height));
     await pg.render({ canvasContext: ctx, viewport: vp }).promise;
     const page = await a4Page(cv, cv.width, cv.height);
-    // gedruckter Text der Seite (hilft der KI beim Lesen)
-    try { page.text = (await pg.getTextContent()).items.map(t => t.str + (t.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').trim().slice(0, 6000); } catch { }
+    // gedruckter Text mit seiner Lage in mm (hilft der KI beim Lesen, siehe kiText)
+    try {
+      const f = Math.min(page.w / vp1.width, page.h / vp1.height), ox = (page.w - vp1.width * f) / 2, oy = (page.h - vp1.height * f) / 2;
+      page.items = (await pg.getTextContent()).items.filter(t => t.str.trim()).slice(0, 3000).map(t => { const m = pdfjs.Util.transform(vp1.transform, t.transform); return { s: t.str, x: ox + m[4] * f, y: oy + m[5] * f, w: t.width * f, h: Math.hypot(m[2], m[3]) * f }; });
+    } catch { }
     out.push(page);
     cv.width = cv.height = 0;
   }
@@ -1384,6 +1423,40 @@ function wsSpots(pg) {
       x0 = -1; gap = 0;
     }
   }
+  // Punkte mit Abstand („. . . . .“): viele kleine, frei stehende Punkte in gleichem Abstand sind auch eine Schreiblinie
+  const frei = (x0, x1, y) => { if (y < 0 || y >= H) return true; for (let x = Math.max(0, x0 - 1); x <= Math.min(W - 1, x1 + 1); x++) if (dark[y * W + x]) return false; return true; };
+  const hoch = Math.max(3, Math.round(0.9 / k));
+  for (let y = hoch; y < H - hoch; y++) {
+    let dots = [], x0 = -1;
+    const ende = () => {
+      if (dots.length >= 10 && dots.at(-1)[1] - dots[0][0] >= 15 / k) {
+        const a = dots[0][0], e = dots.at(-1)[1];
+        if (!lines.some(l => Math.abs(l.y0 - y) <= hoch + 2 && Math.min(l.x1, e) - Math.max(l.x0, a) > 0.5 * (e - a))) lines.push({ y0: y, y1: y, last: y, x0: a, x1: e, n: e - a, sy: (e - a) * y });
+      }
+      dots = [];
+    };
+    for (let x = 0; x <= W; x++) {
+      const d = x < W && dark[y * W + x];
+      if (d) { if (x0 < 0) x0 = x; continue; }
+      if (x0 < 0) continue;
+      const x1 = x - 1, l = dots.at(-1), g = l ? x0 - l[1] : 0;
+      if ((x1 - x0) * k > 0.9 || !frei(x0, x1, y - hoch) || !frei(x0, x1, y + hoch)) ende();
+      else { if (l && (g * k > 2.8 || dots.length > 1 && Math.abs(g - dots.g) > Math.max(2, dots.g * 0.5))) ende(); if (dots.length) dots.g = dots.length > 1 ? (dots.g * 3 + g) / 4 : g; dots.push([x0, x1]); }
+      x0 = -1;
+    }
+    ende();
+  }
+  lines.sort((a, b) => a.y0 - b.y0);
+  // Im schiefen Foto zerfällt eine Linie manchmal in Stücke, die sich überlappen oder fast berühren: wieder zusammensetzen
+  for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+    const a = lines[i], b = lines[j];
+    if (b.y0 > a.y1 + 3) { if (b.y0 > a.y1 + 40) break; continue; }
+    // (nur lange Stücke: kurze sind meist Buchstaben neben einer Punktlinie)
+    if (b.x1 - b.x0 < minLen || a.x1 - a.x0 < minLen || b.x0 > a.x1 + 4 || b.x1 < a.x0 - 4 || Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.7 * Math.min(a.x1 - a.x0, b.x1 - b.x0) && b.y0 > a.y1) continue;
+    if (Math.max(a.y1, b.y1) - Math.min(a.y0, b.y0) > (Math.max(a.x1, b.x1) - Math.min(a.x0, b.x0)) * 0.04 + 0.75 / k) continue;
+    a.x0 = Math.min(a.x0, b.x0); a.x1 = Math.max(a.x1, b.x1); a.y0 = Math.min(a.y0, b.y0); a.y1 = Math.max(a.y1, b.y1); a.n += b.n; a.sy += b.sy;
+    lines.splice(j, 1); j = i;
+  }
   const darkIn = (x0, x1, y0, y1) => { let n = 0, t = 0; for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) { t++; n += dark[y * W + x]; } return t ? n / t : 1; };
   const free = [];
   for (const l of lines) {
@@ -1414,6 +1487,13 @@ function wsSpots(pg) {
       }
       continue;
     }
+    // geht es an beiden Enden nach unten weiter (Kasten, runde Ecke, Kreis)? Dann ist es eine Oberkante
+    const ab = (a, b) => darkIn(a, b, l.y1 + Math.round(1.5 / k), l.y1 + Math.round(2.3 / k)) > 0.01;
+    if (ab(l.x0 - Math.round(5 / k), l.x0 + 3) && ab(l.x1 - 3, l.x1 + Math.round(5 / k))) {
+      // (Linien IN einem Kasten: Dort laufen die Seiten auch über der Linie weiter)
+      const auf = (a, b) => { for (let x = Math.max(1, a); x < Math.min(W - 1, b); x++) { let y = l.y0 - Math.round(3 / k); while (y < l.y0 - Math.round(1.2 / k) && (dark[y * W + x] || dark[y * W + x - 1] || dark[y * W + x + 1])) y++; if (y >= l.y0 - Math.round(1.2 / k)) return true; } return false; };
+      if (!auf(l.x0 - Math.round(5 / k), l.x0 + 4) || !auf(l.x1 - 4, l.x1 + Math.round(5 / k))) continue;
+    }
     // direkt darunter Schrift? Dann ist es die Oberkante einer (fetten) Textzeile, keine Schreiblinie
     if (darkIn(l.x0 + 2, l.x1 - 2, l.y1 + Math.round(0.5 / k), l.y1 + Math.round(2 / k)) > 0.06) continue;
     free.push({ y: l.sy / l.n * k, x0: l.x0 * k, x1: l.x1 * k, room: room * k });
@@ -1424,7 +1504,7 @@ function wsSpots(pg) {
   // (Tabellen: wo zwei Kästchen-Ränder aufeinanderliegen, ist die Linie doppelt so dick)
   const hl = lines.filter(l => l.x1 - l.x0 >= minSeg && l.n / (l.x1 - l.x0) <= 1.3 / k && l.y1 - l.y0 <= (l.x1 - l.x0) * 0.04 + 1.3 / k).map(l => ({ y: l.sy / l.n, x0: l.x0, x1: l.x1 })).sort((a, b) => a.y - b.y);
   const colDark = (x, y0, y1) => { let n = 0; for (let y = y0; y < y1; y++) n += (dark[y * W + x - 1] | dark[y * W + x] | dark[y * W + x + 1]); return n / Math.max(1, y1 - y0); };
-  const cells = [], allCells = [];
+  const cells = [], allCells = [], voll = [];
   for (const t of hl) {
     // nächste ähnlich lange Linie darunter (kurze Striche von Buchstaben zählen nicht)
     const b = hl.find(b => b.y - t.y >= 2.5 / k && Math.min(b.x1, t.x1) - Math.max(b.x0, t.x0) >= 3 / k && Math.min(b.x1 - b.x0, t.x1 - t.x0) / Math.max(b.x1 - b.x0, t.x1 - t.x0) >= 0.6);
@@ -1437,7 +1517,13 @@ function wsSpots(pg) {
       const cx0 = vs[i].x1 + 1, cx1 = vs[i + 1].x0 - 1, w = (cx1 - cx0) * k, h = (b.y - t.y) * k, m = Math.max(1, Math.round(0.8 / k));
       if (w < 2.5) continue;
       if (w >= 8) allCells.push({ x0: cx0 * k, x1: cx1 * k, y0: t.y * k, y1: b.y * k });
-      if (darkIn(cx0 + m, cx1 - m, Math.round(t.y) + m + 1, Math.round(b.y) - m) > 0.003) continue;
+      if (darkIn(cx0 + m, cx1 - m, Math.round(t.y) + m + 1, Math.round(b.y) - m) > 0.003) {
+        // Steht oben im Kasten schon etwas („Rechnung:“), ist der freie Platz darunter zum Schreiben da – oder es ist ein Merkkasten
+        let f = Math.round(b.y) - m - 1; while (f > t.y + m && darkIn(cx0 + m, cx1 - m, f, f + 1) === 0) f--;
+        const c = { x0: cx0 * k, x1: cx1 * k, y0: (f + 1) * k, y1: b.y * k, kreuz: false };
+        if (w >= 25 && c.y1 - c.y0 >= 9) { if (!cells.some(o => Math.abs(o.x0 - c.x0) < 1.5 && Math.abs(o.y1 - c.y1) < 1.5)) cells.push(c); } else if (w >= 25) voll.push(c);
+        continue;
+      }
       const kreuz = w <= 9 && h <= 9 && w / h > 0.7 && w / h < 1.4;
       if (!kreuz && (w < 8 || h < 4.5)) continue;
       const c = { x0: cx0 * k, x1: cx1 * k, y0: t.y * k, y1: b.y * k, kreuz };
@@ -1452,7 +1538,7 @@ function wsSpots(pg) {
   const boxCells = cells.filter(c => c.kreuz || !stacked(c) || besides(c));
   // Ränder von Kästchen sind keine Schreiblinien
   const edge = (y, x0, x1, c) => (Math.abs(y - c.y1) < 1.2 || Math.abs(y - c.y0) < 1.2) && Math.min(x1, c.x1) - Math.max(x0, c.x0) > 0.5 * Math.min(c.x1 - c.x0, x1 - x0);
-  for (let i = free.length - 1; i >= 0; i--) if (boxCells.some(c => edge(free[i].y, free[i].x0, free[i].x1, c))) free.splice(i, 1);
+  for (let i = free.length - 1; i >= 0; i--) if (boxCells.some(c => edge(free[i].y, free[i].x0, free[i].x1, c)) || voll.some(c => Math.abs(free[i].y - c.y1) < 1.2 && Math.min(free[i].x1, c.x1) - Math.max(free[i].x0, c.x0) > 0.5 * (c.x1 - c.x0))) free.splice(i, 1);
   // 3. Untereinanderliegende Linien mit gleichem Abstand zu Blöcken
   const blocks = [];
   // Steht links neben der Linie gedruckter Text („b) 15 % von 240 € sind ____“)? Dann beginnt dort eine neue Aufgabe.
@@ -1460,7 +1546,8 @@ function wsSpots(pg) {
     const y0 = Math.round((f.y - 5) / k), y1 = Math.round((f.y - 0.8) / k);
     let n = 0;
     for (let x = Math.max(0, Math.round((f.x0 - 14) / k)); x < Math.round((f.x0 - 0.5) / k); x++) if (darkIn(x, x + 1, y0, y1) > 0) n++;
-    return n * k > 2;
+    if (n * k > 2) return true;
+    return false;
   };
   for (const f of free) {
     const b = labelled(f) ? null : blocks.find(b => {
@@ -1471,7 +1558,23 @@ function wsSpots(pg) {
     if (b) { if (b.lines.length === 1) b.step = f.y - b.lines[0]; b.lines.push(f.y); b.x0 = Math.min(b.x0, f.x0); b.x1 = Math.max(b.x1, f.x1); }
     else blocks.push({ x0: f.x0, x1: f.x1, lines: [f.y], step: Math.min(10, Math.max(6, f.room * 0.85)) });
   }
-  const keepCells = boxCells, keepBlocks = blocks;
+  // Zweispaltig: Steht links von einem Block je Linie genau eine Textzeile („Ich helfe meiner Oma.   ______“),
+  // gehört jede Linie zu einer eigenen Aufgabe. (Bild oder Absatz daneben: Der Block bleibt zusammen.)
+  const textRows = (x0, x1, y0, y1) => {
+    const rows = []; let a = -1, leer = 0;
+    for (let y = Math.round(y0 / k); y <= Math.round(y1 / k); y++) {
+      let n = 0; for (let x = Math.round(x0 / k); x < x1 / k; x++) n += dark[y * W + x] || 0;
+      if (n > 2) { if (a < 0) a = y; leer = 0; } else if (a >= 0 && ++leer * k > 0.6) { rows.push([a * k, (y - leer) * k]); a = -1; }
+    }
+    if (a >= 0) rows.push([a * k, y1]);
+    return rows.filter(r => r[1] - r[0] > 1);
+  };
+  const keepCells = boxCells, keepBlocks = blocks.flatMap(b => {
+    if (b.lines.length < 2 || b.x0 < 24) return [b];
+    const r = textRows(8, b.x0 - 1.5, b.lines[0] - b.step * 0.9, b.lines.at(-1) + 1.5);
+    if (r.length !== b.lines.length || r.some((z, i) => z[1] - z[0] > 6 || Math.abs(z[1] - b.lines[i]) > 4)) return [b];
+    return b.lines.map(y => ({ x0: b.x0, x1: b.x1, lines: [y], step: Math.min(10, b.step) }));
+  });
   for (const b of keepBlocks) b.art = b.lines.length === 1 && b.x1 - b.x0 < 45 ? 'luecke' : 'linie';
   const boxes = keepCells.map(c => {
     const h = c.y1 - c.y0;
@@ -1535,25 +1638,41 @@ function wsAutoFill() {
 const KI_URL = 'https://schriftly-ki.schriftly.workers.dev/ausfuellen';
 function kiImage(pg, spots, crop, start = 1) {
   // crop = [oben, unten] in mm: nur dieser Streifen der Seite (für eine einzelne Aufgabe)
-  const W = 1100, sc = W / pg.w, c0 = crop ? Math.max(0, crop[0]) : 0, c1 = crop ? Math.min(pg.h, crop[1]) : pg.h, H = Math.round((c1 - c0) * sc);
+  // Bei Fotos und Scans muss die KI alles aus dem Bild lesen: schärfer. Bei PDFs mit Text reicht ein kleineres Bild.
+  const W = crop ? 1300 : pg.items?.length ? 1100 : 1500, sc = W / pg.w, z = W / 1100, c0 = crop ? Math.max(0, crop[0]) : 0, c1 = crop ? Math.min(pg.h, crop[1]) : pg.h, H = Math.round((c1 - c0) * sc);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
   ctx.translate(0, -c0 * sc);
   ctx.drawImage(pg.img, 0, 0, W, Math.round(pg.h * sc));
-  ctx.font = 'bold 20px sans-serif'; ctx.textBaseline = 'middle';
+  ctx.textBaseline = 'middle';
   spots.forEach((b, i) => {
     const t = `[${i + start}]`, small = b.art === 'ankreuzen';
-    ctx.font = `bold ${small ? 15 : 20}px sans-serif`;
+    ctx.font = `bold ${Math.round((small ? 15 : 20) * z)}px sans-serif`;
     const tw = ctx.measureText(t).width;
     // Ankreuzfeld: Nummer links neben das Kästchen; Kasten: oben links hinein; Linie: über den Anfang
     const x = small ? b.box.x0 * sc - tw - 4 : b.box ? b.box.x0 * sc + 4 : b.x0 * sc + 4;
-    const y = small ? (b.box.y0 + b.box.y1) / 2 * sc : b.box ? b.box.y0 * sc + 13 : (b.lines[0] - Math.min(b.step, 8) * 0.5) * sc;
-    ctx.fillStyle = '#fff'; ctx.fillRect(x - 3, y - (small ? 9 : 12), tw + 6, small ? 18 : 24);
+    const y = small ? (b.box.y0 + b.box.y1) / 2 * sc : b.box ? b.box.y0 * sc + 13 * z : (b.lines[0] - Math.min(b.step, 8) * 0.5) * sc;
+    ctx.fillStyle = '#fff'; ctx.fillRect(x - 3, y - (small ? 9 : 12) * z, tw + 6, (small ? 18 : 24) * z);
     ctx.fillStyle = '#e00'; ctx.fillText(t, x, y);
   });
   const url = cv.toDataURL('image/jpeg', 0.8); cv.width = cv.height = 0;
   return url;
+}
+// Gedruckter Text der Seite in Lesereihenfolge, mit den Nummern [1], [2] … genau dort, wo geschrieben wird
+// („Ein Jahr hat [8] Monate und [9] Wochen.“). Nur bei PDFs mit Text; bei Fotos liest die KI das Bild.
+function kiText(pg, spots) {
+  if (!pg.items?.length) return '';
+  const sp = spots.map((b, i) => ({ s: `[${i + 1}]`, x: b.box ? b.box.x0 + 0.5 : b.x0, x1: b.box ? b.box.x1 : b.x1, y: b.box ? Math.min(b.box.y1 - 1, (b.box.y0 + b.box.y1) / 2 + 1.3) : b.lines[0] - 0.8, h: 4, frei: true }));
+  const tok = pg.items.map(t => {
+    // Unterstriche und Punkte im Text sind die Lücken selbst: durch die passenden Nummern ersetzen
+    const da = sp.filter(q => q.frei && Math.abs(q.y - t.y) < 2.6 && q.x >= t.x - 1.5 && q.x < t.x + t.w).sort((a, b) => a.x - b.x);
+    let s = t.s.replace(/(?:_{2,}|…{2,}|\.{4,}|(?:\. ){4,}\.?)/g, () => { const q = da.shift(); if (q) q.frei = false; return q ? ` ${q.s} ` : ' '; });
+    return { ...t, s: s.replace(/\s+/g, ' ').trim() };
+  }).filter(t => t.s).concat(sp.filter(q => q.frei)).sort((a, b) => a.y - b.y);
+  const rows = [];
+  for (const t of tok) { const r = rows.at(-1); if (r && Math.abs(t.y - r.y) < Math.max(1.6, Math.min(t.h, r.h) * 0.5)) { r.t.push(t); if (t.w) { r.y = t.y; r.h = t.h || r.h; } } else rows.push({ y: t.y, h: t.h, t: [t] }); }
+  return rows.map(r => r.t.sort((a, b) => a.x - b.x).reduce((o, t, i, a) => { const l = a[i - 1], g = l ? t.x - (l.x1 ?? l.x + l.w) : 0; return o + (i ? (g > 7 ? '  |  ' : g > 0.4 || /\]$/.test(o) || /^\[/.test(t.s) ? ' ' : '') : '') + t.s; }, '')).join('\n').slice(0, 8000);
 }
 // Eine Stelle, die die KI selbst gefunden hat (Bereich 0–1000 auf der Seite), als Schreibstelle
 function kiBoxSpot(pg, box) {
@@ -1575,72 +1694,166 @@ const kiOverlap = (a, b) => {
 // Geprüft wird mit der echten Handschrift, ob der Text auf die Linien der Stelle passt.
 function kiFits(fl, n) {
   if (!fl.text.trim()) return true;
-  const pages = layout({ ...S, text: fl.text, seed: fl.seed, area: { left: fl.x + 0.8, right: fl.x + fl.w - 0.8, first: fl.y + fl.size * 0.72, step: fl.size, xh: fieldXh(fl) } });
+  const pages = layout({ ...S, text: fl.text, seed: fl.seed, area: { left: fl.x + 0.8, right: fl.x + fl.w - 0.8, first: fl.y + fl.size * 0.72, step: fl.size, xh: fieldXh(fl), ganz: !/\s/.test(fl.text.trim()) && !!fl.art && fl.h < fl.size * 1.5 } });
   if (pages.length > 1) return false;
-  let bottom = 0;
-  for (const g of pages.flat()) for (const st of g) for (const [, y] of st) bottom = Math.max(bottom, y);
-  return bottom - fl.y <= fl.size * (0.72 + n - 1) + fl.size * 0.6;
+  let bottom = 0, rechts = 0;
+  for (const g of pages.flat()) for (const st of g) for (const [x, y] of st) { bottom = Math.max(bottom, y); rechts = Math.max(rechts, x); }
+  return rechts <= fl.x + fl.w + 0.8 && bottom - fl.y <= fl.size * (0.72 + n - 1) + fl.size * 0.6;
 }
 function kiField(b, page, t) {
   const fl = spotField(b, page, t), n = b.lines.length;
   if (b.art === 'ankreuzen' || kiFits(fl, n)) return fl;
-  for (const k of [0.9, 0.8, 0.72]) { fl.shrink = k; if (kiFits(fl, n)) return fl; }
-  const sents = t.split(/(?<=[.!?])\s+/);
-  while (sents.length > 1) { sents.pop(); fl.text = sents.join(' '); if (kiFits(fl, n)) return fl; }
-  const words = fl.text.split(/\s+/);
-  while (words.length > 1) { words.pop(); fl.text = words.join(' ').replace(/[,;:]$/, ''); if (kiFits(fl, n)) return fl; }
+  const eng = ks => ks.some(k => { fl.shrink = k; return kiFits(fl, n); });
+  // Kasten ohne Schreiblinien (z. B. für einen Rechenweg): so viele Zeilen wie nötig, dafür enger
+  if (b.art === 'kasten' && b.box) {
+    const use = b.box.y1 - b.box.y0 - 1.5;
+    for (let m = n + 1; use / m >= 4.2; m++) {
+      const size = Math.floor(Math.min(9, use / m) * 10) / 10;
+      Object.assign(fl, { size, h: size * m, y: b.box.y0 + 0.75 + (use - size * m) / 2 + size * 0.1 });
+      if (kiFits(fl, m)) return fl;
+    }
+    Object.assign(fl, spotField(b, page, t), { id: fl.id, seed: fl.seed });
+  }
+  if (eng([0.9, 0.8])) return fl;
+  // Datum: lieber 24.12.26 als winzig
+  if (/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(t)) { fl.text = t.slice(0, -4) + t.slice(-2); if (eng([1, 0.9, 0.8])) return fl; }
+  if (eng(/\s/.test(t) ? [0.72, 0.65] : [0.72, 0.65, 0.58, 0.5])) return fl;
+  const kurz = (teile, zu) => { while (teile.length > 1) { teile.pop(); fl.text = zu(teile); if (kiFits(fl, n)) return true; } return false; };
+  // Rechenweg: das Ergebnis steht am Ende und muss bleiben, also vorne kürzen
+  const zeilen = t.split('\n').filter(z => z.trim());
+  if (zeilen.length > 1 && /=/.test(t)) while (zeilen.length > 1) { zeilen.shift(); fl.text = zeilen.join('\n'); if (kiFits(fl, n)) return fl; }
+  if (kurz(t.split(/(?<=[.!?])\s+/), a => a.join(' '))) return fl;
+  kurz(fl.text.split(/\s+/), a => a.join(' ').replace(/[,;:]$/, ''));
   return fl;
 }
 const kiFree = (i, b) => !WS.fields.some(f => !f.auto && f.page === i && f.x < b.x1 && f.x + f.w > b.x0 && f.y < b.lines[b.lines.length - 1] && f.y + f.h > b.lines[0] - b.step);
+// Wie viel passt in eine Stelle? Kästen ohne Linien haben mehr Platz, als große Schrift braucht (kiField schreibt dort enger).
+function kiStelle(b, nr) {
+  const w = b.x1 - b.x0 - 1.6, hoch = b.art === 'kasten' && b.box ? b.box.y1 - b.box.y0 : 0;
+  const zeilen = hoch > 12 ? Math.max(b.lines.length, Math.floor((hoch - 1.5) / 6)) : b.lines.length, size = Math.min(b.step, zeilen > b.lines.length ? 6 : 99);
+  return { nr, art: b.art, zeilen, zeichen: Math.max(2, Math.floor(w / (size * (zeilen > 1 ? 0.5 : 0.4)) * zeilen)) };
+}
+// Mit zwischen(r) kommt die Antwort in zwei Zeilen: zuerst die Antworten, kurz danach das Ergebnis der Prüfung
+async function kiFrage(body, zwischen, nochmal = 1) {
+  for (;;) {
+    let e, letzte = null;
+    try {
+      const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (konto?.token || '') }, body: JSON.stringify({ ...body, strom: !!zwischen }) });
+      const zeile = z => { if (!z.trim()) return; const d = JSON.parse(z); if (d.fehler) { e = Object.assign(new Error(d.fehler), { status: d.status || res.status }); return; } letzte = d; if (d.vorlaeufig) zwischen?.(d); };
+      if (res.ok && zwischen && res.body?.getReader) {
+        const rd = res.body.getReader(), dec = new TextDecoder(); let rest = '';
+        for (let ende = false; !ende;) { const { done, value } = await rd.read(); ende = done; rest += done ? dec.decode() : dec.decode(value, { stream: true }); let i; while ((i = rest.indexOf('\n')) >= 0) { zeile(rest.slice(0, i)); rest = rest.slice(i + 1); } }
+        zeile(rest);
+      } else for (const z of (await res.text()).split('\n')) zeile(z);
+      if (letzte) return letzte;
+    } catch { if (letzte) return letzte; } // Verbindung während der Prüfung weg: Die Antworten sind schon da
+    e ||= new Error('Die KI ist gerade nicht erreichbar. Bitte prüfe dein Internet und versuch es nochmal.');
+    if (e.status && e.status < 500 || nochmal-- <= 0) throw e;
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
+// Stellen, bei denen sich die KI nicht sicher war (gelb), in Lesereihenfolge
+const wsGelb = () => WS.fields.filter(f => f.pruefen).sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x);
+function wsGelbUpd() { const n = wsGelb().length, b = $('wsKiPr'); b.hidden = !n; b.textContent = n === 1 ? 'Gelbe Stelle prüfen' : `${n} gelbe Stellen prüfen`; }
+// Am Handy liegt das Blatt über den Einstellungen: nach einem Tipp auf „Jetzt ausfüllen“ oder „gelbe Stellen prüfen“ einmal dorthin springen, wenn man es nicht sieht
+function zumBlatt(behavior) {
+  const r = document.querySelector('.preview').getBoundingClientRect();
+  if (innerWidth < 760 && r.bottom < innerHeight * .6) scrollTo({ top: scrollY + r.top - 56, behavior });
+}
+function wsGelbNext(nach) {
+  const g = wsGelb(), i = nach ? g.findIndex(f => f.page > nach.page || f.page === nach.page && (f.y > nach.y || f.y === nach.y && f.x > nach.x)) : 0, fl = g[i] || g[0];
+  if (!fl) return wsSelect(null);
+  pageNo = fl.page; zumBlatt('instant'); wsSelect(fl.id, false);
+}
 async function wsKi() {
   const btn = $('wsKi'), say = t => { $('wsKiInfo').innerHTML = t; $('wsKiInfo').hidden = !t; };
   if (!WS.pages.length) return say('Lade zuerst ein Arbeitsblatt hoch.');
-  const name = $('wsMe').value.trim();
-  const wish = $('wsWish').value.trim();
+  const name = $('wsMe').value.trim(), wish = $('wsWish').value.trim();
   S.wsMe = name; S.wsWish = wish; store.set('schriftlytest.v2', S);
-  const datum = new Date().toLocaleDateString('de-DE');
-  btn.disabled = true; $('wsKiSave').hidden = true;
-  const filled = [];
-  let fehler = '', alle = 0, ki = '';
-  try {
-    // Mit Abo alle Seiten, beim Gratis-Blatt nur die gerade gezeigte
-    for (const i of hatAbo() ? WS.pages.keys() : [pageNo]) {
-      const pg = WS.pages[i], spots = wsSpots(pg).filter(b => kiFree(i, b));
-      alle += spots.length;
-      say(`<span class="spin"></span> Die KI liest ${WS.pages.length > 1 && hatAbo() ? `Seite ${i + 1} von ${WS.pages.length}` : 'dein Arbeitsblatt'} … (dauert meist 5–15 Sekunden)`);
-      const stellen = spots.map((b, j) => { const size = Math.round(b.step * 10) / 10; return { nr: j + 1, art: b.art, zeilen: b.lines.length, zeichen: Math.round((b.x1 - b.x0) / (size * 0.62) * b.lines.length) }; });
-      let r;
-      try {
-        const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (konto?.token || '') }, body: JSON.stringify({ bild: kiImage(pg, spots), stellen, text: pg.text || '', hinweis: wish, extra: true }) });
-        r = await res.json();
-        if (!res.ok) throw new Error(r.fehler || 'Fehler');
-      } catch (e) { fehler = e.message && e.message !== 'Failed to fetch' && e.message !== 'Fehler' ? e.message : 'Die KI ist gerade nicht erreichbar. Bitte prüfe dein Internet und versuch es nochmal.'; break; }
+  const datum = new Date().toLocaleDateString('de-DE'), fuell = t => String(t ?? '').replace(/\{NAME\}/g, name).replace(/\{VORNAME\}/g, name.split(/\s+/)[0]).replace(/\{NACHNAME\}/g, name.split(/\s+/).slice(1).join(' ')).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
+  btn.disabled = true; $('wsKiSave').hidden = $('wsKiPr').hidden = true;
+  // Mit Abo alle Seiten (die gezeigte zuerst, drei gleichzeitig), beim Gratis-Blatt nur die gerade gezeigte
+  const offen = hatAbo() ? [pageNo, ...[...WS.pages.keys()].filter(i => i !== pageNo)] : [pageNo], von = offen.length, los = Date.now();
+  const selbst = new Set(), gefuellt = [];
+  let fehler = '', alle = 0, leer = 0, ki = '', fertig = 0, anzahl = 0, prueft = false;
+  const warten = () => { const t = Date.now() - los; say(`<span class="spin"></span> ${von > 1 ? `Die KI füllt aus: ${fertig} von ${von} Seiten fertig` : t < 5000 && !prueft ? 'Die KI liest dein Arbeitsblatt' : prueft ? 'Fertig ausgefüllt. Die KI prüft noch einmal nach' : 'Die KI löst die Aufgaben'} …`); };
+  const uhr = setInterval(warten, 1000); warten();
+  const texte = WS.pages.map(p => kiText(p, []) || p.text || '');
+  const seite = async i => {
+    const pg = WS.pages[i], spots = wsSpots(pg).filter(b => kiFree(i, b)).slice(0, 130);
+    // Text der anderen Seiten mitschicken (die nächsten zuerst): Fragen gehören oft zu einem Text auf der Seite davor
+    const kontext = texte.map((t, j) => [Math.abs(j - i), j, t]).filter(x => x[0] && x[2]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => `Seite ${x[1] + 1}: ${x[2]}`).join('\n\n').slice(0, 5000);
+    const all = wsSpots(pg), meine = new Map(); // meine: Nummer → { t, id } der eingetragenen Felder
+    // Trägt die Antworten ein; beim zweiten Mal (nach der Prüfung) nur, was sich geändert hat
+    const eintragen = r => {
+      if (WS.pages[i] !== pg) return; // Blatt wurde inzwischen gewechselt
+      const neu = [], unklar = new Set(r.pruefen || []), erst = !meine.size;
+      const setze = (nr, b, t) => {
+        const vor = meine.get(nr), da = vor && wsField(vor.id);
+        if (vor && (!da || !da.auto)) return;       // inzwischen gelöscht oder selbst geändert: so lassen
+        if (vor?.t === t) { if (unklar.has(nr)) da.pruefen = true; return; }
+        if (da) WS.fields = WS.fields.filter(f => f !== da);
+        meine.delete(nr);
+        if (!t || !kiFree(i, b)) return;
+        const fl = kiField(b, i, t); if (unklar.has(nr)) fl.pruefen = true;
+        neu.push(fl); meine.set(nr, { t, id: fl.id });
+      };
+      // frühere automatische Felder dieser Seite ersetzen, eigene bleiben
+      if (erst && (Object.values(r.antworten || {}).some(Boolean) || r.extra?.length)) WS.fields = WS.fields.filter(f => !(f.auto && f.page === i));
       spots.forEach((b, j) => {
-        let t = String(r.antworten?.[j + 1] ?? '');
-        if (b.art === 'ankreuzen') t = /^\s*[xX✗✘☒]/.test(t) ? 'X' : '';
-        t = t.replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
-        if (t) filled.push([i, kiField(b, i, t)]);
+        let t = fuell(r.antworten?.[j + 1]);
+        if (b.art === 'ankreuzen') t = /^([xX✗✘☒✓✔]|ja|richtig)$/i.test(t) ? 'X' : /^[\p{L}\d]{1,2}[.)]?$/u.test(t) ? t : '';
+        setze(j + 1, b, t);
       });
-      if (r.ki === 'gemma') ki = 'gemma';
-      if (r.probe) probeWeg();
-      const all = wsSpots(pg);
-      for (const e of r.extra || []) {
-        const b = kiBoxSpot(pg, e.box), t = e.text.replace(/\{NAME\}/g, name).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
-        if (!b || !t || all.some(s => kiOverlap(s, b)) || WS.fields.some(f => !f.auto && f.page === i && kiOverlap({ x0: f.x, x1: f.x + f.w, lines: [f.y + f.h], step: f.h }, b))) continue;
-        all.push(b); alle++;
-        filled.push([i, kiField(b, i, t)]);
+      if (erst) for (const e of r.extra || []) {
+        const b = kiBoxSpot(pg, e.box), t = fuell(e.text);
+        if (!b || !t || all.some(q => kiOverlap(q, b)) || WS.fields.concat(neu).some(f => f.page === i && kiOverlap({ x0: f.x, x1: f.x + f.w, lines: [f.y + f.h], step: f.h }, b))) continue;
+        setze('e' + neu.length, b, t);
       }
-    }
-  } finally { btn.disabled = false; }
-  if (!alle) return say('Auf dem Blatt habe ich keine freien Schreiblinien gefunden. Tippe einfach auf die Stellen, an denen du schreiben willst.');
-  if (!filled.length) return say(fehler || 'Die KI hat leider keine Antworten gefunden. Füge deine Antworten unten selbst ein oder tippe aufs Blatt.');
-  // frühere automatische Felder ersetzen, eigene bleiben
-  WS.fields = WS.fields.filter(f => !f.auto).concat(filled.map(x => x[1]));
-  WS.sel = null; wsEditState(null); wsSave(); idb.set('felder', WS.fields); // gleich sichern, nicht erst nach der kurzen Wartezeit
-  pageNo = filled[0][0];
-  say(`<b>${filled.length} ${filled.length === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? fehler + ' ' : '') + (ki === 'gemma' ? 'Gerade hat die kleinere KI ausgefüllt, schau besonders genau hin. ' : '') + '<b>Bitte lies alles nach</b> – die KI kann sich irren. Zum Ändern einfach eine Antwort antippen.' + (hatAbo() ? '' : ' Das war dein Gratis-Blatt. Speichere es, bevor du es entfernst.'));
+      WS.fields = WS.fields.concat(neu);
+      if (WS.sel && !wsField(WS.sel)) { WS.sel = null; wsEditState(null); }
+      if (!meine.size) return;
+      wsSave(); idb.set('felder', WS.fields); // gleich sichern, nicht erst nach der kurzen Wartezeit
+      if (i === pageNo && S.mode === 'blatt') { renderAll(); if (erst) { zumBlatt('smooth'); wsSchreiben(); } }
+    };
+    const r = await kiFrage({ bild: kiImage(pg, spots), stellen: spots.map((b, j) => kiStelle(b, j + 1)), text: kiText(pg, spots) || pg.text || '', kontext, hinweis: wish, extra: true }, z => { prueft = true; eintragen(z); warten(); });
+    eintragen(r);
+    if (r.ki === 'gemma') ki = 'gemma';
+    if (r.probe) probeWeg();
+    if (r.selbst) selbst.add((von > 1 ? `Seite ${i + 1}: ` : '') + r.selbst);
+    alle += spots.length; anzahl += meine.size; if (meine.size) gefuellt.push(i);
+    leer += spots.filter((b, j) => b.art !== 'ankreuzen' && !meine.has(j + 1) && kiFree(i, b)).length;
+  };
+  const lauf = async () => { while (offen.length && !fehler) { try { await seite(offen.shift()); fertig++; warten(); } catch (e) { fehler ||= e.message; } } };
+  await Promise.all([lauf(), lauf(), lauf()]);
+  clearInterval(uhr); btn.disabled = false; wsGelbUpd();
+  if (!anzahl) return say(fehler ? esc(fehler) : alle ? 'Die KI hat leider keine Antworten gefunden. Füge deine Antworten unten selbst ein oder tippe aufs Blatt.' : 'Auf dem Blatt habe ich keine freien Schreiblinien gefunden. Tippe einfach auf die Stellen, an denen du schreiben willst.');
+  if (!gefuellt.includes(pageNo)) { pageNo = Math.min(...gefuellt); wsSelect(null); wsSchreiben(); }
+  const gelb = wsGelb().length;
+  toast(`${anzahl} ${anzahl === 1 ? 'Antwort' : 'Antworten'} eingetragen` + (gelb ? ` · ${gelb} gelb` : ''));
+  say(`<b>${anzahl} ${anzahl === 1 ? 'Antwort' : 'Antworten'} eingetragen.</b> ` + (fehler ? esc(fehler) + ' ' : '')
+    + (gelb ? `${gelb === 1 ? 'Eine Stelle ist' : gelb + ' Stellen sind'} <b class="gelb">gelb</b>: Da war sich die KI nicht sicher. ` : '')
+    + (leer ? `${leer === 1 ? 'Eine Stelle ist' : leer + ' Stellen sind'} noch leer (blau). ` : '')
+    + (selbst.size ? `Selbst machen musst du noch: ${esc([...selbst].join(', ').replace(/[.\s]+$/, ''))}. ` : '')
+    + (ki === 'gemma' ? 'Gerade hat die kleinere KI ausgefüllt, schau besonders genau hin. ' : '')
+    + 'Lies bitte alles kurz nach, auch eine gute KI kann sich irren. Zum Ändern eine Antwort antippen.'
+    + (hatAbo() ? '' : ' Das war dein Gratis-Blatt. Speichere es, bevor du es entfernst.'));
   $('wsKiSave').hidden = false;
-  renderAll();
+}
+// Nach der KI: Die Antworten schreiben sich auf der gezeigten Seite kurz vor den Augen hin
+let wsLauf = 0;
+function wsSchreiben() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || S.mode !== 'blatt') return;
+  const lauf = ++wsLauf, cv = $('sheet'), pg = WS.pages[pageNo], ctx = cv.getContext('2d'), f = cv.width / pg.w;
+  const gl = WS.fields.filter(fl => fl.page === pageNo).sort((a, b) => a.y - b.y || a.x - b.x).flatMap(fieldGlyphs), t0 = performance.now(), dauer = Math.min(2600, 600 + gl.length * 7);
+  ctx.drawImage(pg.img, 0, 0, cv.width, cv.height);
+  let n = 0;
+  requestAnimationFrame(function tick(t) {
+    if (lauf !== wsLauf) return; // inzwischen wurde neu gezeichnet
+    const z = Math.max(n, Math.min(gl.length, Math.ceil((t - t0) / dauer * gl.length)));
+    if (z > n) { drawInk(ctx, gl.slice(n, z), S, f); n = z; }
+    if (n < gl.length) requestAnimationFrame(tick);
+  });
 }
 
 // Eine einzelne Antwort von der KI neu schreiben lassen (kürzer, länger, einfacher, anders)
@@ -1662,29 +1875,28 @@ async function wsKiRedo(mode) {
     const wish = [($('wsWish').value || '').trim(), KI_REDO[mode](fl.text.trim(), Math.round(fl.w / (fl.size * 0.62) * (n + 1)))].filter(Boolean).join(' – ');
     const stelle = { nr: 1, art: spot.art, zeilen: n, zeichen: Math.round(fl.w / (fl.size * 0.62) * (mode === 'laenger' ? n + 1 : n)) };
     // Nur der Ausschnitt mit dieser Aufgabe: etwas Platz über dem Feld (dort steht die Frage), bis knapp darunter
-    const crop = [fl.y - 32, fl.y + fl.h + 4];
-    const res = await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (konto?.token || '') }, body: JSON.stringify({ bild: kiImage(pg, [spot], crop), stellen: [stelle], hinweis: wish }) });
-    const r = await res.json();
-    if (!res.ok) throw new Error(r.fehler || 'Fehler');
+    const r = await kiFrage({ bild: kiImage(pg, [spot], [fl.y - 32, fl.y + fl.h + 4]), stellen: [stelle], hinweis: wish });
     const t = String(r.antworten?.[1] ?? '').replace(/\{NAME\}/g, ($('wsMe').value || '').trim()).replace(/\{DATUM\}/g, new Date().toLocaleDateString('de-DE')).replace(/\{KLASSE\}/g, '').trim();
     if (!t) throw new Error('Die KI hatte keine neue Antwort. Versuch es nochmal.');
     if (WS.sel !== fl.id) return say('');
     WS.undo = { id: fl.id, text: fl.text };
-    fl.text = t; $('wsText').value = t; WS.headUpd?.();
+    fl.text = t; $('wsText').value = t; WS.headUpd?.(); wsEigen(fl);
     wsSave(); schedule();
     say('');
     $('wsKiUndo').hidden = false;
   } catch (e) {
-    say(e.message && !/fetch|^Fehler$/.test(e.message) ? e.message : 'Die KI ist gerade nicht erreichbar. Bitte nochmal versuchen.');
+    say(e.message);
   } finally { btns.forEach(b => b.disabled = false); }
 }
 
 const wsField = id => WS.fields.find(f => f.id === id);
+// Selbst geänderte Felder ersetzt die KI beim nächsten Mal nicht; „bitte prüfen“ ist damit erledigt
+function wsEigen(fl) { fl.auto = false; if (fl.pruefen) { delete fl.pruefen; $('wsPr').hidden = true; wsGelbUpd(); } }
 function fieldXh(fl) { return fl.size * 0.42 * (fl.shrink || 1) * (FONTS.find(f => f.id === S.font)?.scale || 1); }
 // Buchstaben eines Felds (gleiches Layout wie der normale Text, nur im Rechteck des Felds)
 function fieldGlyphs(fl) {
   if (!fl.text.trim()) return [];
-  const pages = layout({ ...S, text: fl.text, seed: fl.seed, area: { left: fl.x + 0.8, right: fl.x + fl.w - 0.8, first: fl.y + fl.size * 0.72, step: fl.size, xh: fieldXh(fl) } });
+  const pages = layout({ ...S, text: fl.text, seed: fl.seed, area: { left: fl.x + 0.8, right: fl.x + fl.w - 0.8, first: fl.y + fl.size * 0.72, step: fl.size, xh: fieldXh(fl), ganz: !/\s/.test(fl.text.trim()) && !!fl.art && fl.h < fl.size * 1.5 } });
   const glyphs = pages.flat();
   // Feld wächst mit, wenn der Text nicht hineinpasst
   let bottom = 0;
@@ -1695,6 +1907,7 @@ function fieldGlyphs(fl) {
 }
 const wsInk = () => WS.pages.map((_, i) => WS.fields.filter(f => f.page === i).flatMap(fieldGlyphs));
 function renderWs() {
+  wsLauf++;
   const has = WS.pages.length > 0 && darfBlatt();
   $('sheetWrap').hidden = !has;
   $('wsEmpty').hidden = has;
@@ -1748,6 +1961,7 @@ function wsLayer() {
     Object.assign(el.style, { left: fl.x / pg.w * 100 + '%', top: fl.y / pg.h * 100 + '%', width: fl.w / pg.w * 100 + '%', height: fl.h / pg.h * 100 + '%' });
     el.classList.toggle('sel', WS.sel === fl.id);
     el.classList.toggle('empty', !fl.text.trim());
+    el.classList.toggle('pr', !!fl.pruefen);
   }
 }
 function wsSelect(id, focus) {
@@ -1787,6 +2001,7 @@ function wsEditState(fl) {
   for (const id of ['wsSmaller', 'wsBigger', 'wsHead', 'wsDel', 'wsDone', 'wsKiBtn']) $(id).disabled = !fl;
   // KI-Leiste nur für Felder mit Text, die keine Ankreuzfelder sind
   $('wsKiBtn').hidden = !!fl && fl.art === 'ankreuzen';
+  $('wsPr').hidden = !fl?.pruefen;
   if (!fl || WS.undo?.id !== fl?.id) { $('wsKiBar').hidden = true; $('wsKiUndo').hidden = true; $('wsKiMsg').hidden = true; }
   WS.headUpd?.();
 }
@@ -1829,7 +2044,7 @@ function wsBind() {
     if (!drag || !e.isPrimary) return;
     const dx = (e.clientX - drag.sx) * drag.k, dy = (e.clientY - drag.sy) * drag.k, { fl, o } = drag, pg = pgMM();
     if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return;
-    if (!drag.moved) { drag.moved = true; if (WS.sel !== fl.id) wsSelect(fl.id, false); }
+    if (!drag.moved) { drag.moved = true; fl.auto = false; if (WS.sel !== fl.id) wsSelect(fl.id, false); }
     if (drag.size) {
       fl.w = Math.max(8, Math.min(pg.w - fl.x, o.w + dx));
       fl.h = Math.max(fl.size * 0.8, Math.min(pg.h - fl.y, o.h + dy));
@@ -1844,12 +2059,14 @@ function wsBind() {
   WS.cancelDrag = () => { if (drag) { Object.assign(drag.fl, drag.o); drag = null; schedule(); } dragged = true; };
   layer.addEventListener('pointerup', end);
   layer.addEventListener('pointercancel', end);
-  $('wsText').addEventListener('input', e => { const fl = wsField(WS.sel); if (!fl) return; fl.text = e.target.value; wsSave(); schedule(); });
+  $('wsText').addEventListener('input', e => { const fl = wsField(WS.sel); if (!fl) return; fl.text = e.target.value; wsEigen(fl); wsSave(); schedule(); });
   $('wsAuto').onclick = wsAutoFill;
   $('wsKi').onclick = wsKi;
   addEventListener('scroll', wsDock, { passive: true });
   window.visualViewport?.addEventListener('resize', () => { const fl = wsField(WS.sel); if (fl && !$('wsEdit').hidden) wsReveal(fl); });
   $('wsKiSave').onclick = () => $('openExport').click();
+  $('wsKiPr').onclick = () => wsGelbNext();
+  $('wsPrOk').onclick = () => { const fl = wsField(WS.sel); if (!fl) return; delete fl.pruefen; wsGelbUpd(); wsSave(); wsGelbNext(fl); };
   $('wsMe').value = S.wsMe || '';
   $('wsWish').value = S.wsWish || '';
   let armedDel = 0;
@@ -1859,7 +2076,7 @@ function wsBind() {
     WS.pages = []; WS.fields = []; WS.sel = null; WS.name = ''; pageNo = 0; wsEditState(null); histReset('blatt');
     if (!hatAbo() && konto?.probe) store.set('schriftlytest.probe', null); // Gratis-Blatt ist damit abgeschlossen
     idb.set('seiten', null); idb.set('felder', []);
-    for (const id of ['wsKiInfo', 'wsKiSave', 'wsAutoInfo', 'wsInfo', 'wsInfo2']) $(id).hidden = true;
+    for (const id of ['wsKiInfo', 'wsKiSave', 'wsKiPr', 'wsAutoInfo', 'wsInfo', 'wsInfo2']) $(id).hidden = true;
     wsPanel(); renderAll();
   };
   $('wsAllPaste').onclick = async () => { try { $('wsAll').value = await navigator.clipboard.readText(); } catch { $('wsAll').focus(); } };
@@ -2089,6 +2306,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 async function kontoSync(login) {
   if (!konto) return '';
   const d = await kontoApi('/schrift');
+  if (!!d.admin !== !!konto.admin) { konto.admin = !!d.admin; store.set('schriftlytest.konto', konto); if ($('konto').classList.contains('open') && $('kOut')) kontoView('me'); }
   // kurz nach dem Freischalten kann der Dienst noch den alten Stand melden
   if ((!!d.abo !== hatAbo() || !!d.probe !== !!konto.probe) && !(Date.now() - (konto.aboSeit || 0) < 120000)) { konto.abo = !!d.abo; konto.probe = !!d.probe; store.set('schriftlytest.konto', konto); aboUpd(); }
   const dort = validOwn(d.schrift) || {}, dz = d.schrift?._z || {}, warLeer = !Object.keys(own).length, dortN = Object.keys(dort).length;
@@ -2168,7 +2386,7 @@ function kontoView(view, msg = '') {
     return;
   } else {
     T('Dein Konto');
-    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓' : konto.probe ? 'Kein Abo · Gratis-Blatt verbraucht' : 'Kein Abo · 1 Arbeitsblatt gratis'}</small></div><p id="kMsg">${msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.'}</p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button><button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}`;
+    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓' : konto.probe ? 'Kein Abo · Gratis-Blatt verbraucht' : 'Kein Abo · 1 Arbeitsblatt gratis'}</small></div><p id="kMsg">${msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.'}</p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button>${konto.admin ? '<a class="gbtn" href="statistik.html">Statistik ansehen</a>' : ''}<button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}`;
     B.querySelector('.kme b').textContent = konto.anzeige || konto.name;
     if (konto.via) B.querySelector('.kme small').textContent = 'Angemeldet mit ' + (konto.via === 'google' ? 'Google' : 'Apple') + ' als';
     $('kRec').onclick = () => { $('konto').classList.remove('open'); openRecorder(); };
@@ -2234,7 +2452,7 @@ async function kontoSocial(box) {
     try {
       await loadScript('https://accounts.google.com/gsi/client?hl=de');
       google.accounts.id.initialize({ client_id: kontoCfg.google, callback: r => social('google', r.credential), ux_mode: 'popup' });
-      google.accounts.id.renderButton(g, { theme: matchMedia('(prefers-color-scheme: dark)').matches || document.documentElement.dataset.theme === 'dark' ? 'filled_black' : 'outline', size: 'large', text: 'continue_with', shape: 'pill', locale: 'de', width: Math.min(360, box.clientWidth || 320) });
+      google.accounts.id.renderButton(g, { theme: (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : '')) === 'dark' ? 'filled_black' : 'outline', size: 'large', text: 'continue_with', shape: 'pill', locale: 'de', width: Math.min(360, box.clientWidth || 320) });
     } catch { g.remove(); }
   }
   const or = document.createElement('p'); or.className = 'kor'; or.textContent = 'oder'; box.append(or);
@@ -2401,9 +2619,29 @@ function route() {
   const wasLegal = $('site').hidden;
   $('site').hidden = legal;
   for (const id of ['impressum', 'datenschutz']) $(id).classList.toggle('show', h === id);
+  if (h === 'anmelden') { history.replaceState(null, '', location.pathname + location.search); kontoOpen(); } // Link von der Statistik-Seite
   if (legal) scrollTo({ top: 0, behavior: 'instant' });
   else if (wasLegal) { const el = h && document.getElementById(h); el ? el.scrollIntoView() : scrollTo(0, 0); schedule(); }
 }
+
+// ---------- Zählen für die Statistik der Betreiberin (ki/statistik.js): ohne Cookies und ohne Kennung ----------
+// Gemeldet wird nur, DASS etwas passiert ist: ein Besuch (und von welcher Seite), eine gespeicherte Datei, ein technischer Fehler
+const MELDE_URL = 'https://schriftly-ki.schriftly.workers.dev/meldung';
+let fehlerNr = 0;
+function melden(o) {
+  if (navigator.webdriver || navigator.globalPrivacyControl || konto?.admin) return; // keine Tests, nicht die eigenen Besuche
+  fetch(MELDE_URL, { method: 'POST', keepalive: true, body: JSON.stringify(o) }).catch(() => { });
+}
+function besuchMelden() {
+  if (/reload|back_forward/.test(performance.getEntriesByType('navigation')[0]?.type)) return;
+  let von = new URLSearchParams(location.search).get('von') || ''; // für eigene Links, z. B. …/?von=tiktok
+  try { const q = !von && document.referrer && new URL(document.referrer); if (q && q.host !== location.host) von = q.host; } catch { }
+  melden({ art: 'besuch', von: von.toLowerCase(), touch: navigator.maxTouchPoints > 1 });
+}
+// Texte in Anführungszeichen fallen weg: Dort könnte etwas stehen, das jemand geschrieben hat
+const fehlerMelden = t => { if (fehlerNr++ < 5) melden({ art: 'fehler', t: String(t).replace(/"[^"]*"?|'[^']*'?|„[^“]*“?/g, '…').slice(0, 150) }); };
+addEventListener('error', e => { if (e.message && e.filename?.startsWith(location.origin)) fehlerMelden(`${e.message} – ${e.filename.split('/').pop().split('?')[0]}, Zeile ${e.lineno}`); });
+addEventListener('unhandledrejection', e => { const r = e.reason; if (r instanceof Error && r.name !== 'AbortError') fehlerMelden(`${r.name}: ${r.message}`); });
 
 // ---------- Sterne: nach jedem Speichern bewerten, Durchschnitt oben unter den Knöpfen ----------
 const STERNE_URL = 'https://schriftly-ki.schriftly.workers.dev/bewertung';
@@ -2524,13 +2762,16 @@ async function start() {
     th.hidden = !show;
     if (show) { th.height = 300; th.width = Math.round(300 * src.width / src.height); th.getContext('2d').drawImage(src, 0, 0, th.width, th.height); }
     $('xInfo').textContent = show ? (pageCount === 1 ? '1 Seite' : `${pageCount} Seiten`) : '';
+    const g = S.mode === 'blatt' ? wsGelb().length : 0; // Stellen, bei denen die KI unsicher war, vor dem Speichern noch einmal anbieten
+    $('xGelb').hidden = !g; $('xGelb').textContent = g === 1 ? 'Eine gelbe Stelle noch prüfen' : `${g} gelbe Stellen noch prüfen`;
     $('exportVeil').classList.add('open');
   };
+  $('xGelb').onclick = () => { exportZu(); wsGelbNext(); };
   $('closeExport').onclick = exportZu;
   $('exportVeil').onclick = e => { if (e.target === $('exportVeil')) exportZu(); };
   addEventListener('keydown', e => { if (e.key === 'Escape') { if (WS.sel && !$('exportVeil').classList.contains('open') && !$('rec').classList.contains('open')) wsSelect(null); if ($('exportVeil').classList.contains('open')) exportZu(); if ($('rec').classList.contains('open')) $('recClose').click(); } });
   $('ownCta').onclick = openRecorder;
-  addEventListener('hashchange', route); route();
+  addEventListener('hashchange', route); route(); besuchMelden();
   $('xGn').onclick = e => run(e.currentTarget, exportGoodnotes);
   $('xPdf').onclick = e => run(e.currentTarget, exportPdf);
   $('xPng').onclick = e => run(e.currentTarget, exportPng);

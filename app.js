@@ -2682,16 +2682,17 @@ function aboCard(zu) {
   if (ein && !$('aboIn').value) $('aboIn').value = einladung;
   $('aboLogin').hidden = !ein || !!konto; $('aboForm').hidden = !form; $('aboFrei').hidden = form || !!ein && !konto;
 }
-async function aboCode() {
-  const say = t => { $('aboErr').textContent = t; };
-  if (!$('aboIn').value.trim()) return say('Bitte gib deinen Code ein.');
-  $('aboGo').disabled = true; say('');
+// Code einlösen: beim Arbeitsblatt (abo…) oder im Konto-Fenster (kCode…)
+async function aboCode(feld = 'aboIn', meldung = 'aboErr', knopf = 'aboGo') {
+  const inp = $(feld), btn = $(knopf), say = t => { if ($(meldung)) $(meldung).textContent = t; };
+  if (!inp.value.trim()) return say('Bitte gib deinen Code ein.');
+  btn.disabled = true; say('');
   try {
-    const d = await kontoApi('/abo', { method: 'POST', body: JSON.stringify({ code: $('aboIn').value }) });
+    const d = await kontoApi('/abo', { method: 'POST', body: JSON.stringify({ code: inp.value }) });
     konto.token = d.token; konto.abo = true; store.set('schriftlytest.konto', konto);
-    $('aboIn').value = ''; aboZeigen = false; einladungMerken(''); aboUpd();
+    inp.value = $('aboIn').value = ''; aboZeigen = false; einladungMerken(''); aboUpd();
   } catch (e) { say(e.message); }
-  $('aboGo').disabled = false;
+  btn.disabled = false;
   return hatAbo();
 }
 // Abmelden. Ist die Handschrift sicher im Konto, verschwindet sie von diesem Gerät: Auf dem Schul-iPad soll niemand mit deiner Schrift schreiben
@@ -2731,11 +2732,16 @@ function kontoView(view, msg = '') {
     return;
   } else {
     T('Dein Konto');
-    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓ · auf bis zu 5 Geräten' : 'Kein Abo · 2× am Tag gratis speichern'}</small></div><p id="kMsg"></p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button>${konto.admin ? '<a class="gbtn" href="statistik.html">Statistik ansehen</a>' : ''}<button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}<div class="klinks">${konto.via ? '' : '<button type="button" data-v="passwort">Passwort ändern</button>'}<button type="button" id="kAlle">Andere Geräte abmelden</button></div>`;
+    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓ · auf bis zu 5 Geräten' : 'Kein Abo · 2× am Tag gratis speichern'}</small></div><p id="kMsg"></p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button>${hatAbo() ? '' : `<button class="gbtn" id="kCodeB" type="button">Code einlösen</button><div id="kCodeF" hidden><label for="kCodeIn">Dein Code</label><input id="kCodeIn" placeholder="Code eingeben" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"><p class="kerr" id="kCodeE" role="alert"></p><button class="primary" id="kCodeG" type="button">Freischalten</button></div>`}${konto.admin ? '<a class="gbtn" href="statistik.html">Statistik ansehen</a>' : ''}<button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}<div class="klinks">${konto.via ? '' : '<button type="button" data-v="passwort">Passwort ändern</button>'}<button type="button" id="kAlle">Andere Geräte abmelden</button></div>`;
     $('kMsg').textContent = msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.';
     B.querySelector('.kme b').textContent = konto.anzeige || konto.name;
     if (konto.via) B.querySelector('.kme small').textContent = 'Angemeldet mit ' + (konto.via === 'google' ? 'Google' : 'Apple') + ' als';
     $('kRec').onclick = () => { $('konto').classList.remove('open'); openRecorder(); };
+    if ($('kCodeB')) {
+      const los = async () => { if (await aboCode('kCodeIn', 'kCodeE', 'kCodeG')) kontoView('me', 'Dein Abo ist freigeschaltet, für immer gratis. Du kannst jetzt Arbeitsblätter ausfüllen und unbegrenzt Lernzettel speichern.'); };
+      $('kCodeB').onclick = () => { $('kCodeB').hidden = true; $('kCodeF').hidden = false; $('kCodeIn').focus(); };
+      $('kCodeG').onclick = los; $('kCodeIn').onkeydown = e => { if (e.key === 'Enter' && !$('kCodeG').disabled) los(); };
+    }
     $('kOut').onclick = async () => {
       $('kOut').disabled = true; const { da, sicher } = await kontoAb();
       kontoView('login'); if (da) { $('kErr').textContent = sicher ? 'Du bist abgemeldet. Deine Handschrift ist sicher im Konto und wieder da, sobald du dich anmeldest.' : 'Du bist abgemeldet. Deine Handschrift konnte gerade nicht ins Konto und bleibt deshalb auf diesem Gerät.'; $('kErr').classList.add('gut'); }
@@ -2823,7 +2829,7 @@ function kontoBind() {
   if (!$('kontoBtn')) return; // alte Ansicht (alt.html) ohne Konto
   $('kontoBtn').onclick = () => { limitNachLogin = false; kontoOpen(); };
   $('aboLogin').onclick = () => { limitNachLogin = false; kontoOpen(); };
-  $('aboGo').onclick = aboCode;
+  $('aboGo').onclick = () => aboCode();
   $('aboShow').onclick = () => { aboZeigen = true; aboUpd(); if (konto) $('aboIn').focus(); else { limitNachLogin = false; kontoOpen(); } };
   $('aboIn').addEventListener('keydown', e => { if (e.key === 'Enter') aboCode(); });
   $('kClose').onclick = () => $('konto').classList.remove('open');
@@ -3158,7 +3164,7 @@ async function start() {
     const b = e.currentTarget; b.disabled = true; await kontoAb(); b.disabled = false;
     exportZu(); limitNachLogin = true; kontoOpen('login', 'google');
   };
-  $('xAbo').onclick = () => { exportZu(); setMode('blatt'); aboZeigen = true; aboUpd(); };
+  $('xAbo').onclick = () => { exportZu(); limitNachLogin = false; kontoOpen('me'); $('kCodeB')?.click(); };
   $('xGelb').onclick = () => { exportZu(); wsGelbNext(); };
   $('closeExport').onclick = exportZu;
   $('exportVeil').onclick = e => { if (e.target === $('exportVeil')) exportZu(); };

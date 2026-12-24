@@ -20,7 +20,8 @@ export class Statistik extends DurableObject {
       CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, fuer TEXT NOT NULL, seit INTEGER NOT NULL, anzahl INTEGER NOT NULL, benutzt INTEGER NOT NULL DEFAULT 0, gesperrt INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS codenutzer (konto TEXT, code TEXT, seit INTEGER NOT NULL, PRIMARY KEY (konto, code));
       CREATE TABLE IF NOT EXISTS gesperrt (konto TEXT PRIMARY KEY, seit INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS nutzung (konto TEXT PRIMARY KEY, seiten INTEGER NOT NULL, zuletzt TEXT NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS nutzung (konto TEXT PRIMARY KEY, seiten INTEGER NOT NULL, zuletzt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS zettel (konto TEXT PRIMARY KEY, v TEXT NOT NULL);`);
   }
   plus(o, tag = tagIn()) { for (const [k, n] of Object.entries(o)) if (n) this.sql.exec('INSERT INTO tage VALUES (?, ?, ?) ON CONFLICT (tag, k) DO UPDATE SET n = n + excluded.n', tag, String(k).slice(0, 80), n); }
   wert(k) { const r = this.sql.exec('SELECT v FROM werte WHERE k = ?', k).toArray()[0]; return r ? JSON.parse(r.v) : null; }
@@ -105,9 +106,22 @@ export class Statistik extends DurableObject {
   codeWeg(code) { if (code === 'TEST') return; this.sql.exec('DELETE FROM codenutzer WHERE code = ?', code); this.sql.exec('DELETE FROM codes WHERE code = ?', code); }
   kontoSperren({ konto, zu }) { if (zu) this.sql.exec('INSERT INTO gesperrt VALUES (?, ?) ON CONFLICT (konto) DO NOTHING', konto, Date.now()); else this.sql.exec('DELETE FROM gesperrt WHERE konto = ?', konto); }
   // Konto gelöscht: nichts bleibt übrig (ein benutzter Code zählt weiter als benutzt)
-  kontoWeg(konto) { for (const t of ['codenutzer', 'gesperrt', 'nutzung']) this.sql.exec(`DELETE FROM ${t} WHERE konto = ?`, konto); }
+  kontoWeg(konto) { for (const t of ['codenutzer', 'gesperrt', 'nutzung', 'zettel']) this.sql.exec(`DELETE FROM ${t} WHERE konto = ?`, konto); }
   // Je Konto nur: wie viele Seiten die KI schon ausgefüllt hat und an welchem Tag zuletzt (gegen Missbrauch von Gratis-Codes)
   benutzt(konto) { this.sql.exec('INSERT INTO nutzung VALUES (?, 1, ?) ON CONFLICT (konto) DO UPDATE SET seiten = seiten + 1, zuletzt = excluded.zuletzt', konto, tagIn()); }
+  // Lernzettel (Text in Handschrift) ohne Abo: 2 speichern, danach 24 Stunden Pause. id ist eine Zufallsnummer von der Seite,
+  // dieselbe Nummer zählt nur einmal. Vom Text kommt hier nichts an.
+  zettel({ konto, id }) {
+    const N = 2, ZEIT = 864e5, jetzt = Date.now(), alt = this.sql.exec('SELECT v FROM zettel WHERE konto = ?', konto).toArray()[0];
+    let z = alt ? JSON.parse(alt.v) : { l: [], bis: 0 };
+    if (z.bis && z.bis <= jetzt) z = { l: [], bis: 0 };
+    if (!z.bis) z.l = z.l.filter(x => x.t > jetzt - ZEIT);
+    if (id && z.l.length < N && !z.l.some(x => x.id === id)) {
+      z.l.push({ id, t: jetzt }); if (z.l.length >= N) z.bis = jetzt + ZEIT;
+      this.sql.exec('INSERT INTO zettel VALUES (?, ?) ON CONFLICT (konto) DO UPDATE SET v = excluded.v', konto, JSON.stringify(z));
+    }
+    return { rest: N - z.l.length, bis: z.bis };
+  }
   codesAlle() {
     const q = s => this.sql.exec(s).toArray();
     return { codes: q('SELECT * FROM codes ORDER BY seit DESC'), nutzer: q('SELECT * FROM codenutzer ORDER BY seit'), gesperrt: q('SELECT * FROM gesperrt'), nutzung: q('SELECT * FROM nutzung') };
@@ -159,7 +173,9 @@ export class Statistik extends DurableObject {
   }
 }
 // Tests auf dem eigenen Rechner (localhost) zählen in einem getrennten Speicher
-export const fest = env => env.STATISTIK.get(env.STATISTIK.idFromName('seite')); // Codes und Sperren: immer derselbe Speicher, egal woher die Anfrage kommt
+// Kurze Aussetzer von Cloudflare: bis zu dreimal versuchen
+export async function nochmal(f) { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i > 1) throw e; await new Promise(r => setTimeout(r, 150 + 350 * i)); } }
+export const fest = env => new Proxy({}, { get: (_, k) => (...a) => nochmal(() => env.STATISTIK.get(env.STATISTIK.idFromName('seite'))[k](...a)) }); // Codes und Sperren: immer derselbe Speicher, egal woher die Anfrage kommt
 export const stat = (env, origin) => env.STATISTIK.get(env.STATISTIK.idFromName(origin.startsWith('http://localhost') ? 'probe' : 'seite'));
 const werIst = req => (req.headers.get('CF-Connecting-IP') || '?') + '|' + (req.headers.get('User-Agent') || '');
 const geraet = req => { const u = req.headers.get('User-Agent') || ''; return /iPad|Tablet|Android(?!.*Mobile)/i.test(u) ? 'tablet' : /iPhone|iPod|Mobile|Android/i.test(u) ? 'handy' : 'computer'; };

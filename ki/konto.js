@@ -6,7 +6,7 @@
 //   s:<sha256> → <name>  (Sitzung, 90 Tage);  h:<name> → eigene Handschrift
 // Gratis-Codes, gesperrte Konten und die Bremse gegen Ausprobieren stehen im genau zählenden Speicher (statistik.js, fest()).
 // Namen von Google-/Apple-Konten: „google:<sub>“ bzw. „apple:<sub>“.
-import { kontoInfo, fest } from './statistik.js';
+import { kontoInfo, fest, nochmal } from './statistik.js';
 const ITER = 100000, SESSION_TTL = 90 * 24 * 3600, MAX_FONT = 1_500_000;
 export const GESPERRT = 'Dieses Konto wurde gesperrt. Fragen? Schreib an schriftly@gmail.com.';
 const enc = new TextEncoder();
@@ -50,15 +50,15 @@ async function verifyJwt(token, prov, aud) {
   return pay;
 }
 
-const putKonto = (env, name, u) => env.KONTO.put('u:' + name, JSON.stringify(u), { metadata: kontoInfo(name, u) });
+const putKonto = (env, name, u) => nochmal(() => env.KONTO.put('u:' + name, JSON.stringify(u), { metadata: kontoInfo(name, u) }));
 // Abo aktiv? x = Stand aus dem genau zählenden Speicher: Ein gesperrter Code wirkt sofort. m = Vermerk an der Sitzung:
 // Der Speicher (KV) zeigt Änderungen bis zu einer Minute verzögert – kurz nach dem Freischalten mit dem Test-Code zählt der Vermerk
 const aboAktiv = (u, x, m) => u.admin === true || x.code || !!u.abo && u.abo.art !== 'gratis' && !(u.abo.art === 'code' && x.testZu) || !x.testZu && Date.now() - (m?.abo || 0) < 300000;
 // Wer fragt an, und hat das Konto ein Abo? (für die KI im Worker)
 export async function nutzer(req, env) {
   const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
-  const { value: name, metadata } = t.length < 20 ? {} : await env.KONTO.getWithMetadata('s:' + await sha(t));
-  const u = name && JSON.parse(await env.KONTO.get('u:' + name) || 'null');
+  const s = 's:' + await sha(t), { value: name, metadata } = t.length < 20 ? {} : await nochmal(() => env.KONTO.getWithMetadata(s));
+  const u = name && JSON.parse(await nochmal(() => env.KONTO.get('u:' + name)) || 'null');
   if (!u) return null;
   const x = await fest(env).stand(name);
   return { name, u, abo: aboAktiv(u, x, metadata), probe: !!u.probe, admin: u.admin === true, gesperrt: x.gesperrt && u.admin !== true, statistik: metadata?.statistik || 0 };
@@ -70,7 +70,7 @@ export async function probeWeg(env, name) {
 }
 // zaehl({ … }): Zähler für die Statistik (neue Konten, Freischaltungen)
 export async function konto(req, env, path, json, fail, zaehl, st) {
-    const KV = env.KONTO;
+    const KV = Object.fromEntries(['get', 'getWithMetadata', 'put', 'delete', 'list'].map(k => [k, (...x) => nochmal(() => env.KONTO[k](...x))])); // bei kurzen Aussetzern noch einmal
     const body = async () => { try { return await req.json(); } catch { return {}; } };
     const newSession = async (name, metadata, expirationTtl = SESSION_TTL) => { const t = b64(rand(32)); await KV.put('s:' + await sha(t), name, { expirationTtl, metadata }); return t; };
     const ip = req.headers.get('CF-Connecting-IP') || '?', bremse = (k, n = 1, o = {}) => fest(env).bremse({ ip, k, n, ...o }), gesperrt = async name => (await fest(env).stand(name)).gesperrt;
@@ -179,6 +179,13 @@ export async function konto(req, env, path, json, fail, zaehl, st) {
       }
       // Gratis-Blatt ohne KI ausgefüllt und gespeichert: zählt auch
       if (path === '/probe' && req.method === 'POST') { if (await probeWeg(env, name)) zaehl({ probe: 1 }); return json({ probe: true }); }
+      // Lernzettel speichern: GET = wie viele sind noch gratis, POST { id } = einer wurde gespeichert
+      if (path === '/zettel' && (req.method === 'GET' || req.method === 'POST')) {
+        if (wer.abo) return json({ abo: true });
+        const id = req.method === 'POST' ? String((await body()).id || '') : '';
+        if (req.method === 'POST' && !/^[a-z0-9]{8,40}$/.test(id)) return fail('Ungültige Anfrage.');
+        return json(await fest(env).zettel({ konto: name, id }));
+      }
       if (path === '/abmelden' && req.method === 'POST') {
         const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
         await KV.delete('s:' + await sha(t));
@@ -192,6 +199,8 @@ export async function konto(req, env, path, json, fail, zaehl, st) {
       }
       return fail('Unbekannte Adresse.', 404);
     } catch (e) {
-      return fail('Fehler im Dienst. Bitte später nochmal versuchen.', 500);
+      console.log('konto', path, e.message);
+      await st.fehlerText({ wer: ip, t: `Konto ${path}: ${String(e.message).slice(0, 120)}` }).catch(() => { }); // steht dann auf der Statistik-Seite
+      return fail('Das hat gerade nicht geklappt. Bitte tippe noch einmal.', 500);
     }
 }

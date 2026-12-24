@@ -3,10 +3,12 @@
 //   (jeder Eintrag u:<name> kann zusätzlich haben: abo: { seit, art } = Arbeitsblätter frei; probe: Zeitpunkt = Gratis-Blatt verbraucht;
 //    admin: true = Betreiberin, sieht statistik.html). Immer mit putKonto() speichern: Die Kurzangaben für die Konten-Liste gehen mit.
 //   u:<name>   → { salt, hash, rsalt, rhash, created }  bzw. { via: 'google'|'apple', email, anzeige, created }
-//   s:<sha256> → <name>  (Sitzung, 90 Tage);  h:<name> → eigene Handschrift;  f:<name> → Fehlversuche
+//   s:<sha256> → <name>  (Sitzung, 90 Tage);  h:<name> → eigene Handschrift
+// Gratis-Codes, gesperrte Konten und die Bremse gegen Ausprobieren stehen im genau zählenden Speicher (statistik.js, fest()).
 // Namen von Google-/Apple-Konten: „google:<sub>“ bzw. „apple:<sub>“.
-import { kontoInfo } from './statistik.js';
-const ITER = 100000, SESSION_TTL = 90 * 24 * 3600, MAX_FONT = 1_500_000, MAX_FAIL = 10;
+import { kontoInfo, fest } from './statistik.js';
+const ITER = 100000, SESSION_TTL = 90 * 24 * 3600, MAX_FONT = 1_500_000;
+export const GESPERRT = 'Dieses Konto wurde gesperrt. Fragen? Schreib an schriftly@gmail.com.';
 const enc = new TextEncoder();
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const rand = n => crypto.getRandomValues(new Uint8Array(n));
@@ -22,6 +24,7 @@ const validName = n => /^[a-z0-9äöüß._-]{3,30}$/.test(n);
 const validPw = p => typeof p === 'string' && p.length >= 8 && p.length <= 200;
 // Notfall-Code: 4×4 Zeichen ohne leicht verwechselbare (0/O, 1/I/L)
 const recoveryCode = () => { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; const r = rand(16); return [...r].map((v, i) => (i && i % 4 === 0 ? '-' : '') + A[v % A.length]).join(''); };
+const LEER_SALZ = 'AAAAAAAAAAAAAAAAAAAAAA=='; // zum Mitrechnen, wenn es ein Konto nicht gibt
 const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 
@@ -48,13 +51,17 @@ async function verifyJwt(token, prov, aud) {
 }
 
 const putKonto = (env, name, u) => env.KONTO.put('u:' + name, JSON.stringify(u), { metadata: kontoInfo(name, u) });
+// Abo aktiv? x = Stand aus dem genau zählenden Speicher: Ein gesperrter Code wirkt sofort. m = Vermerk an der Sitzung:
+// Der Speicher (KV) zeigt Änderungen bis zu einer Minute verzögert – kurz nach dem Freischalten mit dem Test-Code zählt der Vermerk
+const aboAktiv = (u, x, m) => u.admin === true || x.code || !!u.abo && u.abo.art !== 'gratis' && !(u.abo.art === 'code' && x.testZu) || !x.testZu && Date.now() - (m?.abo || 0) < 300000;
 // Wer fragt an, und hat das Konto ein Abo? (für die KI im Worker)
 export async function nutzer(req, env) {
   const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   const { value: name, metadata } = t.length < 20 ? {} : await env.KONTO.getWithMetadata('s:' + await sha(t));
   const u = name && JSON.parse(await env.KONTO.get('u:' + name) || 'null');
-  // Der Speicher (KV) zeigt Änderungen bis zu einer Minute verzögert – kurz nach dem Freischalten zählt der Vermerk an der neuen Sitzung
-  return u ? { name, abo: !!u.abo || Date.now() - (metadata?.abo || 0) < 300000, probe: !!u.probe, admin: u.admin === true, statistik: metadata?.statistik || 0 } : null;
+  if (!u) return null;
+  const x = await fest(env).stand(name);
+  return { name, u, abo: aboAktiv(u, x, metadata), probe: !!u.probe, admin: u.admin === true, gesperrt: x.gesperrt && u.admin !== true, statistik: metadata?.statistik || 0 };
 }
 // Gratis-Blatt als verbraucht merken
 export async function probeWeg(env, name) {
@@ -65,21 +72,15 @@ export async function probeWeg(env, name) {
 export async function konto(req, env, path, json, fail, zaehl, st) {
     const KV = env.KONTO;
     const body = async () => { try { return await req.json(); } catch { return {}; } };
-    const session = async () => {
-      const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
-      if (t.length < 20) return null;
-      const n = await KV.get('s:' + await sha(t));
-      return n && await KV.get('u:' + n) ? n : null;
-    };
     const newSession = async (name, metadata, expirationTtl = SESSION_TTL) => { const t = b64(rand(32)); await KV.put('s:' + await sha(t), name, { expirationTtl, metadata }); return t; };
-    const tooMany = async name => +(await KV.get('f:' + name) || 0) >= MAX_FAIL;
-    const failed = async name => { const n = +(await KV.get('f:' + name) || 0) + 1; await KV.put('f:' + name, String(n), { expirationTtl: 900 }); };
+    const ip = req.headers.get('CF-Connecting-IP') || '?', bremse = (k, n = 1, o = {}) => fest(env).bremse({ ip, k, n, ...o }), gesperrt = async name => (await fest(env).stand(name)).gesperrt;
 
     try {
       if (path === '/registrieren' && req.method === 'POST') {
         const { name: raw, passwort } = await body(), name = normName(raw);
         if (!validName(name)) return fail('Der Benutzername braucht 3 bis 30 Zeichen: Buchstaben, Zahlen, Punkt, Strich.');
         if (!validPw(passwort)) return fail('Das Passwort braucht mindestens 8 Zeichen.');
+        if (await bremse('neu|' + ip, 1, { max: 40 })) return fail('Von diesem Internetanschluss wurden gerade viele Konten angelegt. Bitte versuch es in 15 Minuten wieder.', 429);
         if (await KV.get('u:' + name)) return fail('Diesen Benutzernamen gibt es schon. Such dir bitte einen anderen aus.', 409);
         const code = recoveryCode(), salt = b64(rand(16)), rsalt = b64(rand(16));
         await putKonto(env, name, { salt, hash: await pbkdf2(passwort, salt), rsalt, rhash: await pbkdf2(normCode(code), rsalt), created: Date.now() });
@@ -89,17 +90,22 @@ export async function konto(req, env, path, json, fail, zaehl, st) {
       if (path === '/anmelden' && req.method === 'POST') {
         const { name: raw, passwort } = await body(), name = normName(raw);
         if (!validName(name) || typeof passwort !== 'string') return fail('Benutzername oder Passwort stimmt nicht.', 401);
-        if (await tooMany(name)) return fail('Zu viele Versuche. Bitte warte 15 Minuten.', 429);
-        const u = JSON.parse(await KV.get('u:' + name) || 'null');
-        if (!u || !same(await pbkdf2(passwort, u.salt), u.hash)) { await failed(name); return fail('Benutzername oder Passwort stimmt nicht.', 401); }
+        if (await bremse('pw|' + name)) return fail('Zu viele Versuche. Bitte warte 15 Minuten.', 429);
+        const u = JSON.parse(await KV.get('u:' + name) || 'null'), passt = same(await pbkdf2(passwort, u?.salt || LEER_SALZ), u?.hash || ''); // immer rechnen: Die Dauer verrät sonst, ob es den Namen gibt
+        if (!u || !passt) return fail('Benutzername oder Passwort stimmt nicht.', 401);
+        await bremse('pw|' + name, -1);
+        if (await gesperrt(name)) return fail(GESPERRT, 403);
         return json({ name, token: await newSession(name) });
       }
       if (path === '/zuruecksetzen' && req.method === 'POST') {
         const { name: raw, notfallcode, passwort } = await body(), name = normName(raw);
         if (!validPw(passwort)) return fail('Das neue Passwort braucht mindestens 8 Zeichen.');
-        if (!validName(name) || await tooMany(name)) return fail('Benutzername oder Notfall-Code stimmt nicht.', 401);
-        const u = JSON.parse(await KV.get('u:' + name) || 'null');
-        if (!u || !same(await pbkdf2(normCode(notfallcode), u.rsalt), u.rhash)) { await failed(name); return fail('Benutzername oder Notfall-Code stimmt nicht.', 401); }
+        if (!validName(name)) return fail('Benutzername oder Notfall-Code stimmt nicht.', 401);
+        if (await bremse('pw|' + name)) return fail('Zu viele Versuche. Bitte warte 15 Minuten.', 429);
+        const u = JSON.parse(await KV.get('u:' + name) || 'null'), passt = same(await pbkdf2(normCode(notfallcode), u?.rsalt || LEER_SALZ), u?.rhash || '');
+        if (!u || !passt) return fail('Benutzername oder Notfall-Code stimmt nicht.', 401);
+        await bremse('pw|' + name, -1);
+        if (await gesperrt(name)) return fail(GESPERRT, 403);
         // neues Passwort und neuer Notfall-Code (der alte ist damit verbraucht)
         const code = recoveryCode(); u.salt = b64(rand(16)); u.hash = await pbkdf2(passwort, u.salt); u.rsalt = b64(rand(16)); u.rhash = await pbkdf2(normCode(code), u.rsalt);
         await putKonto(env, name, u);
@@ -116,6 +122,7 @@ export async function konto(req, env, path, json, fail, zaehl, st) {
         const da = JSON.parse(await KV.get('u:' + name) || 'null');
         // Passwort der Statistik-Seite festlegen: Hier weist sich die Betreiberin nur aus (15 Minuten gültig). Legt nie ein Konto an.
         if (statistik) return da?.admin === true ? json({ mail: env.STATISTIK_MAIL, nachweis: await newSession(name, { nachweis: Date.now() }, 900) }) : fail('Dieses Google-Konto darf die Statistik nicht sehen. Nimm das Konto, mit dem du dich auch bei Schriftly anmeldest.', 403);
+        if (da && !da.admin && await gesperrt(name)) return fail(GESPERRT, 403);
         const u = da || { via: prov, created: Date.now() };
         u.email = pay.email || u.email || '';
         u.anzeige = String(pay.given_name || pay.name || vorname || u.anzeige || u.email || (prov === 'google' ? 'Google-Konto' : 'Apple-Konto')).slice(0, 60);
@@ -126,7 +133,7 @@ export async function konto(req, env, path, json, fail, zaehl, st) {
       // ---- Eigene Anmeldung der Statistik-Seite: E-Mail + Passwort (getrennt von allen Konten) ----
       if (path === '/statistik' && req.method === 'GET') return json({ gesetzt: !!await st.zugang() });
       if (path === '/statistik' && req.method === 'POST') {
-        const { mail, passwort } = await body(), ip = req.headers.get('CF-Connecting-IP') || '?', falsch = 'E-Mail oder Passwort stimmt nicht.';
+        const { mail, passwort } = await body(), falsch = 'E-Mail oder Passwort stimmt nicht.';
         if (typeof mail !== 'string' || typeof passwort !== 'string' || passwort.length > 200) return fail(falsch, 401);
         const { gesperrt, zugang: z } = await st.zugangVersuch({ ip });
         if (gesperrt) return fail('Zu viele falsche Versuche. Morgen geht es wieder, oder du legst ein neues Passwort fest.', 429);
@@ -146,9 +153,10 @@ export async function konto(req, env, path, json, fail, zaehl, st) {
         await KV.delete(s);
         return json({ token: await newSession(wer, { statistik: Math.max(Date.now(), seit) }, 30 * 86400) });
       }
-      const name = await session();
-      if (!name) return fail('Bitte melde dich an.', 401);
-      if (path === '/schrift' && req.method === 'GET') { const u = JSON.parse(await KV.get('u:' + name) || '{}'); return json({ name, anzeige: u.anzeige || name, abo: !!u.abo, probe: !!u.probe, ...(u.admin ? { admin: true } : {}), schrift: JSON.parse(await KV.get('h:' + name) || 'null') }); }
+      const wer = await nutzer(req, env), name = wer?.name;
+      if (!wer) return fail('Bitte melde dich an.', 401);
+      if (wer.gesperrt) return fail(GESPERRT, 401); // die Seite meldet sich damit ab
+      if (path === '/schrift' && req.method === 'GET') { const u = wer.u; return json({ name, anzeige: u.anzeige || name, abo: wer.abo, probe: !!u.probe, ...(u.admin ? { admin: true } : {}), schrift: JSON.parse(await KV.get('h:' + name) || 'null') }); }
       if (path === '/schrift' && req.method === 'PUT') {
         const text = await req.text();
         if (text.length > MAX_FONT) return fail('Die Schrift ist zu groß.', 413);
@@ -157,16 +165,17 @@ export async function konto(req, env, path, json, fail, zaehl, st) {
         await KV.put('h:' + name, JSON.stringify(data));
         return json({ ok: true });
       }
-      // Abo freischalten: bis es eine Bezahlung gibt, mit einem Code (Secret ABO_CODE im Worker, nicht im Repository)
+      // Abo freischalten: mit einem Gratis-Code von statistik.html oder dem Test-Code (Secret ABO_CODE im Worker, nicht im Repository)
       if (path === '/abo' && req.method === 'POST') {
-        if (await tooMany('abo:' + name)) return fail('Zu viele Versuche. Bitte warte 15 Minuten.', 429);
-        const code = normCode((await body()).code), soll = normCode(env.ABO_CODE);
-        if (soll.length < 12 || !same(await sha(code), await sha(soll))) { await failed('abo:' + name); return fail('Der Code stimmt nicht.', 403); }
-        const u = JSON.parse(await KV.get('u:' + name) || '{}');
-        if (!u.abo) zaehl({ 'abo:code': 1 });
-        u.abo = { seit: Date.now(), art: 'code' };
-        await putKonto(env, name, u);
-        return json({ abo: true, token: await newSession(name, { abo: Date.now() }) });
+        if (await bremse('abo|' + name)) return fail('Zu viele Versuche. Bitte warte 15 Minuten.', 429);
+        const code = normCode((await body()).code), soll = normCode(env.ABO_CODE), test = soll.length >= 12 && same(await sha(code), await sha(soll));
+        const r = await fest(env).einloesen({ konto: name, code, test });
+        if (r.fehler) return fail(r.fehler, 403);
+        await bremse('abo|' + name, -1);
+        const u = wer.u;
+        if (r.neu) zaehl({ 'abo:code': 1 });
+        if (!['stripe'].includes(u.abo?.art)) { u.abo = { seit: Date.now(), art: test ? 'code' : 'gratis' }; await putKonto(env, name, u); }
+        return json({ abo: true, token: await newSession(name, test ? { abo: Date.now() } : undefined) });
       }
       // Gratis-Blatt ohne KI ausgefüllt und gespeichert: zählt auch
       if (path === '/probe' && req.method === 'POST') { if (await probeWeg(env, name)) zaehl({ probe: 1 }); return json({ probe: true }); }
@@ -177,7 +186,7 @@ export async function konto(req, env, path, json, fail, zaehl, st) {
       }
       if (path === '/konto' && req.method === 'DELETE') {
         const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
-        await Promise.all([KV.delete('u:' + name), KV.delete('h:' + name), KV.delete('s:' + await sha(t))]);
+        await Promise.all([fest(env).kontoWeg(name), KV.delete('u:' + name), KV.delete('h:' + name), KV.delete('s:' + await sha(t))]);
         zaehl({ 'konto:weg': 1 });
         return json({ ok: true });
       }

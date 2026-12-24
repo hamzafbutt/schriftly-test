@@ -58,11 +58,29 @@ const PAPER_COLORS = {
   dunkel: { label: 'Dunkel', paper: '#333333', line: '#58595b', dark: true },
 };
 
-const SAMPLE = `# Die Französische Revolution
+const SAMPLE_ALT = `# Die Französische Revolution
 
 Im Jahr 1789 begann in Frankreich eine Revolution, die ganz Europa verändern sollte. Der Staat war hoch verschuldet, und die Bauern litten unter Abgaben und schlechten Ernten.
 
 Am 14. Juli stürmten die Pariser die Bastille. Wenig später erklärte die Nationalversammlung die Menschen- und Bürgerrechte: Freiheit, Gleichheit und Brüderlichkeit.`;
+const SAMPLE = `# Die Französische Revolution
+
+## Ursachen
+- Der Staat ist _hoch verschuldet_.
+- Nach schlechten Ernten wird das Brot teuer.
+- Fast nur der _dritte Stand_ zahlt Steuern.
+
+## Verlauf
+1. 5. Mai 1789: Die Generalstände treten zusammen.
+2. 14. Juli 1789: _Sturm auf die Bastille_
+3. 26. August 1789: Erklärung der Menschen- und Bürgerrechte
+4. 21. Januar 1793: Ludwig XVI. wird hingerichtet.
+5. 9. November 1799: Napoleon übernimmt die Macht.
+
+## Folgen
+Die Ständegesellschaft endet. Die Revolution wird zum Vorbild für viele spätere Verfassungen in Europa.
+
+> Merke: _Freiheit, Gleichheit, Brüderlichkeit_ waren die wichtigsten Ziele der Revolution.`;
 const DEF = { mode: 'text', format: 'a4', quer: false, font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, nat: 40, space: 100, pen: 0.45, ink: INKS[0], seed: 7, text: SAMPLE, annot: true, withPaper: true };
 
 // ---------- Speicher (darf fehlen) ----------
@@ -71,6 +89,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
 };
 const S = Object.assign({}, DEF, store.get('schriftlytest.v2') || {});
+if (S.text === SAMPLE_ALT) S.text = SAMPLE; // früherer Beispieltext, nie geändert
 if (!PAPERS[S.paper]) S.paper = DEF.paper;
 if (!PAPER_COLORS[S.pcolor]) S.pcolor = DEF.pcolor;
 if (!FORMATS[S.format]) S.format = DEF.format;
@@ -115,10 +134,13 @@ function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Ma
 // ---------- Zeichen ----------
 const NORM = [[/(\d)([½¼¾⅓⅔⅕⅖⅗⅘⅙⅛])/g, '$1 $2'], [/[½¼¾⅓⅔⅕⅖⅗⅘⅙⅛]/g, c => ({ '½': '1/2', '¼': '1/4', '¾': '3/4', '⅓': '1/3', '⅔': '2/3', '⅕': '1/5', '⅖': '2/5', '⅗': '3/5', '⅘': '4/5', '⅙': '1/6', '⅛': '1/8' })[c]],
   // x^2 → x², 10^-3 → 10⁻³
-  [/(?<=[\p{L}\d)])\^([-−]?\d+|[nx](?![\p{L}\d]))/gu, (_, e) => [...e.replace('−', '-')].map(c => HOCH[HOCH_.indexOf(c)]).join('')],
-  [/[–—−]/g, '-'], [/…/g, '...'], [/\t/g, '    '], [/[\u00a0\u2009\u202f]/g, ' '], [/•/g, '·'], [/\r/g, '']];
+  [/([\p{L}\d)])\^([-−]?\d+|[nx](?![\p{L}\d]))/gu, (_, v, e) => v + hoch(e.replace('−', '-'))],
+  [/[‐‑–—−]/g, '-'], [/…/g, '...'], [/\t/g, '    '], [/[\u00a0\u2002-\u200a\u202f]/g, ' '], [/[\r\u00ad\u200b-\u200d\u2060\u20e3\ufe0e\ufe0f\ufeff]/g, ''],
+  // Emojis kann kein Stift schreiben: weglassen, ohne eine Lücke zu lassen
+  [/([\p{Extended_Pictographic}\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}]) ?/gu, (a, c) => '✓✔☑★♥❤↔✗✘✖©®'.includes(c) ? a : '']];
 // Hoch- und tiefgestellte Zeichen (m², 10⁻³, H₂O): die normalen Zeichen der Schrift, klein und versetzt
 const HOCH = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁽⁾ⁿˣ', HOCH_ = '0123456789+-()nx', TIEF = '₀₁₂₃₄₅₆₇₈₉₊₋₍₎ₙₓ';
+const hoch = t => [...t].map(c => HOCH[HOCH_.indexOf(c)] || c).join(''), tief = t => [...t].map(c => TIEF[HOCH_.indexOf(c)] || c).join('');
 // Zeichen aus Mathe, Physik und Chemie, die in keiner Handschrift vorkommen: [Breite, Strich, …], Grundlinie 0, x-Höhe 100
 const MATHE = {
   '√': [96, [4, -62, 22, -74, 48, -4, 88, -168, 98, -170]], '≈': [96, [8, -66, 26, -80, 48, -68, 68, -58, 86, -72], [8, -34, 26, -48, 48, -36, 68, -26, 86, -40]],
@@ -134,10 +156,22 @@ const MATHE = {
   '⇒': [132, [8, -68, 104, -70], [8, -40, 104, -42], [84, -92, 122, -56, 86, -18]], '⇔': [150, [30, -68, 118, -70], [30, -40, 118, -42], [48, -92, 10, -56, 48, -18], [100, -92, 138, -56, 102, -18]],
   '∠': [112, [98, -112, 10, -4, 104, -4]], '⊥': [108, [54, -120, 54, -4], [8, -4, 100, -4]], '∥': [66, [18, -132, 18, 8], [46, -132, 46, 8]], '∈': [92, [84, -104, 40, -104, 14, -78, 14, -36, 40, -8, 84, -8], [14, -56, 76, -56]], '∫': [80, [70, -150, 52, -164, 40, -140, 38, -10, 26, 22, 8, 10]],
   '✓': [104, [8, -62, 34, -10, 98, -148]], '§': [84, [68, -138, 42, -154, 20, -134, 30, -110, 60, -90, 66, -64, 42, -48, 20, -68, 26, -90], [60, -90, 70, -40, 58, -4, 34, 6, 14, -10]], '‰': [176, [28, -140, 12, -118, 26, -96, 42, -116, 28, -140], [104, -148, 26, 2], [92, -52, 76, -28, 90, -4, 106, -26, 92, -52], [146, -52, 130, -28, 144, -4, 160, -26, 146, -52]],
+  '∩': [104, [14, -6, 14, -60, 28, -96, 54, -104, 80, -92, 90, -58, 90, -6]], '∪': [104, [14, -104, 14, -50, 28, -14, 52, -4, 78, -16, 90, -52, 90, -104]], '⊂': [100, [90, -102, 44, -102, 16, -78, 14, -42, 40, -10, 90, -8]], '⊃': [100, [10, -102, 56, -102, 84, -78, 86, -42, 60, -10, 10, -8]],
+  '⊆': [100, [90, -116, 44, -116, 16, -96, 14, -62, 40, -36, 90, -34], [14, -8, 90, -10]], '∉': [92, [84, -104, 40, -104, 14, -78, 14, -36, 40, -8, 84, -8], [14, -56, 76, -56], [78, -128, 22, 16]], '∅': [106, [52, -116, 22, -96, 12, -58, 26, -18, 54, -6, 82, -24, 92, -62, 80, -102, 52, -116], [92, -134, 14, 12]],
+  '∀': [112, [8, -138, 54, -4, 102, -138], [26, -84, 84, -84]], '∃': [88, [14, -138, 76, -138, 76, -4, 12, -4], [20, -72, 76, -72]], '¬': [100, [10, -72, 86, -72, 86, -40]], '∧': [96, [10, -6, 48, -104, 86, -6]], '∨': [96, [10, -104, 48, -6, 86, -104]], '⇌': [132, [8, -70, 120, -70, 94, -92], [120, -42, 8, -42, 34, -20]],
+  '∝': [112, [98, -92, 74, -62, 50, -34, 26, -36, 14, -58, 28, -82, 50, -82, 74, -54, 98, -26]], '≡': [96, [10, -88, 84, -90], [10, -60, 84, -62], [10, -32, 84, -34]], '≙': [96, [10, -64, 84, -66], [10, -34, 84, -36], [26, -92, 46, -122, 66, -92]], '∓': [96, [10, -112, 84, -112], [10, -56, 84, -56], [47, -94, 47, -14]],
+  '∂': [86, [22, -124, 48, -146, 72, -120, 74, -60, 52, -12, 26, -6, 12, -36, 28, -70, 56, -76, 74, -56]], '∇': [130, [10, -136, 62, -6, 118, -138, 10, -136]],
+  'ζ': [76, [16, -148, 62, -146, 28, -108, 14, -58, 26, -18, 58, -8, 62, 14, 44, 34]], 'η': [92, [8, -88, 20, -98, 24, -60, 22, -4], [24, -66, 46, -96, 66, -92, 70, -60, 66, 30]], 'ι': [48, [20, -96, 16, -30, 26, -4, 40, -12]], 'κ': [86, [18, -98, 14, -2], [72, -98, 18, -48, 74, -4]], 'ν': [84, [10, -98, 38, -4, 62, -44, 74, -98]],
+  'ξ': [76, [16, -148, 62, -146, 26, -116, 52, -92, 22, -70, 14, -34, 40, -12, 62, 0, 44, 32]], 'υ': [88, [8, -90, 20, -98, 20, -34, 40, -4, 66, -26, 76, -70, 70, -98]], 'χ': [96, [10, -96, 26, -92, 64, 30, 84, 40], [82, -98, 12, 42]], 'ψ': [112, [8, -92, 20, -98, 20, -40, 48, -6, 82, -28, 98, -98], [58, -130, 48, 46]],
+  'Γ': [96, [16, -4, 16, -140, 88, -142]], 'Θ': [132, [64, -144, 26, -118, 12, -72, 28, -22, 64, -4, 102, -26, 118, -72, 102, -120, 64, -144], [36, -74, 94, -74]], 'Λ': [126, [8, -4, 62, -142, 118, -4]], 'Ξ': [110, [12, -138, 98, -138], [24, -74, 86, -74], [10, -6, 100, -6]], 'Π': [128, [8, -138, 118, -140], [28, -138, 26, -4], [98, -140, 96, -4]],
+  'Φ': [126, [62, -146, 62, 0], [62, -118, 26, -106, 14, -74, 30, -40, 62, -30, 96, -42, 110, -74, 96, -108, 62, -118]], 'Ψ': [130, [10, -136, 18, -80, 62, -50, 108, -82, 118, -138], [64, -146, 62, -2]],
+  'ℝ': [116, [18, -4, 18, -140, 70, -142, 96, -118, 90, -84, 60, -72, 18, -70], [32, -140, 32, -4], [56, -72, 104, -4]], 'ℕ': [124, [18, -4, 18, -140, 104, -4, 104, -140], [32, -118, 32, -4]], 'ℤ': [120, [14, -138, 104, -138, 26, -6, 108, -6], [88, -138, 10, -6, 26, -6]], 'ℚ': [134, [64, -142, 24, -116, 14, -70, 32, -22, 66, -6, 102, -28, 114, -74, 98, -122, 64, -142], [30, -112, 30, -32], [80, -34, 122, 14]], 'ℂ': [116, [104, -122, 72, -142, 32, -122, 14, -74, 32, -24, 72, -4, 106, -26], [34, -118, 34, -28]],
+  '•': [70, [24, -52, 32, -62, 44, -58, 46, -46, 34, -40, 26, -50, 36, -56, 40, -48]], '☐': [122, [16, -100, 14, -8, 100, -6, 102, -102, 16, -100]], '☑': [122, [16, -100, 14, -8, 100, -6, 102, -102, 16, -100], [32, -56, 54, -26, 112, -130]], '✗': [98, [12, -104, 84, -6], [84, -106, 10, -4]],
+  '★': [130, [62, -134, 98, -14, 6, -90, 120, -90, 26, -14, 62, -134]], '♥': [124, [60, -6, 16, -58, 14, -96, 38, -112, 60, -84, 84, -112, 108, -94, 102, -56, 60, -6]],
 };
 const klein = (g, dy) => [g[0] * 0.6 + 8, ...g.slice(1).map(s => s.map((v, i) => i % 2 ? v * 0.6 + dy : v * 0.6 + 3))];
 const normText = t => NORM.reduce((s, [re, r]) => s.replace(re, r), t);
-const SUB = { '×': '·', 'µ': 'μ', '∆': 'Δ', '∑': 'Σ', '⟶': '→', '⟹': '⇒', '✔': '✓', '☑': '✓', '„': '"', '“': '"', '”': '"', '″': '"', '«': '"', '»': '"', '‚': "'", '‘': "'", '’': "'", '´': "'", '`': "'", 'ß': null };
+const SUB = { '×': '·', 'µ': 'μ', '∆': 'Δ', '∑': 'Σ', '⟶': '→', '⟹': '⇒', '✔': '✓', '✘': '✗', '✖': '✗', '✕': '✗', '☆': '★', '❤': '♥', '∏': 'Π', '▪': '•', '●': '•', '◦': '•', '‣': '•', '□': '☐', '‹': "'", '›': "'", '„': '"', '“': '"', '”': '"', '″': '"', '«': '"', '»': '"', '‚': "'", '‘': "'", '’': "'", '´': "'", '`': "'", 'ß': null };
 
 function topOf(g) { let m = 0; for (const s of g.slice(1)) for (let i = 1; i < s.length; i += 2) m = Math.min(m, s[i]); return m; }
 function composeOwn(ch) {
@@ -147,6 +181,29 @@ function composeOwn(ch) {
   const xs = b.slice(1).flatMap(s => s.filter((_, i) => i % 2 === 0));
   const mid = (Math.min(...xs) + Math.max(...xs)) / 2, y = Math.min(-125, topOf(b) - 25);
   return [b[0], ...b.slice(1), [mid - 14, y, mid - 13, y], [mid + 12, y, mid + 13, y]];
+}
+// Buchstaben mit Akzent (é, ç, ş, ł …): aus dem Grundbuchstaben der gewählten Handschrift und einem Zeichen darüber, darunter oder hindurch.
+// Striche oben: x ab der Mitte des Buchstabens, y ab seiner Oberkante. Unten: y ab der Grundlinie.
+const OBEN = { '\u0301': [[-4, -18, 20, -50]], '\u0300': [[4, -18, -20, -50]], '\u0302': [[-22, -18, 0, -44, 22, -18]], '\u030c': [[-22, -44, 0, -18, 22, -44]], '\u0303': [[-28, -22, -14, -36, 2, -28, 16, -20, 30, -36]], '\u0308': [[-15, -26, -14, -26], [15, -26, 16, -26]],
+  '\u030a': [[0, -14, -14, -26, -4, -42, 12, -36, 12, -20, 0, -14]], '\u0304': [[-26, -26, 26, -28]], '\u0306': [[-22, -42, -10, -22, 10, -22, 22, -42]], '\u0307': [[0, -26, 1, -26]], '\u030b': [[-16, -14, -4, -48], [10, -14, 24, -48]] };
+const UNTEN = { '\u0327': [[2, 2, -4, 16, 12, 24, 8, 40, -12, 40]], '\u0328': [[18, 0, 4, 18, 10, 34, 26, 30]], '\u0326': [[2, 14, 4, 24, -6, 42]] };
+const QUER = { 'ł': 'l', 'Ł': 'L', 'đ': 'd', 'Đ': 'D', 'ø': 'o', 'Ø': 'O' }, PAAR = { 'æ': 'ae', 'Æ': 'AE', 'œ': 'oe', 'Œ': 'OE', 'ﬁ': 'fi', 'ﬂ': 'fl' };
+const maße = g => { const x = [], y = []; for (const s of g.slice(1)) s.forEach((v, i) => (i % 2 ? y : x).push(v)); return { x0: Math.min(...x), x1: Math.max(...x), y0: Math.min(...y), y1: Math.max(...y) }; };
+// i und j ohne Punkt
+const ohnePunkt = g => { const st = g.slice(1).filter(s => s.some((v, i) => i % 2 && v > -104)); return st.length ? [g[0], ...st] : g; };
+function akzente(ch, font) {
+  if (ch < '\u00c0' || ch > '\uffff') return null;
+  if (PAAR[ch]) { const [a, b] = [...PAAR[ch]].map(c => variants(c, font)); return a && b && a.map((g, i) => { const h = b[i % b.length], dx = g[0] - 20; return [dx + h[0], ...g.slice(1), ...h.slice(1).map(s => s.map((v, j) => j % 2 ? v : v + dx))]; }); }
+  if (ch === 'ı') return variants('i', font)?.map(ohnePunkt);
+  if (QUER[ch]) return variants(QUER[ch], font)?.map(g => { const b = maße(g), m = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2; return [g[0], ...g.slice(1), /[đĐ]/.test(ch) ? (ch === 'đ' ? [m - 4, b.y0 + 26, b.x1 + 16, b.y0 + 24] : [b.x0 - 14, y, m + 4, y - 2]) : /[øØ]/.test(ch) ? [b.x1 + 4, b.y0 - 8, b.x0 - 4, b.y1 + 8] : [m - 24, y + 12, m + 24, y - 16]]; });
+  const [c, ...z] = ch.normalize('NFD');
+  if (!z.length || !/[a-zA-Z]/.test(c) || !z.every(x => OBEN[x] || UNTEN[x])) return null;
+  return variants(c, font)?.map(g => {
+    if (/[ij]/.test(c) && z.some(x => OBEN[x])) g = ohnePunkt(g);
+    const b = maße(g), m = (b.x0 + b.x1) / 2; let y = Math.min(b.y0, -84); const st = [];
+    for (const x of z) if (OBEN[x]) { for (const s of OBEN[x]) st.push(s.map((v, i) => i % 2 ? v + y : v + m)); y -= 34; } else for (const s of UNTEN[x]) st.push(s.map((v, i) => i % 2 ? v : v + m));
+    return [g[0], ...g.slice(1), ...st];
+  });
 }
 // Alle Varianten eines Zeichens (echte Handschriften haben zwei je Zeichen)
 function variants(ch, font) {
@@ -158,7 +215,7 @@ function variants(ch, font) {
     font = 'r_a'; // fehlende Zeichen: aus einer echten, ordentlichen Handschrift (Lena)
   }
   const t = F[font] || F.felix;
-  return t[ch] || t[SUB[ch]] || F.felix[ch] || F.felix[SUB[ch]] || (MATHE[ch] || MATHE[SUB[ch]]) && [MATHE[ch] || MATHE[SUB[ch]]] || F.felix[ch.toLowerCase()] || null;
+  return t[ch] || t[SUB[ch]] || akzente(ch, font) || F.felix[ch] || F.felix[SUB[ch]] || (MATHE[ch] || MATHE[SUB[ch]]) && [MATHE[ch] || MATHE[SUB[ch]]] || F.felix[ch.toLowerCase()] || null;
 }
 function glyph(ch, font, r = 0) {
   const v = variants(ch, font);
@@ -201,6 +258,8 @@ function lineSpec(o) {
 }
 
 // ---------- Layout ----------
+// _wichtig_ oder **wichtig** → Merker für „unterstreichen an/aus“. Lückenlinien (____) und Namen_mit_Strich bleiben, wie sie sind.
+const auszeichnen = t => t.replace(/\*\*(\S|\S.*?\S)\*\*/g, '\x01$1\x02').replace(/__([^\s_]|[^\s_].*?[^\s_])__/g, '\x01$1\x02').replace(/(^|[^\p{L}\d_])_([^\s_]|[^\s_][^_]*[^\s_])_(?![\p{L}\d_])/gu, '$1\x01$2\x02');
 // Ergebnis: Seiten, jede eine Liste von Buchstaben, jeder Buchstabe eine Liste von Strichen [[x,y],…] in mm.
 function layout(o) {
   const rnd = mulberry(o.seed * 9973 + 1);
@@ -218,17 +277,31 @@ function layout(o) {
   const spaceW = 0.85 * xh * o.space / 100;
   const pages = [[]];
   let line = 0, base = 0, slope = 0, wave = 0, x = left, used = false;
+  let links = left, rechts = right; // Spalte, in der gerade geschrieben wird (Aufzählung, Kasten, Tabellenfeld)
+  let strich = false, zelle = false, box = null; // unterstreichen; in einem Tabellenfeld; in einem Kasten
   let fresh = false; // gerade eine neue Seite begonnen: Leerzeilen oben auf der Seite weglassen
 
   const startLine = () => {
     base = first + line * step;
-    if (base > bottom) { pages.push([]); line = 0; base = first; fresh = true; }
+    if (base > bottom && !zelle) { kastenZu(line - 1); pages.push([]); line = 0; base = first; fresh = true; if (box) box.y0 = base - 0.86 * step; }
     slope = N() * 0.005 * m - nat * 0.0035 * (0.5 + rnd());
     wave = rnd() * 6.3;
     base += N() * 0.12 * m;
     pageLine = line;
-    x = left + Math.abs(N()) * 0.6 * m + nat * Math.min(2.5, pageLine * 0.05) * (0.7 + 0.6 * rnd());
+    x = links + (zelle ? Math.abs(N()) * 0.25 * m : Math.abs(N()) * 0.6 * m + nat * Math.min(2.5, pageLine * 0.05) * (0.7 + 0.6 * rnd()));
     used = false;
+  };
+  // Von Hand gezogene Linie (Kasten, Tabelle)
+  const linie = (x0, y0, x1, y1) => {
+    const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(3, Math.round(len / 7)), ph = rnd() * 6.3, a = 0.14 * (0.4 + m), nx = (y0 - y1) / (len || 1), ny = (x1 - x0) / (len || 1), pts = [];
+    for (let i = 0; i <= n; i++) { const t = i / n, w = Math.sin(t * 4.5 + ph) * a; pts.push([x0 + (x1 - x0) * t + nx * w, y0 + (y1 - y0) * t + ny * w]); }
+    return pts;
+  };
+  const kastenZu = zeile => {
+    if (!box || box.y0 == null || box.x1 <= left) return;
+    const { y0 } = box, a = left - 0.4, b = Math.min(right + 3, box.x1 + 0.45 * step), y1 = first + zeile * step + 0.44 * step, j = () => N() * 0.25 * (0.4 + m);
+    pages[pages.length - 1].push([linie(a + j(), y0, b + j(), y0 + j()), linie(b, y0 - 0.3, b + j(), y1 + 0.3), linie(b + 0.4, y1, a - 0.3, y1 + j()), linie(a, y1 + 0.3, a + j(), y0 - 0.2)]);
+    box.y0 = null; box.x1 = 0;
   };
   // Überschrift (# …): etwas größer und von Hand unterstrichen
   let hs = 1, ul = null, wurzel = null;
@@ -253,7 +326,7 @@ function layout(o) {
   const place = (ch, wordDy, wordSlant, wordSize) => {
     const g = glyph(ch, o.font, rnd());
     if (!g) { x += 60 * k; return; }
-    if (hs > 1 && !ul) ul = { x0: x, base: base + slope * (x - left) };
+    if (strich && !ul) ul = { x0: x, base: base + slope * (x - left) };
     const sc = k * hs * wordSize * (1 + N() * 0.03 * m * J);
     const rot = N() * (join ? 0.012 : 0.03) * m * J;
     const shear = wordSlant + N() * (join ? 0.01 : 0.035) * m * J;
@@ -279,27 +352,26 @@ function layout(o) {
     used = true;
     x += g[0] * sc + (join ? 0 : N() * 0.035 * m * xh);
     if (ul) ul.end = x;
+    if (box) box.x1 = Math.max(box.x1, x);
     if (ch === '√') wurzel = { x0: x - 0.02 * xh, y: y0 - 1.7 * sc * 100, x1: 0 };
     else if (wurzel) { if (/[\p{L}\d.,²³]/u.test(ch)) wurzel.x1 = x; else flushW(); }
   };
 
-  for (let para of normText(o.text).split('\n')) {
-    if (!para.trim()) { if (fresh && !used && line === 0) continue; if (used) newLine(); newLine(); continue; }
-    fresh = false;
-    if (/^\s*-{3,}\s*$/.test(para)) { if (used) newLine(); newPage(); continue; }
-    hs = /^\s*#/.test(para) ? 1.22 : 1;
-    if (hs > 1) para = para.replace(/^\s*#+\s*/, '');
-    for (const word of para.split(/ +/)) {
+  const zeichen = wort => [...wort].filter(c => c > '\x02'); // ohne die Merker für „unterstreichen“ an (1) und aus (2)
+  const woerter = text => {
+    for (const word of text.split(/ +/)) {
       if (!word) { x += spaceW; continue; }
-      const zs = [...word], luft = i => /[.,:]/.test(zs[i]) && /\d/.test(zs[i - 1] || '') && /\d/.test(zs[i + 1] || '') ? 0.1 * xh * hs : 0;
-      const w = zs.reduce((a, ch, i) => a + adv(ch) + 2 * luft(i), 0);
-      if (used && x + w > right) newLine();
+      const zs = [...word], nur = zeichen(word), luft = i => /[.,:]/.test(zs[i]) && /\d/.test(zs[i - 1] || '') && /\d/.test(zs[i + 1] || '') ? 0.1 * xh * hs : 0;
+      const w = nur.reduce((a, ch) => a + adv(ch), 0) + zs.reduce((a, _, i) => a + 2 * luft(i), 0);
+      if (used && x + w > rechts) newLine();
       done += word.length + 1;
       m = m0 + nat * (0.12 + 0.35 * Math.min(1, done / total)) * Math.max(0.3, m0);
       const wordDy = N() * 0.07 * m * xh, wordSlant = N() * 0.025 * m, wordSize = 1 + N() * 0.025 * m;
       for (let i = 0; i < zs.length; i++) {
         const ch = zs[i];
-        if (w > right - left && x + adv(ch) > right && used && !A?.ganz) newLine();
+        if (ch === '\x01') { strich = true; continue; }
+        if (ch === '\x02') { flushUL(); strich = false; continue; }
+        if (w > rechts - links && x + adv(ch) > rechts && used && !A?.ganz) newLine();
         x += luft(i);
         place(ch, wordDy, wordSlant, wordSize);
         x += luft(i);
@@ -307,8 +379,69 @@ function layout(o) {
       flushW();
       x += spaceW * (1 + N() * 0.22 * m);
     }
-    newLine();
+  };
+  // Tabelle (| a | b |, zweite Zeile |---|---|): Kopfzeile mit Strich darunter, Striche zwischen den Spalten, lange Felder brechen um
+  const tabelle = rows => {
+    const n = Math.max(...rows.map(r => r.length)), pad = 0.36 * step, breite = t => t.split(/ +/).reduce((a, wt, i) => a + (i ? spaceW * 1.1 : 0) + zeichen(wt).reduce((b, ch) => b + adv(ch), 0), 0);
+    const spalte = f => Array.from({ length: n }, (_, c) => Math.max(...rows.map(r => f(r[c] || '')), 2 * xh));
+    let voll = spalte(breite), min = spalte(t => Math.max(...t.split(/ +/).map(breite))); const platz = right - left - 2 * pad * n, summe = a => a.reduce((p, q) => p + q, 0);
+    if (summe(min) > platz) { hs = Math.max(0.55, platz / summe(min) * 0.98); voll = spalte(breite); min = spalte(t => Math.max(...t.split(/ +/).map(breite))); }
+    const zuviel = summe(voll) - platz, spiel = voll.map((v, c) => v - min[c]);
+    const w = zuviel > 0 ? voll.map((v, c) => v - zuviel * spiel[c] / (summe(spiel) || 1)) : voll.map(v => v * Math.min(1.25, platz / summe(voll)));
+    const X = [left]; for (const b of w) X.push(X.at(-1) + b + 2 * pad);
+    const zeilen = (t, b) => { let z = 1, xx = 0; for (const wt of t.split(/ +/)) { const l = breite(wt); if (xx && xx + l > b) { z++; xx = 0; } xx += l + spaceW * 1.1; } return z; };
+    const hoehe = rows.map(r => Math.max(1, ...r.map((t, c) => zeilen(t, w[c] - 0.5)))), mehrzeilig = hoehe.slice(1).some(z => z > 1);
+    let von = line;
+    const senkrecht = bis => { if (bis < von) return; const st = []; for (let c = 1; c < n; c++) st.push(linie(X[c] + N() * 0.2, first + von * step - 0.8 * step, X[c] + N() * 0.3, first + bis * step + 0.32 * step)); if (st.length) pages[pages.length - 1].push(st); };
+    zelle = true;
+    rows.forEach((r, i) => {
+      if (line > von && first + (line + hoehe[i] - 1) * step > bottom) { senkrecht(line - 1); pages.push([]); line = von = 0; }
+      const start = line; let ende = line;
+      for (let c = 0; c < n; c++) { links = X[c] + pad; rechts = X[c + 1] - pad * 0.6; line = start; startLine(); woerter(r[c] || ''); flushUL(); strich = false; ende = Math.max(ende, line); }
+      if (i < rows.length - 1 && (!i || mehrzeilig)) { const y = first + ende * step + 0.29 * step; pages[pages.length - 1].push([linie(left - 0.5, y + N() * 0.15, X[n], y + N() * 0.15)]); }
+      line = ende + 1;
+    });
+    senkrecht(line - 1);
+    zelle = false; hs = 1; links = left; rechts = right; startLine();
+  };
+
+  const absaetze = normText(o.text).split('\n');
+  let voll = false, luecke = false; // Steht direkt darüber Text? Braucht es nach Kasten oder Tabelle noch eine Leerzeile?
+  const kastenEnde = () => { if (!box) return; kastenZu(line - 1); box = null; links = left; rechts = right; startLine(); luecke = true; };
+  for (let nr = 0; nr < absaetze.length; nr++) {
+    let para = absaetze[nr];
+    const imKasten = !A && /^\s*>/.test(para);
+    if (!imKasten) kastenEnde();
+    if (!para.trim()) { voll = luecke = false; if (fresh && !used && line === 0) continue; if (used) newLine(); newLine(); continue; }
+    if (/^\s*-{3,}\s*$/.test(para)) { fresh = voll = luecke = false; if (used) newLine(); newPage(); continue; }
+    if (luecke) { luecke = false; if (line) newLine(); }
+    fresh = false;
+    if (A) { hs = /^\s*#/.test(para) ? 1.22 : 1; if (hs > 1) para = para.replace(/^\s*#+\s*/, ''); strich = hs > 1; woerter(para); newLine(); strich = false; continue; }
+    if (/^\s*\|.*\|\s*$/.test(para) && /^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(absaetze[nr + 1] || '')) {
+      const rows = []; for (; nr < absaetze.length && /^\s*\|.*\|\s*$/.test(absaetze[nr]); nr++) if (!/^[\s:|-]*$/.test(absaetze[nr])) rows.push(absaetze[nr].trim().slice(1, -1).split('|').map(z => auszeichnen(z.trim())));
+      nr--; if (voll) newLine(); tabelle(rows); voll = false; luecke = true; continue;
+    }
+    if (imKasten) {
+      para = para.replace(/^\s*>\s?/, '');
+      if (!box) { if (voll) newLine(); if (first + (line + 1) * step > bottom && line) newPage(); box = { y0: first + line * step - 0.86 * step, x1: 0 }; links = left + 0.4 * step; rechts = right - 0.2 * step; startLine(); }
+      if (!para.trim()) { newLine(); continue; }
+    }
+    const kopf = para.match(/^\s*(#+)\s*/), rand = links;
+    if (kopf) { para = para.slice(kopf[0].length).replace(/[*_]{2}/g, ''); hs = [1.22, 1.1, 1][Math.min(3, kopf[1].length) - 1]; }
+    para = auszeichnen(para);
+    strich = !!kopf;
+    // Aufzählung: Der Text steht in allen Zeilen unter dem Text, nicht unter dem Strich oder der Nummer
+    const li = !kopf && para.match(/^(\s*)([-•*+]|\d{1,3}[.)]|[a-zA-Z]\)) +(?:\[([ xX]?)\] )?(?=\S)/);
+    if (li) {
+      x += Math.min(3, Math.ceil(li[1].length / 3)) * 0.85 * step;
+      woerter(li[3] != null ? (li[3].trim() ? '☑' : '☐') : /[*+]/.test(li[2]) ? '-' : li[2]);
+      links = x; para = para.slice(li[0].length);
+    }
+    woerter(para);
+    links = rand; newLine();
+    hs = 1; strich = false; voll = true;
   }
+  kastenEnde();
   while (pages.length > 1 && !pages[pages.length - 1].length) pages.pop();
   return pages;
 }
@@ -611,9 +744,47 @@ function showTab(id, noScroll) {
   if (top < 110) scrollBy(0, top - 130);
 }
 const fmt = { gap: v => `${String(v).replace('.', ',')} mm`, size: v => `${v} %`, mess: v => `${v} %`, nat: v => `${v} %`, space: v => `${v} %`, pen: v => `${Number(v).toFixed(2).replace('.', ',')} mm` };
+// ---------- Eingefügten Text aufräumen ----------
+// Aus ChatGPT & Co. kommen Sternchen, Rauten und Formel-Code mit. Hier wird daraus das, was Schriftly schreiben kann. Normaler Text bleibt unverändert.
+const FORMEL = { cdot: '·', times: '·', div: '÷', Rightarrow: '⇒', implies: '⇒', rightarrow: '→', to: '→', longrightarrow: '→', leftarrow: '←', Leftrightarrow: '⇔', iff: '⇔', leftrightarrow: '↔', rightleftharpoons: '⇌', leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠', approx: '≈', equiv: '≡', pm: '±', mp: '∓', infty: '∞', sum: 'Σ', prod: 'Π', int: '∫', partial: '∂', nabla: '∇', in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', supset: '⊃', cup: '∪', cap: '∩', emptyset: '∅', varnothing: '∅', forall: '∀', exists: '∃', neg: '¬', land: '∧', lor: '∨', wedge: '∧', vee: '∨', perp: '⊥', parallel: '∥', angle: '∠', circ: '°', degree: '°', propto: '∝',
+  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'θ', iota: 'ι', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', upsilon: 'υ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
+  quad: '  ', qquad: '  ', ldots: '...', dots: '...', cdots: '...', left: '', right: '', big: '', Big: '', bigg: '', limits: '', displaystyle: '', sin: 'sin', cos: 'cos', tan: 'tan', ln: 'ln', log: 'log', lim: 'lim', exp: 'exp', max: 'max', min: 'min', deg: 'deg', mid: '|', prime: "'" };
+const KOPIERT = /\*\*\S|^\s{0,3}#{1,6}\s|^\s*[*•]\s|^\s*\|.*\|\s*$|^\s*>\s|\\[([]|\$\$|\\[a-zA-Z]+|`/m;
+function aufraeumen(t) {
+  if (!KOPIERT.test(t)) return t;
+  t = t.replace(/\r\n?/g, '\n').replace(/^```.*$/gm, '').replace(/`([^`\n]*)`/g, '$1').replace(/【[^】]*】/g, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]\n]+)\]\((?:https?:|www\.)[^)\s]*[^)]*\)/g, '$1');
+  if (/\\[a-zA-Z([]|\$\$|\$[^$\n]*[\\^_][^$\n]*\$/.test(t)) { // Formeln (LaTeX)
+    t = t.replace(/\\[()[\]]|\$\$/g, '').replace(/\$([^$\n]+)\$/g, (a, f) => /[\\^_=]|^[a-zA-Z]\w?$/.test(f) ? f : a).replace(/\\(?:begin|end)\{[^}]*\}/g, '').replace(/\\\\/g, '\n').replace(/\\([%&#_{}])/g, '$1');
+    const klammer = a => /^[\p{L}\d²³₀-₉,.]+$/u.test(a.trim()) ? a.trim() : `(${a.trim()})`;
+    for (let i = 0, davor; i < 8 && davor !== t; i++) {
+      davor = t;
+      t = t.replace(/\\(?:text|mathrm|mathbf|mathit|textbf|textit|operatorname|boxed|overline|vec|hat|bar)\s*\{([^{}]*)\}/g, '$1').replace(/\\mathbb\s*\{?([RNZQC])\}?/g, (_, c) => ({ R: 'ℝ', N: 'ℕ', Z: 'ℤ', Q: 'ℚ', C: 'ℂ' })[c])
+        .replace(/\^\{([^{}]*)\}|\^\\circ/g, (_, e) => e == null || e.trim() === '\\circ' ? '°' : [...e.trim().replace('−', '-')].every(c => HOCH_.includes(c)) ? hoch(e.trim().replace('−', '-')) : '^' + klammer(e))
+        .replace(/_\{([^{}]*)\}/g, (_, e) => [...e.trim()].every(c => HOCH_.includes(c)) ? tief(e.trim()) : ' ' + e.trim()).replace(/([\p{L}\d)])_(\d)/gu, (_, a, d) => a + tief(d))
+        .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, a, b) => `${klammer(a)}/${klammer(b)}`).replace(/\\sqrt\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}/g, (_, a) => '√' + klammer(a));
+    }
+    t = t.replace(/\\([a-zA-Z]+)/g, (a, w) => Object.hasOwn(FORMEL, w) ? FORMEL[w] : w).replace(/\\[,;:! ]/g, ' ').replace(/[{}]/g, '').replace(/(\S) {2,}(?=\S)/g, '$1 ');
+  }
+  t = t.replace(/^\s*([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, '') // Trennlinien: hier sonst eine neue Seite
+    .replace(/^(\s*)[*•+][ \t]+/gm, '$1- ').replace(/^\s{0,3}(#{1,6})\s+(.*)$/gm, (_, r, x) => '#'.repeat(Math.min(3, r.length)) + ' ' + x.replace(/[*_]{2}/g, '').trim())
+    .replace(/\*\*\*(\S(?:.*?\S)?)\*\*\*/g, '_$1_').replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '_$1_').replace(/(^|[^*\w])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![*\w])/gm, '$1$2')
+    .replace(/[\p{Extended_Pictographic}\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}\u{fe0f}\u{200d}] ?/gu, a => '✓✔☑★♥❤↔✗✘✖'.includes(a.trim()) ? a : '')
+    .replace(/[ \t]+$/gm, '').replace(/([^\n])\n(?=#{1,3} )/g, '$1\n\n').replace(/\n{3,}/g, '\n\n').trim();
+  // Fängt der Text mit ## an, wird die oberste Ebene zur großen Überschrift, wenn sie nur einmal vorkommt
+  const e = [...t.matchAll(/^(#+) /gm)].map(x => x[1].length), oben = Math.min(...e);
+  if (e.length && oben > 1) t = t.replace(/^(#+) /gm, (_, r) => '#'.repeat(Math.max(1, r.length - oben + (e.filter(n => n === oben).length > 1 ? 2 : 1))) + ' ');
+  return t;
+}
 function bind() {
   $('txt').value = S.text;
   $('txt').addEventListener('input', e => { S.text = e.target.value; followEnd = e.target.selectionStart >= e.target.value.trimEnd().length; schedule(); clearTimeout(histT); histT = setTimeout(() => snapNow('text'), 700); });
+  // Text aus ChatGPT & Co. gleich beim Einfügen aufräumen (Rückgängig geht wie gewohnt)
+  $('txt').addEventListener('paste', e => {
+    const t = e.clipboardData?.getData('text/plain') || '', neu = aufraeumen(t);
+    if (neu === t) return;
+    e.preventDefault(); textBefore();
+    if (!document.execCommand?.('insertText', false, neu)) { const ta = $('txt'); ta.setRangeText(neu, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); }
+  });
   histReset('text');
   if ($('undoBtn')) $('undoBtn').onclick = undo;
   // Strg/⌘ + Z außerhalb von Eingabefeldern
@@ -633,10 +804,11 @@ function bind() {
   for (const b of $('tabs').children) b.onclick = () => showTab(b.dataset.tab);
   for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => showTab(b.dataset.go);
   $('paste').onclick = async () => {
-    try { const t = await navigator.clipboard.readText(); if (t) { textBefore(); $('txt').value = t; S.text = t; pageNo = 0; schedule(); snapNow('text'); } }
+    try { const t = aufraeumen(await navigator.clipboard.readText()); if (t) { textBefore(); $('txt').value = t; S.text = t; pageNo = 0; schedule(); snapNow('text'); } }
     catch { const pb = $('paste'), old = pb.innerHTML; $('txt').focus(); pb.textContent = 'Lange tippen → Einsetzen'; setTimeout(() => { pb.innerHTML = old; }, 3000); }
   };
-  keepFocus($('hBtn')); keepFocus($('pBtn'));
+  keepFocus($('hBtn')); keepFocus($('uBtn')); keepFocus($('pBtn'));
+  $('uBtn').onclick = () => toggleUnderline($('txt'));
   $('hBtn').onclick = () => toggleHeading($('txt'));
   $('pBtn').onclick = () => insertPageBreak($('txt'));
   headState($('txt'), $('hBtn'));
@@ -660,9 +832,23 @@ function lineAt(ta) {
 }
 function toggleHeading(ta) {
   const v = ta.value, [a, e] = lineAt(ta), line = v.slice(a, e), p = ta.selectionStart;
-  const m = line.match(HEAD), next = m ? line.slice(m[0].length) : '# ' + line;
+  // einmal: große Überschrift, noch einmal: kleine, noch einmal: wieder normaler Text
+  const m = line.match(HEAD), next = !m ? '# ' + line : ta.id === 'txt' && /^\s*#(?!#)/.test(m[0]) ? '## ' + line.slice(m[0].length) : line.slice(m[0].length);
   ta.value = v.slice(0, a) + next + v.slice(e);
   const c = Math.max(a, p + next.length - line.length);
+  ta.focus(); ta.setSelectionRange(c, c);
+  ta.dispatchEvent(new Event('input'));
+}
+// Unterstreichen-Knopf: markierter Text oder das Wort am Cursor bekommt _Unterstriche_ (nochmal tippen nimmt sie weg)
+function toggleUnderline(ta) {
+  const v = ta.value; let a = ta.selectionStart, e = ta.selectionEnd;
+  if (a === e) { while (a > 0 && /[\p{L}\d-]/u.test(v[a - 1])) a--; while (e < v.length && /[\p{L}\d-]/u.test(v[e])) e++; }
+  while (a < e && /\s/.test(v[a])) a++; while (e > a && /\s/.test(v[e - 1])) e--;
+  const mitte = a === e; let neu, c;
+  if (v[a - 1] === '_' && v[e] === '_') { neu = v.slice(a, e); a--; e++; c = a + neu.length; }
+  else if (!mitte && /^_[^_\n]+_$/.test(v.slice(a, e))) { neu = v.slice(a + 1, e - 1); c = a + neu.length; }
+  else { neu = mitte ? '__' : v.slice(a, e).split('\n').map(z => z.replace(/^(\s*(?:#+ |[-•] |\d+[.)] |> )?)(.*?)(\s*)$/, (_, p, t, q) => t ? `${p}_${t.replace(/_/g, '')}_${q}` : p + q)).join('\n'); c = mitte ? a + 1 : a + neu.length; }
+  ta.value = v.slice(0, a) + neu + v.slice(e);
   ta.focus(); ta.setSelectionRange(c, c);
   ta.dispatchEvent(new Event('input'));
 }
@@ -1722,7 +1908,7 @@ function kiField(b, page, t) {
   // Rechenweg: das Ergebnis steht am Ende und muss bleiben, also vorne kürzen
   const zeilen = t.split('\n').filter(z => z.trim());
   if (zeilen.length > 1 && /=/.test(t)) while (zeilen.length > 1) { zeilen.shift(); fl.text = zeilen.join('\n'); if (kiFits(fl, n)) return fl; }
-  if (kurz(t.split(/(?<=[.!?])\s+/), a => a.join(' '))) return fl;
+  if (kurz(t.replace(/([.!?])\s+/g, '$1\n').split('\n'), a => a.join(' '))) return fl;
   kurz(fl.text.split(/\s+/), a => a.join(' ').replace(/[,;:]$/, ''));
   return fl;
 }
@@ -2343,13 +2529,29 @@ function hatAbo() { return !!konto?.abo; }
 function darfBlatt() { return !!konto && (hatAbo() || !konto.probe || store.get('schriftlytest.probe') === konto.name); }
 function probeWeg() { if (!konto) return; konto.probe = true; konto.aboSeit = Date.now(); store.set('schriftlytest.konto', konto); store.set('schriftlytest.probe', konto.name); }
 let aboZeigen = false; // „Ich habe einen Code“ angetippt
+// Einladung: Der Link …/?code=XXXX-XXXX-XXXX (von statistik.html) bringt einen Gratis-Code mit. Er wird gemerkt, bis er eingelöst ist.
+let einladung = ''; try { einladung = sessionStorage.getItem('schriftlytest.code') || ''; } catch {}
+const einladungMerken = c => { einladung = c; try { c ? sessionStorage.setItem('schriftlytest.code', c) : sessionStorage.removeItem('schriftlytest.code'); } catch {} };
+function einladungLesen() {
+  const q = new URLSearchParams(location.search), c = (q.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
+  if (!q.has('code')) return;
+  q.delete('code'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); // der Code soll nicht in der Adresse stehen bleiben
+  if (c.length < 8 || hatAbo()) return;
+  einladungMerken(c.replace(/(.{4})(?=.)/g, '$1-')); aboZeigen = true; S.mode = 'blatt';
+  setTimeout(() => $('generator').scrollIntoView(), 300);
+}
 function aboUpd() { if (S.mode === 'blatt' && $('gen').classList.contains('zu') === darfBlatt()) setMode('blatt'); else if (S.mode === 'blatt') aboCard(!darfBlatt()); }
 function aboCard(zu) {
   if (!$('wsAbo')) return;
-  const karte = zu || (aboZeigen && !hatAbo());
+  const karte = zu || (aboZeigen && !hatAbo()), ein = einladung && !hatAbo();
   $('wsAbo').hidden = !karte; $('wsUp').hidden = karte; $('aboFrei').hidden = hatAbo();
   $('aboT').textContent = !konto ? 'Ein Blatt gratis ausprobieren' : zu ? 'Dein Gratis-Blatt ist verbraucht' : 'Abo freischalten';
   $('aboP').textContent = !konto ? 'Melde dich an, dann füllst du dein erstes Arbeitsblatt gratis aus. Weitere gibt es bald im Abo für 4,99 € im Monat.' : zu ? 'Weitere Blätter gibt es im Abo: 4,99 € im Monat · bald verfügbar' : 'Gib hier deinen Code ein.';
+  if (ein) {
+    $('aboT').textContent = 'Dein Gratis-Code ist da';
+    $('aboP').textContent = konto ? 'Tippe auf „Freischalten“, dann kannst du für immer gratis Arbeitsblätter ausfüllen.' : 'Melde dich an, dann kannst du für immer gratis Arbeitsblätter ausfüllen.';
+    if (!$('aboIn').value) $('aboIn').value = einladung;
+  }
   $('aboLogin').hidden = !!konto; $('aboForm').hidden = !konto; $('aboBack').hidden = zu;
 }
 async function aboCode() {
@@ -2359,9 +2561,10 @@ async function aboCode() {
   try {
     const d = await kontoApi('/abo', { method: 'POST', body: JSON.stringify({ code: $('aboIn').value }) });
     konto.token = d.token; konto.abo = true; konto.aboSeit = Date.now(); store.set('schriftlytest.konto', konto);
-    $('aboIn').value = ''; aboZeigen = false; aboUpd();
+    $('aboIn').value = ''; aboZeigen = false; einladungMerken(''); aboUpd();
   } catch (e) { say(e.message); }
   $('aboGo').disabled = false;
+  return hatAbo();
 }
 function kontoView(view, msg = '') {
   const B = $('kBody'), T = t => { $('kTitle').textContent = t; };
@@ -2420,6 +2623,7 @@ function kontoView(view, msg = '') {
 async function kontoDone(d, via) {
   konto = { name: d.name, token: d.token, anzeige: d.anzeige, via }; store.set('schriftlytest.konto', konto); kontoShow();
   let info = ''; try { info = await kontoSync(true); } catch { }
+  if (einladung && !hatAbo()) { $('aboIn').value = einladung; info = await aboCode() ? 'Dein Abo ist freigeschaltet, für immer gratis. Du kannst jetzt Arbeitsblätter ausfüllen.' : `Dein Gratis-Code: ${$('aboErr').textContent}`; }
   if (d.notfallcode) kontoView('code', { code: d.notfallcode, next: info }); else kontoView('me', info);
 }
 // Google und Apple: Knöpfe nur, wenn im Dienst eingerichtet (öffentliche Kennungen kommen von /config)
@@ -2785,7 +2989,7 @@ async function start() {
   kontoBind();
   sterneBind(); teilenBind();
   bspBind();
-  setMode(S.mode);
+  einladungLesen(); setMode(S.mode);
   $('exportFromFine').onclick = () => $('openExport').click();
   $('openExport').onclick = () => {
     $('status').classList.remove('show'); sterneZu();

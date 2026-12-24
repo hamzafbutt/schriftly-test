@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com; font-src 'self' data:; connect-src 'self' blob: data: https://schriftly-ki.schriftly.workers.dev https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
@@ -9,10 +10,11 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="apple-touch-icon.png">
 <script>try{var t=localStorage.getItem("schriftlytest.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>if(top!==self)document.documentElement.style.display="none"</script>
 <!-- Statistik nur für die Betreiberin: Die Zahlen kommen aus ki/statistik.js und nur mit einem Konto, das dort als Betreiberin eingetragen ist. -->
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--grp:light-dark(#fff,#1c1c1e);--sep:light-dark(#dcdce1,#38383a);--ink:light-dark(#000,#fff);--sec:light-dark(#636368,#a0a0a7);--acc:light-dark(#007aff,#0a84ff);--fill:light-dark(#e9e9ee,#2c2c2e);
-  --bar:light-dark(#007aff,#338ced);--spur:light-dark(#d6e8ff,#1d3a5c);--grid:light-dark(#e9e9ee,#2e2e31);--axis:light-dark(#c2c2c8,#4a4a4e);--gut:light-dark(#0a7a1c,#53c556);--schlecht:light-dark(#c42b2c,#ff7a78);--warn:#fbb315;--rot:#dc3c3d}
+:root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#000);--grp:light-dark(#fff,#1c1c1e);--sep:light-dark(#dcd8cf,#38383a);--ink:light-dark(#15171c,#fff);--sec:light-dark(#66635c,#a0a0a7);--acc:light-dark(#2a48c9,#5b7cff);--fill:light-dark(#ebe8e1,#2c2c2e);
+  --bar:light-dark(#2a48c9,#6d8bff);--spur:light-dark(#dbe1f8,#232c52);--grid:light-dark(#ebe8e1,#2e2e31);--axis:light-dark(#c8c3b8,#4a4a4e);--gut:light-dark(#0a7a1c,#53c556);--schlecht:light-dark(#c42b2c,#ff7a78);--warn:#fbb315;--rot:#dc3c3d}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -47,7 +49,7 @@ h3{font-size:16px;margin:0}
 .btn{background:var(--fill);border:0;border-radius:10px;min-height:44px;padding:0 16px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink)}
 .btn.blau{background:var(--acc);color:#fff}
 .btn:disabled{opacity:.45;cursor:default}
-.link{background:none;border:0;color:var(--acc);font-weight:600;padding:8px 0;min-height:44px;text-align:left}
+.link{background:none;border:0;color:light-dark(var(--acc),#8ea5ff);font-weight:600;padding:8px 0;min-height:44px;text-align:left}
 .wahl{display:inline-flex;background:var(--fill);border-radius:11px;padding:3px}
 .wahl button{border:0;background:none;border-radius:9px;min-height:38px;padding:0 14px;font-weight:600;color:var(--sec);font-size:15px}
 .wahl button[aria-pressed=true]{background:light-dark(#fff,#48484c);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.16)}
@@ -75,6 +77,18 @@ form input:not([type=checkbox]){width:100%;min-height:44px;border-radius:10px;bo
 form .zwei{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 form .haken{display:flex;align-items:center;gap:10px;min-height:44px}form .haken input{width:22px;height:22px;accent-color:var(--acc)}
 .meldung{color:var(--schlecht);font-size:14.5px;margin:0}
+.wahl.voll{display:flex}.wahl.voll button{flex:1;min-height:42px}
+.chip.zu{background:light-dark(#fde3e3,#4a1b1b);color:light-dark(#a11c1d,#ff9b99)}
+/* Gratis-Codes */
+.codes{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}@media(max-width:860px){.codes{grid-template-columns:1fr}}
+.code{font:600 16px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.04em;white-space:nowrap}
+#cNeu{margin-top:14px;padding:14px;border-radius:12px;background:var(--fill);text-align:center}#cNeu .code{display:block;font-size:clamp(20px,6vw,26px);margin:6px 0 12px}
+#cNeu .zwei{display:grid;grid-template-columns:1fr 1fr;gap:10px}#cNeu .btn{background:var(--grp)}#cNeu .btn.blau{background:var(--acc)}
+.czeile{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-top:.5px solid var(--sep);align-items:center}.czeile:first-of-type{border-top:0}
+.czeile>div:first-child b{margin-right:8px}.czeile .tun{display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap}
+.czeile ul{grid-column:1/-1;list-style:none;margin:2px 0 0;padding:8px 12px;border-radius:10px;background:var(--fill);font-size:14.5px;display:grid;gap:4px}
+.weg.auf{color:light-dark(var(--acc),#8ea5ff)}
+@media(max-width:560px){.czeile{grid-template-columns:1fr}.czeile .tun{justify-content:flex-start;margin-left:-8px}}
 /* Säulen */
 .chart{position:relative;margin-top:10px}
 .chart svg{display:block;width:100%;overflow:visible;border-radius:6px}
@@ -140,6 +154,24 @@ details>summary::-webkit-details-marker{display:none}
       <div class="reihe r3" id="charts"></div>
       <div class="reihe r3" id="anteile" style="margin-top:12px"></div>
       <p class="leise" id="seit"></p>
+    </section>
+
+    <section class="teil" aria-labelledby="hCodes">
+      <div class="zeile"><h2 id="hCodes">Gratis-Codes für Freunde</h2></div>
+      <div class="reihe r2 codes">
+        <div class="karte">
+          <h3>Neuer Code</h3>
+          <p class="leise" style="margin:4px 0 0">Wer ihn einlöst, hat das Abo für immer gratis. Sperren kannst du ihn jederzeit.</p>
+          <form id="cForm" novalidate>
+            <label>Für wen?<input id="cFuer" maxlength="40" placeholder="z. B. Lea" autocomplete="off"></label>
+            <div><b style="font-size:14.5px">Wie viele dürfen ihn benutzen?</b><div class="wahl voll" id="cAnz" role="group" aria-label="Wie viele dürfen ihn benutzen?" style="margin-top:6px"><button type="button" data-a="1" aria-pressed="true">1 Person</button><button type="button" data-a="5" aria-pressed="false">5</button><button type="button" data-a="30" aria-pressed="false">30</button></div></div>
+            <p class="meldung" id="cErr" role="alert"></p>
+            <button class="btn blau" id="cOk">Code erstellen</button>
+          </form>
+          <div id="cNeu" role="status" hidden></div>
+        </div>
+        <div class="karte" id="codes"></div>
+      </div>
     </section>
 
     <section class="teil" aria-labelledby="hKonten">
@@ -237,15 +269,15 @@ function zeige(d, bsp) {
   monat ||= d.tag.slice(0, 7);
   $('sperre').hidden = true; $('alles').hidden = $('raus').hidden = false; $('bspInfo').hidden = !bsp;
   $('stand').textContent = bsp ? 'Beispiel, keine echten Zahlen' : `Nur du siehst diese Seite. Stand: ${new Date(d.jetzt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`;
-  kurz(); ki(); geld(); nutzung(); konten(); fehler();
+  kurz(); ki(); geld(); nutzung(); codes(); konten(); fehler();
 }
 const kachel = (t, n, u, klasse = '') => h('div', { className: 'karte zahl ' + klasse }, h('div', { className: 't' }, t), h('div', { className: 'n' }, n), h('div', { className: 'leise' }, u));
 const gestern = (ks, eins, viele) => { const n = ks.reduce((s, k) => s + wert(tagVor(D.tag, 1), k), 0); return n ? 'gestern ' + zahl(n) : 'gestern keine'; };
 function kurz() {
-  const m = D.tag.slice(0, 7), g = rechnen(m), v = rechnen(monatPlus(m, -1)), abos = D.konten.filter(k => k.abo), bezahlt = abos.filter(k => k.wie !== 'code').length;
+  const m = D.tag.slice(0, 7), g = rechnen(m), v = rechnen(monatPlus(m, -1)), abos = D.konten.filter(k => k.abo && !k.admin && !k.zu), bezahlt = abos.filter(k => !['code', 'gratis', ''].includes(k.wie)).length;
   $('kurz').replaceChildren(
     kachel('Gewinn im ' + datum(D.tag, { month: 'short' }), euro(g.gewinn), v.ein || v.aus ? 'Vormonat ' + euro(v.gewinn) : 'Einnahmen minus Kosten'),
-    kachel('Abos', zahl(abos.length), abos.length ? `${zahl(bezahlt)} bezahlt, ${zahl(abos.length - bezahlt)} mit Code` : 'noch keine'),
+    kachel('Abos', zahl(abos.length), abos.length ? `${zahl(bezahlt)} bezahlt, ${zahl(abos.length - bezahlt)} gratis` : 'noch keine'),
     kachel('Besucher heute', zahl(wert(D.tag, 'besucher')), gestern(['besucher'])),
     kachel('Arbeitsblätter heute', zahl(KI.reduce((s, k) => s + wert(D.tag, k), 0)), 'mit KI ausgefüllt, ' + gestern(KI)));
 }
@@ -293,6 +325,17 @@ function geld() {
   $('monate').hidden = !(D.geld.length && ms.length > 1);
   if (!$('monate').hidden) $('monate').replaceChildren(h('h3', {}, 'Alle Monate'), h('table', { className: 'tab', style: 'margin-top:6px' }, h('thead', {}, h('tr', {}, h('th', {}, 'Monat'), h('th', { className: 'r', style: 'text-align:right' }, 'Einnahmen'), h('th', { className: 'r', style: 'text-align:right' }, 'Kosten'), h('th', { className: 'r', style: 'text-align:right' }, 'Gewinn'))),
     h('tbody', {}, ms.map(m => { const x = rechnen(m); return h('tr', {}, h('td', {}, monatName(m)), h('td', { className: 'r' }, euro(x.ein)), h('td', { className: 'r' }, euro(x.geb + x.aus + x.ki)), h('td', { className: 'r' }, euro(x.gewinn))); }))));
+}
+// Knopf, der erst beim zweiten Tippen etwas tut
+function sicher(text, name, tun, klasse = '') {
+  const b = h('button', { type: 'button', className: 'weg ' + klasse, ariaLabel: `${name} ${text.toLowerCase()}` }, text), bsp = !$('bspInfo').hidden;
+  b.onclick = async () => {
+    if (bsp) { b.textContent = 'Nur ein Beispiel'; setTimeout(() => { b.textContent = text; }, 1500); return; }
+    if (!klasse && !b.classList.contains('sicher')) { b.classList.add('sicher'); b.textContent = 'Wirklich?'; setTimeout(() => { if (b.isConnected && !b.disabled) { b.classList.remove('sicher'); b.textContent = text; } }, 4000); return; }
+    b.disabled = true;
+    try { zeige(await tun()); } catch (e) { b.disabled = false; b.classList.remove('sicher'); b.textContent = e.status ? e.message : 'Klappt nicht'; setTimeout(() => { if (b.isConnected) b.textContent = text; }, 4000); }
+  };
+  return b;
 }
 // Löschen braucht zweimal Tippen; eine monatliche Ausgabe aus früheren Monaten wird nur beendet
 function weg(g) {
@@ -379,14 +422,64 @@ function nutzung() {
 for (const b of $('zeit').children) b.onclick = () => { tage = +b.dataset.n; nutzung(); };
 
 // ---------- Konten ----------
+// ---------- Gratis-Codes ----------
+const mitStrich = c => c.replace(/(.{4})(?=.)/g, '$1-'), einladung = c => new URL('./?code=' + mitStrich(c), location.href).href, tagKurz = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+const kopieren = async (b, t) => { const alt = b.textContent; try { await navigator.clipboard.writeText(t); b.textContent = 'Kopiert ✓'; } catch { b.textContent = 'Klappt nicht'; } setTimeout(() => { if (b.isConnected) b.textContent = alt; }, 2000); };
+// Link zum Verschicken: öffnet Schriftly und trägt den Code schon ein. Am Handy und Tablet mit dem Teilen-Menü
+async function verschicken(b, c) {
+  const url = einladung(c.code), text = `Hier ist dein Gratis-Code für Schriftly: ${mitStrich(c.code)}`;
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) try { return await navigator.share({ title: 'Schriftly', text, url }); } catch (e) { if (e?.name === 'AbortError') return; }
+  kopieren(b, text + '\n' + url);
+}
+let anzahl = 1, alleCodes = false, letzter = '';
+for (const b of document.querySelectorAll('[data-a]')) b.onclick = () => { anzahl = +b.dataset.a; for (const x of document.querySelectorAll('[data-a]')) x.setAttribute('aria-pressed', x === b); };
+$('cForm').onsubmit = async e => {
+  e.preventDefault(); $('cErr').textContent = '';
+  const fuer = $('cFuer').value.trim();
+  if (!$('bspInfo').hidden) { $('cErr').textContent = 'Das ist nur das Beispiel. Tippe oben auf „Zurück zu deinen Zahlen“.'; return; }
+  if (!fuer) { $('cErr').textContent = 'Bitte schreib dazu, für wen der Code ist.'; return $('cFuer').focus(); }
+  $('cOk').disabled = true;
+  try {
+    const d = await hole('/codes', { method: 'POST', body: JSON.stringify({ fuer, anzahl }) }), c = d.codes.find(x => x.code === d.neu);
+    $('cFuer').value = ''; zeige(d); if (c) neuerCode(c);
+  } catch (x) { $('cErr').textContent = x.status ? x.message : KEIN_NETZ; } finally { $('cOk').disabled = false; }
+};
+function neuerCode(c) {
+  letzter = c.code;
+  const k = h('button', { type: 'button', className: 'btn' }, 'Kopieren'), v = h('button', { type: 'button', className: 'btn blau' }, 'Verschicken');
+  k.onclick = () => kopieren(k, mitStrich(c.code)); v.onclick = () => verschicken(v, c);
+  $('cNeu').replaceChildren(h('span', { className: 'leise' }, 'Code für ', h('b', {}, c.fuer)), h('span', { className: 'code' }, mitStrich(c.code)), h('div', { className: 'zwei' }, k, v)); $('cNeu').hidden = false;
+}
+function codes() {
+  if (!$('bspInfo').hidden || !(D.codes || []).some(c => c.code === letzter && !c.gesperrt)) $('cNeu').hidden = true;
+  const l = D.codes || [], wer = new Map(D.konten.map(k => [k.id, k])), zeigen = alleCodes ? l : l.slice(0, 8);
+  const zeile = c => {
+    const test = c.code === 'TEST', da = (D.codenutzer || []).filter(n => n.code === c.code), alt = test ? D.konten.filter(k => k.code === 'TEST' && !da.some(n => n.konto === k.id)) : [], n = Math.max(c.benutzt, da.length) + alt.length, voll = !test && n >= c.anzahl;
+    const kop = h('button', { type: 'button', className: 'weg auf' }, 'Verschicken'); kop.onclick = () => verschicken(kop, c);
+    const leute = [...da.map(x => ({ k: wer.get(x.konto), t: x.seit })), ...alt.map(k => ({ k, t: 0 }))];
+    return h('div', { className: 'czeile' },
+      h('div', {}, h('b', {}, c.fuer), c.gesperrt ? h('span', { className: 'chip zu' }, 'gesperrt') : n ? h('span', { className: 'chip an' }, test ? `${n}× benutzt` : c.anzahl === 1 ? 'eingelöst' : `${n} von ${c.anzahl}`) : h('span', { className: 'chip' }, 'noch offen'),
+        h('div', { className: test ? 'leise' : 'code', style: test ? '' : 'font-size:14.5px;margin-top:4px;color:var(--sec)' }, test ? 'Der alte Code zum Testen, gilt für alle Konten' : mitStrich(c.code))),
+      h('div', { className: 'tun' }, !test && !voll && !c.gesperrt ? kop : null,
+        c.gesperrt ? sicher('Entsperren', c.fuer, () => hole('/codes', { method: 'PUT', body: JSON.stringify({ code: c.code, sperren: false }) }), 'auf') : sicher('Sperren', c.fuer, () => hole('/codes', { method: 'PUT', body: JSON.stringify({ code: c.code, sperren: true }) })),
+        !test && (c.gesperrt || !n) ? sicher('Löschen', c.fuer, () => hole('/codes?code=' + encodeURIComponent(c.code), { method: 'DELETE' })) : null),
+      leute.length ? h('ul', {}, leute.slice(0, 40).map(({ k, t }) => h('li', {}, k ? k.name + (k.admin ? ' (du)' : '') : 'Konto gerade erst angelegt', h('span', { className: 'leise' }, ` · ${[t ? 'seit ' + tagKurz(t) : '', k ? mehr(k.seiten, 'Blatt', 'Blätter') : '', k?.zuletzt ? 'zuletzt ' + tagKurz(k.zuletzt + 'T12:00:00') : ''].filter(Boolean).join(', ')}`), k?.zu ? h('span', { className: 'chip zu', style: 'margin-left:6px' }, 'Konto gesperrt') : null))) : null);
+  };
+  $('codes').replaceChildren(h('h3', { style: 'margin-bottom:4px' }, 'Deine Codes'), ...(l.length ? zeigen.map(zeile) : [h('p', { className: 'leise', style: 'margin:6px 0 0' }, 'Noch keine Codes. Erstelle links den ersten, zum Beispiel für eine Freundin. Hier siehst du dann, wer ihn eingelöst hat.')]),
+    ...(l.length > 8 && !alleCodes ? [h('button', { type: 'button', className: 'link', onclick: () => { alleCodes = true; codes(); } }, `Alle ${zahl(l.length)} anzeigen`)] : []));
+}
+// ---------- Konten ----------
 function konten() {
   const k = D.konten.slice().sort((a, b) => b.seit - a.seit), w = Date.now() - 7 * 864e5;
   $('kZahlen').replaceChildren(kachel('Konten', zahl(k.length), `${zahl(k.filter(x => x.seit > w).length)} neu in 7 Tagen`), kachel('Gratis-Blatt benutzt', zahl(k.filter(x => x.probe).length), 'Konten ohne Abo'),
     kachel('Bewertung', D.sterne.n ? '★ ' + D.sterne.schnitt.toLocaleString('de-DE', { minimumFractionDigits: 1 }) : '–', D.sterne.n ? `aus ${mehr(D.sterne.n, 'Bewertung', 'Bewertungen')}, ${mehr(D.sterne.nutzer, 'Nutzer', 'Nutzer')}` : 'noch keine'));
-  const l = alleKonten ? k : k.slice(0, 10);
-  $('konten').replaceChildren(k.length ? h('table', { className: 'tab' }, h('thead', {}, h('tr', {}, ['Name', 'Dabei seit', 'Anmeldung', 'Abo', 'Gratis-Blatt'].map(t => h('th', { className: t === 'Anmeldung' ? 'breit' : '' }, t)))),
-    h('tbody', {}, l.map(x => h('tr', {}, h('td', {}, x.name, x.admin ? ' (du)' : ''), h('td', { style: 'white-space:nowrap' }, x.seit ? new Date(x.seit).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '–'), h('td', { className: 'breit' }, { google: 'Google', apple: 'Apple' }[x.art] || 'Passwort'), h('td', {}, x.abo ? h('span', { className: 'chip an' }, x.wie === 'code' ? 'mit Code' : 'bezahlt') : '–'), h('td', {}, x.probe ? 'benutzt' : 'offen'))))) : h('p', { className: 'leise', style: 'margin:0' }, 'Noch keine Konten.'),
+  const l = alleKonten ? k : k.slice(0, 10), abo = x => x.zu ? h('span', { className: 'chip zu' }, 'gesperrt') : x.admin || !x.abo ? '–' : h('span', { className: 'chip an' }, x.wie === 'gratis' ? 'Gratis-Code' : x.wie === 'code' ? 'Test-Code' : 'bezahlt');
+  const kopf = [['Name'], ['Dabei seit', 'breit'], ['Anmeldung', 'breit'], ['Abo'], ['Blätter mit KI'], ['']];
+  $('konten').replaceChildren(k.length ? h('table', { className: 'tab' }, h('thead', {}, h('tr', {}, kopf.map(([t, c]) => h('th', { className: c || '' }, t)))),
+    h('tbody', {}, l.map(x => h('tr', {}, h('td', {}, x.name, x.admin ? ' (du)' : ''), h('td', { className: 'breit', style: 'white-space:nowrap' }, x.seit ? new Date(x.seit).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '–'), h('td', { className: 'breit' }, { google: 'Google', apple: 'Apple' }[x.art] || 'Passwort'), h('td', {}, abo(x)), h('td', {}, x.seiten ? zahl(x.seiten) : x.probe ? '1 gratis' : '–'),
+      h('td', { className: 'r', style: 'width:1%' }, x.admin ? null : x.zu ? sicher('Entsperren', x.name, () => hole('/konto', { method: 'PUT', body: JSON.stringify({ id: x.id, sperren: false }) }), 'auf') : sicher('Sperren', x.name, () => hole('/konto', { method: 'PUT', body: JSON.stringify({ id: x.id, sperren: true }) }))))))) : h('p', { className: 'leise', style: 'margin:0' }, 'Noch keine Konten.'),
     ...(k.length > 10 && !alleKonten ? [h('button', { type: 'button', className: 'link', onclick: () => { alleKonten = true; konten(); } }, `Alle ${zahl(k.length)} anzeigen`)] : []));
+  $('konten').append(h('p', { className: 'leise', style: 'margin:10px 0 0' }, 'Ein gesperrtes Konto kann sich nicht mehr anmelden und die KI nicht benutzen. Text in Handschrift geht auch ohne Konto.'));
 }
 function fehler() {
   $('fehler').replaceChildren(...(D.fehler.length ? [h('p', { className: 'leise', style: 'margin:0 0 6px' }, 'Hier melden sich Geräte, bei denen etwas nicht geklappt hat. Schick Claude ein Bild davon, dann kann es behoben werden.'), h('table', { className: 'tab' }, h('tbody', {}, D.fehler.map(f => h('tr', {}, h('td', { style: 'white-space:nowrap;width:1%;padding-right:14px' }, datum(f.tag, { day: '2-digit', month: '2-digit' })), h('td', {}, f.t), h('td', { className: 'r' }, f.n + '×')))))] : [h('p', { style: 'margin:0;display:flex;align-items:center' }, h('span', { className: 'punkt', style: 'background:#0aac23' }), 'Keine Fehler gemeldet.')]));
@@ -403,12 +496,15 @@ function beispiel() {
   for (const [i, v] of [3, 9, 16].entries()) for (let j = 0; j < v; j++) { const mm = monatPlus(m, i - 2), tg = `${mm}-${String(1 + (j * 5) % (mm === m ? Math.max(1, +t.slice(8)) : 28)).padStart(2, '0')}`; geld.push({ id: 'b' + i + j, tag: tg, art: 'einnahme', was: 'Abo ' + namen[(i * 5 + j) % namen.length], cent: 499, gebuehr: 36, monatlich: 0 }); }
   geld.push({ id: 'c', tag: monatPlus(m, -2) + '-01', art: 'ausgabe', was: 'Cloudflare', cent: 450, gebuehr: 0, monatlich: 1 }, { id: 'd', tag: monatPlus(m, -2) + '-03', art: 'ausgabe', was: 'Internetadresse (1 Jahr)', cent: 1200, gebuehr: 0, monatlich: 0 });
   geld.sort((a, b) => a.tag < b.tag ? 1 : -1);
-  namen.forEach((n, i) => konten.push({ name: n, art: i % 3 ? 'google' : 'passwort', seit: Date.now() - i * 2.6 * 864e5, abo: i % 3 === 1 ? 1 : 0, wie: i === 4 ? 'code' : 'stripe', probe: i % 4 !== 3 }));
-  return { jetzt: Date.now(), tag: t, utc: t, alt: '', tage: rows, monate: [], ueber: [{ m, n: 21000 }], geld, konten, fehler: [], sterne: { n: 87, nutzer: 412, schnitt: 4.7 }, gratis: 10000, qwenBis: 8500, euroJe1000: .0099 };
+  const C1 = 'K7MPW3QZT9RX', C2 = 'B4HNY8DFUA6E', C3 = 'V2JRK5CSGM7W', T = Date.now(), gc = { 1: C1, 4: C2, 7: C2, 10: C3 };
+  namen.forEach((n, i) => konten.push({ id: 'b' + i, name: n, art: i % 3 ? 'google' : 'passwort', seit: T - i * 2.6 * 864e5, abo: i % 3 === 1 && i !== 10, wie: gc[i] ? 'gratis' : 'stripe', code: gc[i] || '', probe: i % 4 !== 3, zu: i === 11, seiten: i % 3 === 1 ? zuf(4, 60) : 0, zuletzt: i % 3 === 1 ? tagVor(t, zuf(0, 5)) : '' }));
+  const codes = [{ code: 'E6TQX9WMB3PH', fuer: 'Jana', seit: T, anzahl: 1, benutzt: 0, gesperrt: 0 }, { code: C1, fuer: 'Ben', seit: T - 3 * 864e5, anzahl: 1, benutzt: 1, gesperrt: 0 }, { code: C2, fuer: 'Klasse 12b', seit: T - 9 * 864e5, anzahl: 30, benutzt: 2, gesperrt: 0 }, { code: C3, fuer: 'Ali', seit: T - 20 * 864e5, anzahl: 1, benutzt: 1, gesperrt: T - 864e5 }];
+  const codenutzer = Object.entries(gc).map(([i, code]) => ({ konto: 'b' + i, code, seit: T - i * 1.7 * 864e5 }));
+  return { jetzt: Date.now(), tag: t, utc: t, alt: '', tage: rows, monate: [], ueber: [{ m, n: 21000 }], geld, konten, codes, codenutzer, fehler: [], sterne: { n: 87, nutzer: 412, schnitt: 4.7 }, gratis: 10000, qwenBis: 8500, euroJe1000: .0099 };
 }
 $('bspZu').onclick = () => { monat = ''; zeige(echt); };
 $('neu').onclick = () => { if (!$('bspInfo').hidden) { monat = ''; $('bspInfo').hidden = true; } laden(); };
-document.addEventListener('visibilitychange', () => { if (!document.hidden && echt && $('bspInfo').hidden && $('geldForm').hidden && Date.now() - echt.jetzt > 300000) laden(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && echt && $('bspInfo').hidden && $('geldForm').hidden && !$('cFuer').value && Date.now() - echt.jetzt > 300000) laden(); });
 laden();
 </script>
 </body>

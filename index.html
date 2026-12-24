@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://appleid.cdn-apple.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com; font-src 'self' data:; connect-src 'self' blob: data: https://schriftly-ki.schriftly.workers.dev https://accounts.google.com https://appleid.apple.com; frame-src https://accounts.google.com https://appleid.apple.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Schriftly Test</title>
 <meta name="claude:search" content="Website eines kostenlosen Handschrift-Generators: getippten Text in Handschrift umwandeln und als radierbare GoodNotes-Datei, als PDF für Notes Plus, Notability und andere Notiz-Apps oder als Bild speichern. Mit Startseite, eingebautem Generator, Anleitung für GoodNotes, eigener Handschrift zum Aufnehmen, häufigen Fragen sowie Impressum und Datenschutz zum Ausfüllen. Hell und ruhig wie eine iPad-App, mit echten Heftseiten als Bildern. Ähnlich wie Text-zu-Handschrift-Konverter.">
@@ -22,7 +23,9 @@
 <meta name="theme-color" content="#fff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
 <script>try{var t=localStorage.getItem("schriftlytest.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--grp:light-dark(#fff,#1c1c1e);--sep:light-dark(#d8d8dd,#38383a);--ink:light-dark(#000,#fff);--sec:light-dark(#6c6c70,#98989f);--acc:light-dark(#007aff,#0a84ff);--desk:light-dark(#dddddd,#2c2c2e);--fill:light-dark(#e9e9ee,#2c2c2e)}
+:root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#000);--grp:light-dark(#fff,#1c1c1e);--sep:light-dark(#dcd8cf,#38383a);--ink:light-dark(#15171c,#fff);--sec:light-dark(#66635c,#9b9ba2);--acc:light-dark(#2a48c9,#5b7cff);--desk:light-dark(#dedad1,#2c2c2e);--fill:light-dark(#ebe8e1,#2c2c2e)}
+/* Ältere iPads (vor iPadOS 17.5) kennen light-dark() nicht: dort dieselben Farben auf dem alten Weg */
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#f6f4ef;--grp:#fff;--sep:#dcd8cf;--ink:#15171c;--sec:#66635c;--acc:#2a48c9;--desk:#dedad1;--fill:#ebe8e1}@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--grp:#1c1c1e;--sep:#38383a;--ink:#fff;--sec:#9b9ba2;--acc:#5b7cff;--desk:#2c2c2e;--fill:#2c2c2e}}:root[data-theme=dark]{--bg:#000;--grp:#1c1c1e;--sep:#38383a;--ink:#fff;--sec:#9b9ba2;--acc:#5b7cff;--desk:#2c2c2e;--fill:#2c2c2e}#nav,.toast,.veil{background:var(--grp)}.veil{background:rgba(0,0,0,.5)}.sheet{--bg:inherit}}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:64px;scroll-behavior:smooth}
@@ -187,7 +190,7 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 .gen{display:grid;grid-template-columns:clamp(340px,42%,460px) minmax(0,1fr);gap:0;max-width:1400px;margin:0 auto}
 @media(max-width:759px){.gen{grid-template-columns:minmax(0,1fr)}}
 .panel{padding:20px clamp(16px,2.4vw,28px) 40px;font-size:17px}
-@media(min-width:1000px){#generator{border:0;padding:14px 20px 56px}.gen{border-radius:20px;overflow:clip;box-shadow:0 0 0 1px var(--sep),0 12px 40px light-dark(rgba(0,0,0,.07),transparent);--pbg:light-dark(#f8f8fb,#0e0e10);background:var(--pbg)}}
+@media(min-width:1000px){#generator{border:0;padding:14px 20px 56px}.gen{border-radius:20px;overflow:clip;box-shadow:0 0 0 1px var(--sep),0 12px 40px light-dark(rgba(0,0,0,.07),transparent);--pbg:light-dark(#fbfaf7,#0e0e10);background:var(--pbg)}}
 .tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--fill);border-radius:12px;padding:3px;gap:3px;position:sticky;top:66px;z-index:3;box-shadow:0 0 0 10px var(--pbg,var(--bg))}
 .tabs button{border:0;background:none;border-radius:9px;min-height:48px;font-size:16px;font-weight:600;color:var(--sec);padding:0 4px;line-height:1.15}
 .tabs button[aria-selected=true]{background:var(--grp);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -198,17 +201,18 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 .grp{background:var(--grp);border-radius:14px;overflow:hidden}
 textarea{display:block;width:100%;min-height:300px;border:0;background:transparent;padding:16px 18px;resize:vertical;font-size:18px;line-height:1.5;outline:none}
 .row2{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
-.fmtbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.fmtbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .fmtbar .gbtn{display:inline-flex;align-items:center;gap:8px;min-height:50px;padding:0 18px;border-radius:12px;font-size:17px;font-weight:750;color:var(--ink);background:var(--fill);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 22%,transparent)}
 .fmtbar .gbtn u{text-decoration-thickness:2.5px;text-underline-offset:4px}
 .fmtbar .gbtn svg{flex:none}
 .fmtbar .gbtn:active{transform:scale(.97)}
 .fmtbar .gbtn{flex:1 1 auto;justify-content:center}
+.fmtbar .gbtn{padding:0 6px;font-size:clamp(14px,4vw,17px)}#hBtn{font-weight:800}
 #tab-text>.row2{display:flex;gap:10px;flex-wrap:wrap}
 #tab-text>.row2 .gbtn{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 18px;border-radius:12px;font-size:17px;font-weight:700;color:var(--ink);background:var(--fill);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 22%,transparent)}
 #tab-text>.row2 .gbtn:active{transform:scale(.97)}
 @media(min-width:760px){#txt{min-height:0;height:clamp(300px,calc(100vh - 480px),560px)}}
-@media(min-width:760px) and (max-width:1100px){.fmtbar .gbtn,#tab-text>.row2 .gbtn{padding:0 12px;font-size:16px}}
+@media(min-width:760px) and (max-width:1100px){.fmtbar .gbtn{padding:0 8px;font-size:15px}#tab-text>.row2 .gbtn{padding:0 12px;font-size:16px}}
 #desk>#sheetWrap{margin:0 auto;align-self:flex-start}
 .gbtn[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--acc);color:var(--acc)}
 .gbtn{border:0;background:var(--fill);border-radius:10px;min-height:48px;padding:0 18px;font-size:16px;font-weight:500}
@@ -290,6 +294,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .sl output{color:var(--sec);font-variant-numeric:tabular-nums}
 .sl input{width:100%;accent-color:var(--acc);height:44px;margin:0}
 .preview{position:sticky;top:56px;height:calc(100vh - 56px);display:flex;flex-direction:column;background:var(--desk);border-left:.5px solid var(--sep)}
+@media(min-width:760px) and (orientation:portrait){.preview{height:min(calc(100vh - 56px),calc(58vw*1.42 + 104px))}}
 @media(max-width:759px){.preview{border-left:0}}
 .pvbar{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--grp);border-bottom:.5px solid var(--sep)}
 .pvbar .nav{border:0;background:var(--fill);border-radius:10px;width:44px;height:44px;font-size:20px;line-height:1}
@@ -340,7 +345,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 #sheetWrap[hidden]{display:none}
 #wsLayer{position:absolute;inset:0;cursor:crosshair;-webkit-user-select:none;user-select:none}
 #wsLayer[hidden]{display:none}
-.wspot{position:absolute;background:rgba(0,122,255,.1);box-shadow:inset 0 0 0 1px rgba(0,122,255,.16);border-radius:4px;pointer-events:none}
+.wspot{position:absolute;background:rgba(42,72,201,.1);box-shadow:inset 0 0 0 1px rgba(42,72,201,.16);border-radius:4px;pointer-events:none}
 .autobox{background:var(--grp);border-radius:16px;padding:14px 16px 12px;margin:14px 0 6px;box-shadow:inset 0 0 0 1px var(--sep)}
 .autobox h4{margin:0 0 4px;font-size:18px}
 .autobox p{margin:0 0 10px;font-size:15px;color:var(--sec)}
@@ -359,10 +364,10 @@ details.autobox summary::after{content:'›';font-size:24px;color:var(--sec);tra
 details.autobox[open] summary::after{transform:rotate(90deg)}
 details.autobox summary h4{margin:0}
 details.autobox[open] summary{margin-bottom:8px}
-.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--sep);border-top-color:var(--acc,#0a84ff);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:4px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--sep);border-top-color:var(--acc,#5b7cff);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:4px}
 @keyframes spin{to{transform:rotate(360deg)}}
-.wf{position:absolute;border:1.5px dashed rgba(0,122,255,.5);border-radius:4px;cursor:move;touch-action:none}
-.wf.empty{background:rgba(0,122,255,.08)}
+.wf{position:absolute;border:1.5px dashed rgba(42,72,201,.5);border-radius:4px;cursor:move;touch-action:none}
+.wf.empty{background:rgba(42,72,201,.08)}
 .wf.pr{border:2px solid #f5a400;background:rgba(255,204,0,.24)}
 .wf.pr::before{content:"?";position:absolute;left:calc(100% + 3px);top:50%;margin-top:-10px;width:20px;height:20px;border-radius:50%;background:#ffcc00;color:#3a2c00;font:700 14px/20px system-ui,sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .wf.pr.sel::before{display:none}
@@ -371,7 +376,7 @@ details.autobox[open] summary{margin-bottom:8px}
 #wsPr span{flex:1}
 #wsPr .gbtn,.gelbb{background:#ffcc00!important;color:#3a2c00!important}
 b.gelb{background:#ffcc00;color:#3a2c00;padding:1px 7px;border-radius:7px}
-.wf.sel{border:2px solid var(--acc);background:rgba(0,122,255,.06)}
+.wf.sel{border:2px solid var(--acc);background:rgba(42,72,201,.06)}
 .wf-h{position:absolute;right:-18px;bottom:-18px;width:36px;height:36px;display:none;cursor:nwse-resize;touch-action:none}
 .wf-h::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--acc);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .wf.sel .wf-h{display:block}
@@ -472,7 +477,7 @@ b.gelb{background:#ffcc00;color:#3a2c00;padding:1px 7px;border-radius:7px}
 .morebtns{display:grid;gap:8px;margin-top:16px}.gen.leer .morebtns{display:none}
 #wsHint{margin:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom)*0);display:flex;align-items:center;justify-content:center;gap:10px;background:var(--grp);border-top:.5px solid var(--sep);font-size:15px;color:var(--sec);line-height:1.3}
 #wsHint[hidden]{display:none}
-#wsHint i{flex:none;width:26px;height:15px;border-radius:4px;background:rgba(0,122,255,.16);box-shadow:inset 0 0 0 1px rgba(0,122,255,.35)}
+#wsHint i{flex:none;width:26px;height:15px;border-radius:4px;background:rgba(42,72,201,.16);box-shadow:inset 0 0 0 1px rgba(42,72,201,.35)}
 #wsEdit{position:absolute;left:0;right:0;bottom:0;z-index:5;border-radius:18px 18px 0 0;border-top:0;box-shadow:0 -6px 24px rgba(0,0,0,.16);padding:14px 14px 12px}
 #wsEmpty{padding:30px 26px;border-radius:22px;width:100%}
 .gen.leer #desk>#wsEmpty{margin:24px auto auto}
@@ -520,8 +525,8 @@ b.gelb{background:#ffcc00;color:#3a2c00;padding:1px 7px;border-radius:7px}
 
       <div class="tabp" id="tab-text" role="tabpanel">
         <h3><label for="txt">Dein Text</label></h3>
-        <div class="fmtbar"><button class="gbtn" id="hBtn" type="button" title="Macht die Zeile, in der du gerade bist, zur Überschrift"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 4v16M15 4v16M5 12h10M19 9v11"/></svg><u>Überschrift</u></button><button class="gbtn" id="pBtn" type="button" title="Ab hier beginnt eine neue Seite"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 11v6M9 14h6"/></svg>Neue Seite</button></div>
-        <div class="grp"><textarea id="txt" spellcheck="true" placeholder="Text eintippen oder einfügen …"></textarea></div>
+        <div class="fmtbar"><button class="gbtn" id="hBtn" type="button" title="Macht die Zeile, in der du gerade bist, zur Überschrift. Noch einmal tippen: kleinere Überschrift">Überschrift</button><button class="gbtn" id="uBtn" type="button" title="Unterstreicht den markierten Text oder das Wort, in dem du gerade bist"><u>Unterstreichen</u></button><button class="gbtn" id="pBtn" type="button" title="Ab hier beginnt eine neue Seite">Neue Seite</button></div>
+        <div class="grp"><textarea id="txt" spellcheck="true" placeholder="Text eintippen oder einfügen, auch aus ChatGPT …"></textarea></div>
         <div class="row2"><button class="gbtn" id="paste" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/></svg>Einfügen</button><button class="gbtn" id="clear" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Leeren</button></div>
       </div>
 
@@ -716,6 +721,7 @@ b.gelb{background:#ffcc00;color:#3a2c00;padding:1px 7px;border-radius:7px}
   <div class="wrap" style="max-width:820px">
     <h2 class="big" style="margin-bottom:24px">Häufige Fragen</h2>
     <details><summary>Kann ich die Schrift wegradieren?</summary><p>Ja, in GoodNotes jede Schrift: alle Handschriften, die Schreibschriften, deine eigene Schrift und die Antworten auf dem Arbeitsblatt. Es sind echte Stiftstriche, du kannst sie also radieren, mit dem Lasso verschieben und umfärben. Nur das Papier oder das Arbeitsblatt darunter bleibt stehen. Beim PDF hängt es von deiner App ab.</p></details>
+    <details><summary>Wie mache ich schöne Lernzettel?</summary><p><b>Aus ChatGPT:</b> Kopiere die Antwort und füge sie ein. Überschriften, Listen, Tabellen und Formeln erscheinen dann sauber in Handschrift.<br><b>Selbst geschrieben:</b> Tippe in eine Zeile und dann auf „Überschrift“ (zweimal für eine kleinere). „Unterstreichen“ gilt für das Wort, in dem du gerade bist, oder für den markierten Text. Mit <b>-</b> oder <b>1.</b> am Anfang wird eine Zeile zur Liste, mit <b>&gt;</b> kommt sie in einen Merkkasten.</p></details>
     <details><summary>Kostet Schriftly etwas?</summary><p>Text in Handschrift ist kostenlos, ohne Konto und ohne Wasserzeichen. Bei den Arbeitsblättern ist das erste gratis, dafür brauchst du ein Konto. Weitere gibt es bald im Abo für 4,99 € im Monat.</p></details>
     <details><summary>Wird mein Text irgendwo hochgeladen?</summary><p>Dein Text nicht: Die Handschrift entsteht komplett in deinem Browser. Zwei Ausnahmen: Lässt du die KI ein Arbeitsblatt ausfüllen, geht ein Bild des Arbeitsblatts an sie. Und wenn du dich anmeldest, wird deine eigene Handschrift in deinem Konto gespeichert.</p></details>
     <details><summary>Wie öffne ich die Datei in GoodNotes?</summary><p>Nach dem Export im Teilen-Menü GoodNotes wählen. Am Computer gespeichert? Dann die Datei aufs iPad schicken (AirDrop, iCloud Drive) und in der Dateien-App antippen. In GoodNotes geht auch: + → Importieren.</p></details>
@@ -762,7 +768,7 @@ b.gelb{background:#ffcc00;color:#3a2c00;padding:1px 7px;border-radius:7px}
     <h3>Kurz gesagt</h3>
     <p>Schriftly wandelt deine Texte in deinem Browser um, sie werden nicht an uns oder Dritte übertragen. Es gibt keine Werbung, und Schriftly selbst setzt keine Cookies. Übertragen wird nur etwas, wenn du dich anmeldest (deine eigene Handschrift), die KI ein Arbeitsblatt ausfüllen lässt (ein Bild des Blatts) oder etwas speicherst und bewertest (die Sterne). Außerdem zählen wir anonym, wie oft die Seite benutzt wird. Einzelheiten stehen unten.</p>
     <h3>Konto (freiwillig, für Arbeitsblätter nötig)</h3>
-    <p>Wer ein Konto anlegt, speichert damit seine eigene Handschrift, um sie auf mehreren Geräten zu nutzen. Gespeichert werden der Benutzername, das Passwort nur als verschlüsselter Prüfwert (PBKDF2), die eigene Handschrift und eine Sitzungskennung (90 Tage). Bei Anmeldung mit Google oder Apple erhalten wir von dort eine Kennung, den Vornamen und, falls freigegeben, die E-Mail-Adresse. Öffnest du das Anmelde-Fenster, lädt dein Browser den Google-Knopf direkt von Google; dabei erhält Google deine IP-Adresse und kann Cookies setzen. Die Daten liegen bei Cloudflare, Inc. (Cloudflare Workers und KV-Speicher); der Speicherort kann dabei auch außerhalb der EU liegen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO. Die Betreiberin sieht in einer Übersicht den Namen des Kontos, wann es angelegt wurde und ob es ein Abo hat. Mit „Konto löschen“ werden alle Daten sofort gelöscht.</p>
+    <p>Wer ein Konto anlegt, speichert damit seine eigene Handschrift, um sie auf mehreren Geräten zu nutzen. Gespeichert werden der Benutzername, das Passwort nur als verschlüsselter Prüfwert (PBKDF2), die eigene Handschrift und eine Sitzungskennung (90 Tage). Bei Anmeldung mit Google oder Apple erhalten wir von dort eine Kennung, den Vornamen und, falls freigegeben, die E-Mail-Adresse. Öffnest du das Anmelde-Fenster, lädt dein Browser den Google-Knopf direkt von Google; dabei erhält Google deine IP-Adresse und kann Cookies setzen. Die Daten liegen bei Cloudflare, Inc. (Cloudflare Workers und KV-Speicher); der Speicherort kann dabei auch außerhalb der EU liegen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO. Die Betreiberin sieht in einer Übersicht den Namen des Kontos, wann es angelegt wurde und ob es ein Abo hat. Mit „Konto löschen“ werden alle Daten sofort gelöscht. Damit niemand Passwörter oder Codes durchprobiert, zählen wir Anmeldeversuche je Konto und Internetanschluss unter einem verschlüsselten Prüfwert, der spätestens bei der ersten Zählung am nächsten Tag gelöscht wird. Löst du einen Gratis-Code ein, wird gespeichert, welches Konto ihn wann benutzt hat. Je Konto zählen wir außerdem, wie viele Arbeitsblatt-Seiten die KI ausgefüllt hat und an welchem Tag zuletzt. So können wir Missbrauch erkennen und Konten sperren. Löschst du dein Konto, wird auch das gelöscht.</p>
     <h3>KI-Ausfüllhilfe (freiwillig)</h3>
     <p>Tippst du auf „Jetzt ausfüllen“ (oder auf ✨ bei einer Antwort), schickt dein Browser ein verkleinertes Bild der Arbeitsblatt-Seite, bei PDFs auch deren gedruckten Text, und deinen Wunsch an die KI an einen Dienst bei Cloudflare, Inc. (Cloudflare Workers). Dort beantworten zwei KI-Modelle (Workers AI, zurzeit Qwen und Gemma) die Aufgaben; an andere KI-Anbieter gehen Bild und Text nicht. Das Ergebnis geht an deinen Browser zurück. Schriftly speichert Bild und Text nicht. Cloudflare verwendet die Inhalte nach eigener Angabe nicht zum Trainieren von KI-Modellen. Schick trotzdem keine Blätter mit vertraulichen Angaben. Damit niemand den Dienst überlastet, wird je Konto ein Tageszähler geführt, beim Gratis-Blatt zusätzlich je Internetanschluss unter einem verschlüsselten Prüfwert der IP-Adresse. Beide werden bei der ersten Zählung am nächsten Tag gelöscht. Gezählt wird auch, wie viele Seiten und Antworten die KI insgesamt ausfüllt. In deinem Konto steht außerdem, ob du ein Abo hast und ob dein Gratis-Blatt verbraucht ist. Deinen Namen trägt dein Browser selbst ein; er wird nicht übertragen (außer du schreibst ihn in den Wunsch). Rechtsgrundlage ist deine Einwilligung durch das Antippen (Art. 6 Abs. 1 lit. a DSGVO). Cloudflare kann Daten auch in den USA verarbeiten.</p>
     <h3>Statistik ohne Cookies</h3>
@@ -806,7 +812,7 @@ footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900p
 <style>
 .veil{position:fixed;inset:0;background:light-dark(rgba(0,0,0,.4),rgba(0,0,0,.66));-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
 .veil.open{display:flex}
-.sheet{--bg:light-dark(#f2f2f7,#1c1c1e);--grp:light-dark(#fff,#2c2c2e);--sep:light-dark(#d8d8dd,#48484a);background:var(--bg);border-radius:20px;width:min(520px,100%);max-height:100%;overflow:auto;padding:0 0 18px;box-shadow:0 10px 40px rgba(0,0,0,.3);font-size:16px}
+.sheet{--bg:light-dark(#f6f4ef,#1c1c1e);--grp:light-dark(#fff,#2c2c2e);--sep:light-dark(#dcd8cf,#48484a);background:var(--bg);border-radius:20px;width:min(520px,100%);max-height:100%;overflow:auto;padding:0 0 18px;box-shadow:0 10px 40px rgba(0,0,0,.3);font-size:16px}
 .sheet header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 4px}
 .sheet header b{font-size:17px;font-weight:600}
 .sheet h2{font-size:13px;font-weight:400;color:var(--sec);margin:6px 16px 6px}
@@ -948,7 +954,7 @@ footer .links button{border:0;background:none;padding:0;font:inherit;color:var(-
   </div>
 </div>
 
-<script src="app.js?v=60"></script>
+<script src="app.js?v=61"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

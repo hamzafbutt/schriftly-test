@@ -1,6 +1,6 @@
 import { bewertung, Bewertungen } from './bewertung.js';
-import { konto, nutzer, probeWeg } from './konto.js';
-import { Statistik, stat, meldung, admin, AUSLASTUNG } from './statistik.js';
+import { konto, nutzer, probeWeg, GESPERRT } from './konto.js';
+import { Statistik, stat, fest, meldung, admin, AUSLASTUNG } from './statistik.js';
 import { blatt } from './blatt.js';
 export { Bewertungen, Statistik };
 // Schriftly-KI: Dienst der Testseite (Cloudflare Worker).
@@ -30,6 +30,7 @@ export default {
 
     const wer = await nutzer(req, env);
     if (!wer) return nein('Bitte melde dich an.', 401);
+    if (wer.gesperrt) return nein(GESPERRT, 403);
     let b;
     try { b = await req.json(); } catch { return nein('Ungültige Anfrage.'); }
     if (typeof b.bild !== 'string' || !b.bild.startsWith('data:image/jpeg;base64,') || b.bild.length > 2_500_000) return nein('Das Bild fehlt oder ist zu groß.');
@@ -37,7 +38,7 @@ export default {
     const was = b.extra === true ? 'seiten' : 'neu';
     if (!b.stellen.length && was === 'neu') return json({ antworten: {} });
     const f = { konto: wer.name, ip: req.headers.get('CF-Connecting-IP') || '?', was, abo: wer.abo };
-    const d = await st.darf({ ...f, probe: wer.probe });
+    const d = await st.darf({ ...f, probe: wer.probe, test: origin !== SEITE }); // Tests auf dem eigenen Rechner: getrennt gezählt und eng begrenzt
     if (d.fehler) return nein(d.fehler, d.status);
     // Ist die Gratis-Menge des Tages fast leer, füllt nur noch die sehr sparsame KI aus
     const opt = { sparsam: d.neuronen >= (+env.QWEN_BIS || 8500) };
@@ -47,6 +48,7 @@ export default {
         spaeter(st.fertig({ ...f, ok: true, ki: r.ki, neuronen: r.neuronen, stellen: n, gelb: r.pruefen.length }));
         // Gratis-Blatt nur verbrauchen, wenn wirklich etwas ausgefüllt wurde
         const weg = !wer.abo && was === 'seiten' && n > 0;
+        if (was === 'seiten' && n > 0) spaeter(fest(env).benutzt(wer.name));
         if (weg) { await probeWeg(env, wer.name).catch(() => { }); spaeter(st.zaehl({ probe: 1 })); }
         return { antworten: r.antworten, extra: r.extra, pruefen: r.pruefen, selbst: r.selbst, ki: r.ki, ...(weg ? { probe: true } : {}) };
       } catch (e) {

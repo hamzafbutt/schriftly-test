@@ -38,10 +38,6 @@ const FONTS = [
   { id: 'schreib', name: 'Anna', desc: 'Schreibschrift', join: true, scale: 0.85 },
 ];
 const INKS = ['#1f3a9e', '#14161f', '#0b63d6', '#6b2a8c', '#c0262d', '#ffffff'];
-// Textmarker (==Wort==): breiter, durchscheinender Strich unter der Schrift. Überschriften: [Name, auf hellem Papier, auf dunklem Papier]
-const MARKER = { gelb: ['Gelb', '#ffd60a'], rosa: ['Rosa', '#ff6fb0'], gruen: ['Grün', '#58d668'], blau: ['Hellblau', '#4fb8ff'], orange: ['Orange', '#ff9a2e'] }, MARKER_A = 0.45;
-const KOPF = { tinte: ['wie die Tinte'], blau: ['Blau', '#0b63d6', '#82b8ff'], rot: ['Rot', '#c0262d', '#ff8f8a'], gruen: ['Grün', '#1b7d3c', '#83dd9a'], lila: ['Lila', '#6b2a8c', '#d0a5f2'], orange: ['Orange', '#c8590a', '#ffb170'] };
-const kopfFarbe = o => KOPF[o.kopf]?.[PAPER_COLORS[o.pcolor]?.dark ? 2 : 1] || '';
 const INK_NAMES = ['Königsblau', 'Schwarz', 'Blau', 'Lila', 'Rot', 'Weiß'];
 
 // GoodNotes-Papier (A4): Maße in Punkten ab der linken oberen Ecke, Linien als 0,5-pt-Balken.
@@ -78,7 +74,7 @@ const SAMPLE = `# Die Französische Revolution
 
 ## Verlauf
 1. 5. Mai 1789: Die Generalstände treten zusammen.
-2. 14. Juli 1789: ==Sturm auf die Bastille==
+2. 14. Juli 1789: _Sturm auf die Bastille_
 3. 26. August 1789: Erklärung der Menschen- und Bürgerrechte
 4. 21. Januar 1793: Ludwig XVI. wird hingerichtet.
 5. 9. November 1799: Napoleon übernimmt die Macht.
@@ -86,8 +82,8 @@ const SAMPLE = `# Die Französische Revolution
 ## Folgen
 Die Ständegesellschaft endet. Die Revolution wird zum Vorbild für viele spätere Verfassungen in Europa.
 
-> Merke: ==Freiheit, Gleichheit, Brüderlichkeit== waren die wichtigsten Ziele der Revolution.`;
-const DEF = { mode: 'text', format: 'a4', quer: false, font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, nat: 40, space: 100, pen: 0.45, ink: INKS[0], kopf: 'tinte', marker: 'gelb', seed: 7, text: SAMPLE, annot: true, withPaper: true };
+> Merke: _Freiheit, Gleichheit, Brüderlichkeit_ waren die wichtigsten Ziele der Revolution.`;
+const DEF = { mode: 'text', format: 'a4', quer: false, font: 'r_a', paper: 'schmal', pcolor: 'weiss', gap: 8, size: 42, mess: 30, nat: 40, space: 100, pen: 0.45, ink: INKS[0], seed: 7, text: SAMPLE, annot: true, withPaper: true };
 
 // ---------- Speicher (darf fehlen) ----------
 const store = {
@@ -95,11 +91,14 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
 };
 const S = Object.assign({}, DEF, store.get('schriftlytest.v2') || {});
-if (S.text === SAMPLE_ALT || S.text === SAMPLE.replace(/==/g, '_')) S.text = SAMPLE; // früherer Beispieltext, nie geändert
+if ('marker' in S) { // Textmarker und Farben gab es am 24.12.2026 nur kurz: Zeichen wieder aus dem Text nehmen
+  if (S.text.replace(/==/g, '_') === SAMPLE) S.text = SAMPLE;
+  S.text = S.text.replace(/(^|[^\p{L}\d=])==(?=[^\s=])(.*?[^\s=])==(?![\p{L}\d=])/gu, '$1$2');
+  delete S.marker; delete S.kopf; delete S.markerInfo;
+}
+if (S.text === SAMPLE_ALT) S.text = SAMPLE; // früherer Beispieltext, nie geändert
 if (!PAPERS[S.paper]) S.paper = DEF.paper;
 if (!PAPER_COLORS[S.pcolor]) S.pcolor = DEF.pcolor;
-if (!Object.hasOwn(KOPF, S.kopf)) S.kopf = DEF.kopf;
-if (!Object.hasOwn(MARKER, S.marker)) S.marker = DEF.marker;
 if (!FORMATS[S.format]) S.format = DEF.format;
 useFormat(S.format, S.quer);
 let own = validOwn(store.get('schriftlytest.schrift')) || {};
@@ -298,18 +297,15 @@ function lineSpec(o) {
 
 // ---------- Layout ----------
 // _wichtig_ oder **wichtig** → Merker für „unterstreichen an/aus“. Lückenlinien (____) und Namen_mit_Strich bleiben, wie sie sind.
-const MARK = /(^|[^\p{L}\d=])==(?=[^\s=])(.*?[^\s=])==(?![\p{L}\d=])/gu; // ==Textmarker== (a==b bleibt, wie es ist)
-const auszeichnen = t => t.replace(/\*\*(\S|\S.*?\S)\*\*/g, '\x01$1\x02').replace(/__([^\s_]|[^\s_].*?[^\s_])__/g, '\x01$1\x02').replace(/(^|[^\p{L}\d_])_([^\s_]|[^\s_][^_]*[^\s_])_(?![\p{L}\d_])/gu, '$1\x01$2\x02')
-  .replace(MARK, '$1\x03$2\x04');
+const auszeichnen = t => t.replace(/\*\*(\S|\S.*?\S)\*\*/g, '\x01$1\x02').replace(/__([^\s_]|[^\s_].*?[^\s_])__/g, '\x01$1\x02').replace(/(^|[^\p{L}\d_])_([^\s_]|[^\s_][^_]*[^\s_])_(?![\p{L}\d_])/gu, '$1\x01$2\x02');
 // Ergebnis: Seiten, jede eine Liste von Buchstaben, jeder Buchstabe eine Liste von Strichen [[x,y],…] in mm.
-// Weicht ein Buchstabe von Tinte und Stift ab, steht es an seiner Liste: c = Farbe, w = Strichbreite in mm, a = Deckkraft (Textmarker, farbige Überschriften).
 function layout(o) {
   const rnd = mulberry(o.seed * 9973 + 1);
   const N = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.732;
   const m0 = o.mess / 100, font = FONTS.find(f => f.id === o.font), join = font?.join, real = font?.real || o.font === 'own';
   // „Natürlich“: Zeilen steigen leicht nach rechts, der linke Rand wandert ein wenig, und gegen Ende
   // wird die Schrift etwas unruhiger – wie bei jemandem, der länger schreibt.
-  const nat = (o.nat ?? 0) / 100, total = Math.max(1, (o.area ? normText(o.text) : normText(o.text).replace(MARK, '$1$2')).length);
+  const nat = (o.nat ?? 0) / 100, total = Math.max(1, normText(o.text).length);
   let m = m0, done = 0, pageLine = 0;
   // o.area: eigener Bereich (Feld auf einem Arbeitsblatt) mit { left, right, first, step, xh } in mm, ohne Seitenumbruch
   const A = o.area;
@@ -346,30 +342,19 @@ function layout(o) {
     box.y0 = null; box.x1 = 0;
   };
   // Überschrift (# …): etwas größer und von Hand unterstrichen
-  let hs = 1, ul = null, wurzel = null, farbe = '';
-  const leg = g => { if (farbe) g.c = farbe; pages[pages.length - 1].push(g); };
-  // Textmarker: ein Strich je Zeile, ganz unten auf der Seite, damit die Schrift darüber liegt. Eigener Zufall, damit sich der übrige Text nicht ändert
-  const rndM = mulberry(o.seed * 131 + 7); let marker = false, mk = null;
-  const flushMK = () => {
-    if (mk && mk.x1 > mk.x0) {
-      const w = Math.min(1.85 * xh * hs, 0.84 * step), mitte = (mk.x0 + mk.x1) / 2, a = Math.min(mk.x0 + 0.3 * w, mitte - 0.2), b = Math.max(mk.x1 - 0.3 * w, mitte + 0.2), j = () => (rndM() - 0.5) * 0.35 * (0.4 + m0), y = px => mk.y + slope * (px - mk.x0) - 0.56 * xh * hs + j();
-      const g = [[[a, y(a)], [mitte, y(mitte)], [b, y(b)]]]; g.c = (MARKER[o.marker] || MARKER.gelb)[1]; g.w = w; g.a = MARKER_A;
-      pages[pages.length - 1].unshift(g);
-    }
-    mk = null;
-  };
+  let hs = 1, ul = null, wurzel = null;
   // Strich über der Zahl unter einer Wurzel
-  const flushW = () => { if (wurzel && wurzel.x1) leg([[[wurzel.x0, wurzel.y], [(wurzel.x0 + wurzel.x1) / 2, wurzel.y - 0.02 * xh], [wurzel.x1, wurzel.y]]]); wurzel = null; };
+  const flushW = () => { if (wurzel && wurzel.x1) pages[pages.length - 1].push([[[wurzel.x0, wurzel.y], [(wurzel.x0 + wurzel.x1) / 2, wurzel.y - 0.02 * xh], [wurzel.x1, wurzel.y]]]); wurzel = null; };
   const flushUL = () => {
     if (!ul || !ul.end || ul.end - ul.x0 < 1) { ul = null; return; }
     const x = ul.end, y = ul.base + 0.32 * xh, pts = [], n = Math.max(4, Math.round((x - ul.x0) / 3));
     const tilt = N() * 0.004, ph = rnd() * 6.3;
     for (let i = 0; i <= n; i++) { const t = i / n, px = ul.x0 - 0.6 + t * (x - ul.x0 + 0.4); pts.push([px, y + tilt * (px - ul.x0) + Math.sin(t * 5 + ph) * 0.12 * (0.3 + m)]); }
-    leg([pts]);
+    pages[pages.length - 1].push([pts]);
     ul = null;
   };
-  const newLine = () => { flushUL(); flushMK(); line++; startLine(); };
-  const newPage = () => { flushUL(); flushMK(); if (pages[pages.length - 1].length) { pages.push([]); line = 0; base = first; startLine(); line = 0; fresh = true; } };
+  const newLine = () => { flushUL(); line++; startLine(); };
+  const newPage = () => { flushUL(); if (pages[pages.length - 1].length) { pages.push([]); line = 0; base = first; startLine(); line = 0; fresh = true; } };
   startLine();
 
   // Breite: die breiteste Variante, damit ein Wort sicher in die Zeile passt
@@ -379,7 +364,6 @@ function layout(o) {
   const place = (ch, wordDy, wordSlant, wordSize) => {
     const g = glyph(ch, o.font, rnd());
     if (!g) { x += 60 * k; return; }
-    if (marker && !mk) mk = { x0: x, x1: 0, y: base + slope * (x - left) };
     if (strich && !ul) ul = { x0: x, base: base + slope * (x - left) };
     const sc = k * hs * wordSize * (1 + N() * 0.03 * m * J);
     const rot = N() * (join ? 0.012 : 0.03) * m * J;
@@ -402,32 +386,29 @@ function layout(o) {
       if (pts.length <= 3 && Math.hypot(pts.at(-1)[0] - pts[0][0], pts.at(-1)[1] - pts[0][1]) < 0.07 * xh) { const [a, b] = pts[0], d = 0.035 * xh; return [[a - d, b - d], [a + d, b + d * 0.6]]; }
       return pts;
     });
-    leg(strokes);
+    pages[pages.length - 1].push(strokes);
     used = true;
     x += g[0] * sc + (join ? 0 : N() * 0.035 * m * xh);
     if (ul) ul.end = x;
-    if (mk) mk.x1 = x;
     if (box) box.x1 = Math.max(box.x1, x);
     if (ch === '√') wurzel = { x0: x - 0.02 * xh, y: y0 - 1.7 * sc * 100, x1: 0 };
     else if (wurzel) { if (/[\p{L}\d.,²³]/u.test(ch)) wurzel.x1 = x; else flushW(); }
   };
 
-  const zeichen = wort => [...wort].filter(c => c > '\x04'); // ohne die Merker für „unterstreichen“ an (1) und aus (2), Textmarker an (3) und aus (4)
+  const zeichen = wort => [...wort].filter(c => c > '\x02'); // ohne die Merker für „unterstreichen“ an (1) und aus (2)
   const woerter = text => {
     for (const word of text.split(/ +/)) {
       if (!word) { x += spaceW; continue; }
       const zs = [...word], nur = zeichen(word), luft = i => /[.,:]/.test(zs[i]) && /\d/.test(zs[i - 1] || '') && /\d/.test(zs[i + 1] || '') ? 0.1 * xh * hs : 0;
       const w = nur.reduce((a, ch) => a + adv(ch), 0) + zs.reduce((a, _, i) => a + 2 * luft(i), 0);
       if (used && x + w > rechts) newLine();
-      done += word.replace(/[\x03\x04]/g, '').length + 1;
+      done += word.length + 1;
       m = m0 + nat * (0.12 + 0.35 * Math.min(1, done / total)) * Math.max(0.3, m0);
       const wordDy = N() * 0.07 * m * xh, wordSlant = N() * 0.025 * m, wordSize = 1 + N() * 0.025 * m;
       for (let i = 0; i < zs.length; i++) {
         const ch = zs[i];
         if (ch === '\x01') { strich = true; continue; }
         if (ch === '\x02') { flushUL(); strich = false; continue; }
-        if (ch === '\x03') { marker = true; continue; }
-        if (ch === '\x04') { flushMK(); marker = false; continue; }
         if (w > rechts - links && x + adv(ch) > rechts && used && !A?.ganz) newLine();
         x += luft(i);
         place(ch, wordDy, wordSlant, wordSize);
@@ -454,7 +435,7 @@ function layout(o) {
     rows.forEach((r, i) => {
       if (line > von && first + (line + hoehe[i] - 1) * step > bottom) { senkrecht(line - 1); pages.push([]); line = von = 0; }
       const start = line; let ende = line;
-      for (let c = 0; c < n; c++) { links = X[c] + pad; rechts = X[c + 1] - pad * 0.6; line = start; startLine(); woerter(r[c] || ''); flushUL(); flushMK(); strich = marker = false; ende = Math.max(ende, line); }
+      for (let c = 0; c < n; c++) { links = X[c] + pad; rechts = X[c + 1] - pad * 0.6; line = start; startLine(); woerter(r[c] || ''); flushUL(); strich = false; ende = Math.max(ende, line); }
       if (i < rows.length - 1 && (!i || mehrzeilig)) { const y = first + ende * step + 0.16 * step; pages[pages.length - 1].push([linie(left - 0.5, y + N() * 0.15, X[n], y + N() * 0.15)]); }
       line = ende + 1;
     });
@@ -486,7 +467,7 @@ function layout(o) {
     const kopf = para.match(/^\s*(#+)\s*/), rand = links;
     if (kopf) { para = para.slice(kopf[0].length).replace(/[*_]{2}/g, ''); hs = [1.22, 1.1, 1][Math.min(3, kopf[1].length) - 1]; }
     para = auszeichnen(para);
-    strich = !!kopf; farbe = kopf ? kopfFarbe(o) : '';
+    strich = !!kopf;
     // Aufzählung: Der Text steht in allen Zeilen unter dem Text, nicht unter dem Strich oder der Nummer
     const li = !kopf && para.match(/^(\s*)([-•*+]|\d{1,3}[.)]|[a-zA-Z]\)) +(?:\[([ xX]?)\] )?(?=\S)/);
     if (li) {
@@ -496,7 +477,7 @@ function layout(o) {
     }
     woerter(para);
     links = rand; newLine();
-    hs = 1; strich = marker = false; farbe = ''; voll = true;
+    hs = 1; strich = false; voll = true;
   }
   kastenEnde();
   while (pages.length > 1 && !pages[pages.length - 1].length) pages.pop();
@@ -526,16 +507,13 @@ function drawPaper(ctx, o, f, lines = true) {
 function drawInk(ctx, page, o, f) {
   ctx.strokeStyle = o.ink; ctx.lineWidth = o.pen * f; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   // In kleinen Stücken zeichnen: Safari auf dem iPad lässt einen riesigen Strich über die ganze Seite einfach weg (dann bleibt das alte Bild stehen)
-  let n = 0, art = '';
-  const raus = () => { if (n) ctx.stroke(); ctx.beginPath(); n = 0; };
+  let n = 0;
   ctx.beginPath();
   for (const g of page) {
-    const neu = g.c ? g.c + g.w : '';
-    if (neu !== art) { raus(); art = neu; ctx.strokeStyle = g.c || o.ink; ctx.lineWidth = (g.w || o.pen) * f; ctx.globalAlpha = g.a || 1; }
     for (const s of g) { trace(ctx, s, f); n += s.length; }
-    if (n > 1500) raus();
+    if (n > 1500) { ctx.stroke(); ctx.beginPath(); n = 0; }
   }
-  raus(); ctx.globalAlpha = 1;
+  if (n) ctx.stroke();
 }
 function renderPage(canvas, page, o, withPaper = true) {
   const f = canvas.width / PW, ctx = canvas.getContext('2d');
@@ -795,17 +773,6 @@ function inkList() {
   }
   $('inkPick').oninput = e => { S.ink = e.target.value; $('inks').querySelector('.custom i').style.background = S.ink; schedule(); };
   $('inkPick').onchange = () => inkList();
-  farbList();
-}
-// Farbe der Überschriften und des Textmarkers
-function farbList() {
-  const dunkel = PAPER_COLORS[S.pcolor]?.dark ? 2 : 1, punkte = (id, liste, feld, farbe) => {
-    $(id).innerHTML = Object.keys(liste).map(k => `<button type="button" class="sw" data-v="${k}" aria-pressed="${S[feld] === k}" aria-label="${liste[k][0]}" title="${liste[k][0]}"></button>`).join('');
-    $(id + 'N').textContent = (liste[S[feld]] || [''])[0];
-    for (const b of $(id).children) { b.style.background = farbe(b.dataset.v); b.onclick = () => { S[feld] = b.dataset.v; farbList(); schedule(); }; }
-  };
-  punkte('kopfs', KOPF, 'kopf', k => KOPF[k][dunkel] || S.ink); punkte('markers', MARKER, 'marker', k => MARKER[k][1]);
-  $('mBtn').style.setProperty('--mk', MARKER[S.marker][1]);
 }
 function showTab(id, noScroll) {
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === id);
@@ -879,9 +846,8 @@ function bind() {
     try { const t = aufraeumen(await navigator.clipboard.readText()); if (t) { textBefore(); $('txt').value = t; S.text = t; pageNo = 0; schedule(); snapNow('text'); } }
     catch { const pb = $('paste'), old = pb.innerHTML; $('txt').focus(); pb.textContent = 'Lange tippen → Einsetzen'; setTimeout(() => { pb.innerHTML = old; }, 3000); }
   };
-  keepFocus($('hBtn')); keepFocus($('uBtn')); keepFocus($('mBtn')); keepFocus($('pBtn'));
+  keepFocus($('hBtn')); keepFocus($('uBtn')); keepFocus($('pBtn'));
   $('uBtn').onclick = () => toggleUnderline($('txt'));
-  $('mBtn').onclick = () => { toggleUnderline($('txt'), '=='); if (!S.markerInfo) { S.markerInfo = true; toast('Die Farbe vom Textmarker wählst du unter „Schrift“.'); } };
   $('hBtn').onclick = () => toggleHeading($('txt'));
   $('pBtn').onclick = () => insertPageBreak($('txt'));
   headState($('txt'), $('hBtn'));
@@ -912,28 +878,26 @@ function toggleHeading(ta) {
   ta.focus(); ta.setSelectionRange(c, c);
   ta.dispatchEvent(new Event('input'));
 }
-// Unterstreichen (z = '_') und Textmarker (z = '=='): markierter Text oder das Wort am Cursor bekommt _Unterstriche_ bzw. ==Gleichzeichen== (nochmal tippen nimmt sie weg)
-function toggleUnderline(ta, z = '_') {
-  const v = ta.value, n = z.length; let a = ta.selectionStart, e = ta.selectionEnd;
+// Unterstreichen-Knopf: markierter Text oder das Wort am Cursor bekommt _Unterstriche_ (nochmal tippen nimmt sie weg)
+function toggleUnderline(ta) {
+  const v = ta.value; let a = ta.selectionStart, e = ta.selectionEnd;
   if (a === e) { // Cursor in oder direkt neben etwas Unterstrichenem: Strich wieder wegnehmen
-    const [zeile, bis] = lineAt(ta);
-    for (const m of v.slice(zeile, bis).matchAll(n > 1 ? /==(?=[^\s=])(.*?[^\s=])==/g : /_([^_]+)_/g)) {
-      const von = zeile + m.index, nach = von + m[0].length;
+    const [z, bis] = lineAt(ta);
+    for (const m of v.slice(z, bis).matchAll(/_([^_]+)_/g)) {
+      const von = z + m.index, nach = von + m[0].length;
       if (a < von || a > nach) continue;
       ta.value = v.slice(0, von) + m[1] + v.slice(nach);
-      const c = Math.min(Math.max(a - n, von), nach - 2 * n);
+      const c = Math.min(Math.max(a - 1, von), nach - 2);
       ta.focus(); ta.setSelectionRange(c, c);
       return ta.dispatchEvent(new Event('input'));
     }
   }
   if (a === e) { while (a > 0 && /[\p{L}\d-]/u.test(v[a - 1])) a--; while (e < v.length && /[\p{L}\d-]/u.test(v[e])) e++; }
   while (a < e && /\s/.test(v[a])) a++; while (e > a && /\s/.test(v[e - 1])) e--;
-  // Der Textmarker nimmt immer ganze Wörter
-  if (n > 1 && a !== e) { while (a > 0 && /[\p{L}\d]/u.test(v[a - 1]) && /[\p{L}\d]/u.test(v[a])) a--; while (e < v.length && /[\p{L}\d]/u.test(v[e]) && /[\p{L}\d]/u.test(v[e - 1])) e++; }
   const mitte = a === e; let neu, c;
-  if (a >= n && v.slice(a - n, a) === z && v.slice(e, e + n) === z) { neu = v.slice(a, e); a -= n; e += n; c = a + neu.length; }
-  else if (!mitte && (n > 1 ? /^==(?:(?!==).)+==$/ : /^_[^_\n]+_$/).test(v.slice(a, e))) { neu = v.slice(a + n, e - n); c = a + neu.length; }
-  else { neu = mitte ? z + z : v.slice(a, e).split('\n').map(satz => satz.replace(/^(\s*(?:#+ |[-•] |\d+[.)] |> )?)(.*?)(\s*)$/, (_, p, t, q) => t ? `${p}${z}${t.replaceAll(z, '')}${z}${q}` : p + q)).join('\n'); c = mitte ? a + n : a + neu.length; }
+  if (v[a - 1] === '_' && v[e] === '_') { neu = v.slice(a, e); a--; e++; c = a + neu.length; }
+  else if (!mitte && /^_[^_\n]+_$/.test(v.slice(a, e))) { neu = v.slice(a + 1, e - 1); c = a + neu.length; }
+  else { neu = mitte ? '__' : v.slice(a, e).split('\n').map(z => z.replace(/^(\s*(?:#+ |[-•] |\d+[.)] |> )?)(.*?)(\s*)$/, (_, p, t, q) => t ? `${p}_${t.replace(/_/g, '')}_${q}` : p + q)).join('\n'); c = mitte ? a + 1 : a + neu.length; }
   ta.value = v.slice(0, a) + neu + v.slice(e);
   ta.focus(); ta.setSelectionRange(c, c);
   ta.dispatchEvent(new Event('input'));
@@ -1063,7 +1027,7 @@ async function buildPdf(pages, o, opts) {
   const objs = ['', `<< /Title <${hex}> /Creator (Schriftly) /Producer (Schriftly) >>`, ''];
   const pageRefs = [];
   const wpt = n2(o.pen * PT), col = rgbStr(o.ink);
-  const stift = g => `${g.c ? rgbStr(g.c) : col} RG ${g.w ? n2(g.w * PT) : wpt} w 1 J 1 j ${g.a ? '/M' : '/N'} gs\n`, gs = `/ExtGState << /M << /CA ${MARKER_A} >> /N << /CA 1 >> >> `;
+  const inkHead = `${col} RG ${wpt} w 1 J 1 j\n`;
   for (const [pi, page] of pages.entries()) {
     const bg = opts.bg?.[pi];
     pageH = bg ? bg.h : PH;
@@ -1076,12 +1040,7 @@ async function buildPdf(pages, o, opts) {
       content = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q\n`;
     }
     const annots = [];
-    if (opts.ink === 'content') {
-      let art = null;
-      for (const g of page) { const neu = stift(g); if (neu !== art) { content += (art ? 'S\n' : '') + neu; art = neu; } content += g.map(pathOps).join(''); }
-      if (art) content += 'S\n';
-      res += gs;
-    }
+    if (opts.ink === 'content') content += inkHead + page.map(g => g.map(pathOps).join('')).join('') + 'S\n';
     const pageId = objs.length + 1;
     objs.push('');
     const contentId = objs.length + 1;
@@ -1090,13 +1049,13 @@ async function buildPdf(pages, o, opts) {
       for (const g of page) {
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
         for (const s of g) for (const [x, y] of s) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-        const pad = g.w || o.pen;
+        const pad = o.pen;
         const rect = [X(x0 - pad), Y(y1 + pad), X(x1 + pad), Y(y0 - pad)].join(' ');
         const apId = objs.length + 1;
-        objs.push({ dict: `/Type /XObject /Subtype /Form /BBox [${rect}] /Resources << ${gs}>>`, data: stift(g) + g.map(pathOps).join('') + 'S\n' });
+        objs.push({ dict: `/Type /XObject /Subtype /Form /BBox [${rect}] /Resources << >>`, data: inkHead + g.map(pathOps).join('') + 'S\n' });
         const ink = g.map(s => '[' + s.map(([x, y]) => `${X(x)} ${Y(y)}`).join(' ') + ']').join(' ');
         annots.push(objs.length + 1);
-        objs.push(`<< /Type /Annot /Subtype /Ink /Rect [${rect}] /InkList [${ink}] /C [${g.c ? rgbStr(g.c) : col}] /CA ${g.a || 1} /BS << /W ${g.w ? n2(g.w * PT) : wpt} /S /S >> /F 4 /P ${pageId} 0 R /T (Schriftly) /AP << /N ${apId} 0 R >> >>`);
+        objs.push(`<< /Type /Annot /Subtype /Ink /Rect [${rect}] /InkList [${ink}] /C [${col}] /CA 1 /BS << /W ${wpt} /S /S >> /F 4 /P ${pageId} 0 R /T (Schriftly) /AP << /N ${apId} 0 R >> >>`);
       }
     }
     objs[pageId - 1] = `<< /Type /Page /Parent 3 0 R /MediaBox [0 0 ${W} ${H}] /Resources << ${res}>> /Contents ${contentId} 0 R${annots.length ? ` /Annots [${annots.map(a => a + ' 0 R').join(' ')}]` : ''} >>`;
@@ -1273,7 +1232,7 @@ const GN = (() => {
         const sid = uuid(), st0 = stamp(2);
         records.push(
           [s(1, sid), s(2, st0), v(8, device), v(9, seq++), v(14, DJB2_EMPTY), v(16, SCHEMA)],
-          [s(7, [s(1, sid), s(2, strokeBlob(strokeCmds(st), (g.w || o.pen) * U)), s(4, rgba(g.c ? [...rgbOf(g.c), g.a || 1] : ink)), s(6, ''), s(7, [s(1, stamp(0))]), s(9, ''), s(15, st0), s(20, ''), v(21, SCHEMA)])],
+          [s(7, [s(1, sid), s(2, strokeBlob(strokeCmds(st), o.pen * U)), s(4, rgba(ink)), s(6, ''), s(7, [s(1, stamp(0))]), s(9, ''), s(15, st0), s(20, ''), v(21, SCHEMA)])],
         );
       }
       notes.push([nid, records]);
@@ -2486,7 +2445,7 @@ function setMode(m) {
   zoomF = 1;
   $('tabs').querySelector('[data-tab=paper]').hidden = blatt;
   $('tabs').querySelector('[data-tab=text]').textContent = blatt ? 'Blatt' : 'Text';
-  $('size').closest('.sl').hidden = $('farbBox').hidden = blatt;
+  $('size').closest('.sl').hidden = blatt;
   $('wsLayer').hidden = !blatt;
   if (!blatt) { $('sheetWrap').hidden = false; $('wsEmpty').hidden = true; $('wsEdit').hidden = true; $('wsHint').hidden = true; if (WS.sel) wsSelect(null); }
   wsEditState(WS.sel && wsField(WS.sel));

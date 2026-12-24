@@ -2,6 +2,8 @@
 // Ablauf („zwei lesen, eine prüft“): Qwen löst das Blatt und schreibt Rechnungen vorher kurz auf. Gleichzeitig löst es die sehr
 // sparsame Gemma. Wo sich beide bei einer kurzen Antwort nicht einig sind, löst Qwen genau diese Stellen noch einmal in Ruhe.
 // Was danach noch unsicher ist, wird gemeldet (pruefen) und auf der Seite gelb markiert. Läuft auch in Node (zum Messen).
+// Sparsamer Ablauf (opt.ablauf = 'mehrfach'): Gemma löst das Blatt zweimal, was verschieden ist, ein drittes Mal. Zwei gleiche Antworten
+// gewinnen. Nur wo alle drei verschieden sind, entscheidet Qwen. Kostet ungefähr ein Drittel.
 export const QWEN = '@cf/qwen/qwen3.8-27b', GEMMA = '@cf/google/gemma-4-26b-a4b-it';
 export const MAX_STELLEN = 130;
 
@@ -22,13 +24,13 @@ export function lesen(c) {
 }
 // max: Obergrenze für die Länge der Antwort (Tokens) – jede Anfrage hat eine, damit sich die KI nie „festschreiben“ und viel kosten kann.
 // Nach ms Millisekunden oder mit ab (AbortController) wird die Anfrage wirklich abgebrochen, nicht nur ignoriert.
-async function frage(env, model, prompt, bild, { max, ms = 60000, warm = 0.1, ab = new AbortController() }) {
+async function frage(env, model, prompt, bild, { max, ms = 60000, warm = 0.1, ab = new AbortController(), denken = false }) {
   const uhr = setTimeout(() => ab.abort(), ms);
   try {
     const r = await Promise.race([
       env.AI.run(model, {
         messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, ...(bild ? [{ type: 'image_url', image_url: { url: bild } }] : [])] }],
-        max_tokens: Math.round(max), temperature: warm, chat_template_kwargs: { enable_thinking: false }, // ohne langes Nachdenken: 5 statt 60 Sekunden
+        max_tokens: Math.round(max) + (denken ? 2500 : 0), temperature: warm, chat_template_kwargs: { enable_thinking: denken }, // sonst ohne langes Nachdenken: 5 statt 60 Sekunden
       }, { signal: ab.signal }),
       new Promise((_, no) => ab.signal.addEventListener('abort', () => no(new Error('Zeit abgelaufen')))),
     ]);
@@ -70,7 +72,7 @@ export function gleich(a, b) {
   return k(x) === k(y) || k(x).length > 3 && k(y).length > 3 && (k(x).includes(k(y)) || k(y).includes(k(x)));
 }
 
-// b: { bild, stellen: [{nr, art, zeilen, zeichen}], text, kontext, hinweis, extra } – opt.sparsam: nur Gemma; opt.einfach: ohne zweite Meinung
+// b: { bild, stellen: [{nr, art, zeilen, zeichen}], text, kontext, hinweis, extra } – opt.sparsam: nur Gemma; opt.einfach: ohne zweite Meinung; opt.ablauf: siehe oben; opt.denken: Gemma denkt vorher nach
 export async function blatt(env, b, opt = {}) {
   const bild = b.bild, stellen = (b.stellen || []).slice(0, MAX_STELLEN), extra = b.extra === true;
   const text = String(b.text || '').slice(0, 8000), kontext = String(b.kontext || '').slice(0, 5000), hinweis = String(b.hinweis || '').slice(0, 800);
@@ -96,9 +98,55 @@ Antworte NUR mit JSON in dieser Form: {"weg": "…", "antworten": {"1": "…", "
     .map(e => ({ text: e.text.trim().slice(0, 1200), box: e.box.map(v => Math.max(0, Math.min(1000, Math.round(+v)))) }));
   // So lang darf die Antwort höchstens werden: etwas Platz für die Überlegung und je Stelle das, was hineinpasst
   const max = Math.min(3800, 700 + stellen.reduce((n, s) => n + 14 + Math.min(600, +s.zeichen || 60) / 2.5, 0) + (extra ? 300 : 0));
-  const los = (m, o = {}) => frage(env, m, prompt, bild, { max, ...o }).then(r => { neuronen += r.neuronen; return r.out; }, e => { neuronen += e.neuronen || 0; return e; });
+  const los = (m, { mit = prompt, ...o } = {}) => frage(env, m, mit, bild, { max, ...o }).then(r => { neuronen += r.neuronen; return r.out; }, e => { neuronen += e.neuronen || 0; return e; });
   const fertig = (out, ki, mehr = {}) => ({ antworten: nimm(out), extra: kaesten(out), selbst: String(out?.selbst || '').trim().slice(0, 200), pruefen: [], ki, neuronen, ...mehr });
 
+  // Name, Klasse, Datum nicht prüfen; sonst alles, was kurz und verschieden ist (höchstens 25, sonst hat eine von beiden das Blatt nicht verstanden)
+  const uneinig = (A, B) => stellen.filter(s => !/^\{/.test(A[s.nr] ?? '') && !gleich(A[s.nr] ?? '', B[s.nr] ?? '')).map(s => +s.nr).slice(0, 25);
+  // Einzelne Nummern noch einmal lösen. Mit A und B sieht die KI die beiden Antworten, ohne löst sie unvoreingenommen.
+  // Antwort: { nr: Text } und die Nummern, bei denen sie selbst unsicher ist
+  const einzeln = async (modell, nrn, A, B, o = {}) => {
+    const liste = stellen.filter(s => nrn.includes(+s.nr)).map(s => { if (!A) return `[${+s.nr}] ${platz(s)}`; const [x, y] = s.nr % 2 ? [A, B] : [B, A]; return `[${+s.nr}] (${platz(s)})\n   Antwort 1: ${JSON.stringify(x[s.nr] ?? '')}\n   Antwort 2: ${JSON.stringify(y[s.nr] ?? '')}`; }).join('\n');
+    const mit = `${kopf}\n${blattText}\n${A ? 'Zwei Schülerinnen haben das Blatt ausgefüllt. Bei diesen Nummern sind sie sich nicht einig' : 'Bearbeite nur diese Nummern, alle anderen sind schon fertig'}:\n${liste}
+
+Löse genau diese Nummern ${A ? 'noch einmal selbst, ohne den Antworten zu glauben' : 'ganz in Ruhe'}: Such die Aufgabe, lies Zahlen und Zeichen (Brüche, Minus, Hochzahlen) genau ab und rechne oder überlege Schritt für Schritt.${A ? ' Entscheide dann, was richtig ist – eine der beiden Antworten oder eine dritte.' : ''}
+${REGELN}
+
+Antworte NUR mit JSON in dieser Form, für jede Nummer ein Eintrag, "weg" höchstens 40 Wörter: {"pruefung": [{"nr": 5, "weg": "Rechnung oder Begründung mit Probe", "antwort": "…", "sicher": true}]}`;
+    const p = await los(modell, { mit, max: Math.min(2200, 200 + 150 * nrn.length), ms: 40000, ...o }), C = {}, unsicher = new Set();
+    for (const e of Array.isArray(p?.pruefung) ? p.pruefung : []) if (nrn.includes(+e?.nr) && (typeof e.antwort === 'string' || typeof e.antwort === 'number')) { C[+e.nr] = String(e.antwort).trim().slice(0, 1200); if (e.sicher === false) unsicher.add(+e.nr); }
+    return { C, unsicher };
+  };
+  // Qwens Entscheidung eintragen; ohne Entscheidung oder wenn sie zu keiner der beiden Antworten passt: gelb markieren
+  const entscheiden = (res, nrn, A, B, { C, unsicher }) => {
+    for (const n of nrn) {
+      if (C[n] === undefined) { res.pruefen.push(n); continue; }
+      const wieA = gleich(C[n], A[n] ?? ''), wieB = gleich(C[n], B[n] ?? '');
+      if (!wieA) res.antworten[n] = C[n];
+      if (unsicher.has(n) || !wieA && !wieB) res.pruefen.push(n);
+    }
+    res.neuronen = neuronen; return res;
+  };
+
+  if (opt.ablauf === 'mehrfach' && extra && stellen.length) {
+    // Die zweite Frage ist absichtlich anders gestellt, damit nicht zweimal derselbe Fehler entsteht
+    const mit = `Du bist Lehrerin und schreibst die Musterlösung für dieses Arbeitsblatt. Auf dem Bild ist jede Stelle, an die etwas gehört, mit einer roten Nummer wie [1], [2] markiert.\n${blattText}\n${REGELN}\n\nSo viel Platz ist an den Stellen:\n${stellen.map(s => `[${+s.nr}] ${platz(s)}`).join('\n')}\n\nGeh Aufgabe für Aufgabe vor. Schreib zuerst in "weg" ganz knapp jede Rechnung und jede Überlegung (höchstens 150 Wörter), dann die Lösungen.\nAntworte NUR mit JSON in dieser Form: {"weg": "…", "antworten": {"1": "…", "2": "…"}}`;
+    const d = { denken: !!opt.denken }, zP = los(GEMMA, { mit, warm: 0.4, ms: 50000, ...d }), e = await los(GEMMA, d), eins = !(e instanceof Error);
+    if (eins) opt.zwischen?.(fertig(e, 'mehrfach')); // schon zeigen, während geprüft wird
+    const z = await zP, zwei = !(z instanceof Error);
+    if (!eins || !zwei) { // eine ist ausgefallen: Qwen ist dann die zweite Meinung
+      const q = await los(QWEN); if (q instanceof Error) { if (!eins && !zwei) throw Object.assign(q, { neuronen }); return fertig(eins ? e : z, 'gemma'); }
+      if (!eins && !zwei) return fertig(q, 'qwen');
+      const res = fertig(q, 'mehrfach'); res.pruefen = uneinig(res.antworten, nimm(eins ? e : z)); return res;
+    }
+    const A = nimm(e), B = nimm(z), res = fertig(e, 'mehrfach'), streit = uneinig(A, B);
+    res.streit = streit.map(n => [n, A[n] ?? '', B[n] ?? '']);
+    if (!streit.length) return res;
+    const { C } = await einzeln(GEMMA, streit, null, null, { warm: 0.2, ...d }), rest = [];
+    for (const n of streit) if (C[n] !== undefined && gleich(C[n], A[n] ?? '')) { /* 2 von 3 für die erste */ } else if (C[n] !== undefined && gleich(C[n], B[n] ?? '')) res.antworten[n] = B[n] ?? ''; else rest.push(n);
+    res.rest = rest; res.neuronen = neuronen;
+    return rest.length ? entscheiden(res, rest, A, B, await einzeln(QWEN, rest, A, B)) : res;
+  }
   if (opt.sparsam) { const g = await los(GEMMA); if (g instanceof Error) throw g; return fertig(g, 'gemma'); }
   const zweit = extra && !opt.einfach && stellen.length > 0;
   const gAb = new AbortController(), gP = zweit ? los(GEMMA, { ms: 50000, ab: gAb }) : null, q = await los(QWEN, { warm: extra ? 0.1 : 0.6 });
@@ -112,25 +160,8 @@ Antworte NUR mit JSON in dieser Form: {"weg": "…", "antworten": {"1": "…", "
   if (!g) gAb.abort();
   const A = nimm(q), B = g && !(g instanceof Error) ? nimm(g) : null, res = fertig(q, 'qwen');
   if (!B) return res;
-  // Name, Klasse, Datum nicht prüfen; sonst alles, was kurz und verschieden ist (höchstens 25, sonst hat eine von beiden das Blatt nicht verstanden)
-  const streit = stellen.filter(s => !/^\{/.test(A[s.nr] ?? '') && !gleich(A[s.nr] ?? '', B[s.nr] ?? '')).map(s => +s.nr).slice(0, 25);
+  const streit = uneinig(A, B);
   res.streit = streit.map(n => [n, A[n] ?? '', B[n] ?? '']);
   if (!streit.length || opt.ohnePruefung) return res;
-  const zwei = `${kopf}\n${blattText}\nZwei Schülerinnen haben das Blatt ausgefüllt. Bei diesen Nummern sind sie sich nicht einig:\n${stellen.filter(s => streit.includes(+s.nr)).map(s => { const [x, y] = s.nr % 2 ? [A, B] : [B, A]; return `[${+s.nr}] (${platz(s)})\n   Antwort 1: ${JSON.stringify(x[s.nr] ?? '')}\n   Antwort 2: ${JSON.stringify(y[s.nr] ?? '')}`; }).join('\n')}
-
-Löse genau diese Nummern noch einmal selbst, ohne den Antworten zu glauben: Such die Aufgabe, lies Zahlen und Zeichen (Brüche, Minus, Hochzahlen) genau ab und rechne oder überlege Schritt für Schritt. Entscheide dann, was richtig ist – eine der beiden Antworten oder eine dritte.
-${REGELN}
-
-Antworte NUR mit JSON in dieser Form, für jede Nummer ein Eintrag, "weg" höchstens 40 Wörter: {"pruefung": [{"nr": 5, "weg": "Rechnung oder Begründung mit Probe", "antwort": "…", "sicher": true}]}`;
-  const p = await frage(env, QWEN, zwei, bild, { max: Math.min(2200, 200 + 150 * streit.length), ms: 40000 }).then(r => { neuronen += r.neuronen; return r.out; }, e => { neuronen += e.neuronen || 0; return null; });
-  const C = {}, unsicher = new Set();
-  for (const e of Array.isArray(p?.pruefung) ? p.pruefung : []) if (streit.includes(+e?.nr) && (typeof e.antwort === 'string' || typeof e.antwort === 'number')) { C[+e.nr] = String(e.antwort).trim().slice(0, 1200); if (e.sicher === false) unsicher.add(+e.nr); }
-  for (const n of streit) {
-    if (C[n] === undefined) { res.pruefen.push(n); continue; } // keine Entscheidung: gelb markieren
-    const wieA = gleich(C[n], A[n] ?? ''), wieB = gleich(C[n], B[n] ?? '');
-    if (!wieA) res.antworten[n] = C[n];
-    if (unsicher.has(n) || !wieA && !wieB) res.pruefen.push(n);
-  }
-  res.neuronen = neuronen;
-  return res;
+  return entscheiden(res, streit, A, B, await einzeln(QWEN, streit, A, B));
 }

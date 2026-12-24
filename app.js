@@ -1269,27 +1269,24 @@ function simplify(pts, tol = 0.02) {
 
 
 // ---------- Limit für Text in Handschrift ----------
-// Speichern geht nur mit Konto: 2 verschiedene Lernzettel gratis, danach 24 Stunden Pause; mit Abo unbegrenzt.
+// Speichern geht nur mit Konto: 2-mal gratis, danach 24 Stunden Pause; mit Abo unbegrenzt. Jedes Speichern zählt, auch derselbe Text noch einmal.
 // Gezählt wird im Konto (Dienst /zettel, gilt auf allen Geräten) und zusätzlich auf diesem Gerät (ein neues Konto bringt hier also nichts).
 // In der Vorschau steht „Schriftly“ quer über dem Blatt (gegen Bildschirmfotos), nie in der Datei. LIMIT_AN = false schaltet alles ab.
 const LIMIT_AN = true, LIMIT_N = 2, LIMIT_ZEIT = 864e5, LIMIT_KEY = 'schriftlytest.limit';
 let limitKonto = null, limitLaeuft = null, limitNachLogin = false; // Stand aus dem Konto { name, rest, bis }
 const limitGilt = () => LIMIT_AN && !hatAbo();
 const limitText = () => S.mode === 'text' && limitGilt();
-// Merkzettel auf diesem Gerät: { l: [{ id, t, w: Wörter, k: Konto, ok: im Konto gezählt }], bis }
+// Merkzettel auf diesem Gerät: { l: [{ id, t, k: Konto, ok: im Konto gezählt }], bis }
 function limitGeraet() {
-  const z = store.get(LIMIT_KEY), jetzt = Date.now(), l = (Array.isArray(z?.l) ? z.l : []).filter(x => x && x.id && Array.isArray(x.w));
+  const z = store.get(LIMIT_KEY), jetzt = Date.now(), l = (Array.isArray(z?.l) ? z.l : []).filter(x => x && x.id);
   if (z?.bis > jetzt && z.bis <= jetzt + LIMIT_ZEIT) return { l, bis: z.bis };
   return { l: z?.bis ? [] : l.filter(x => Math.abs(jetzt - x.t) < LIMIT_ZEIT), bis: 0 };
 }
-const limitWoerter = () => [...new Set(S.text.toLowerCase().match(/[\p{L}\d]+/gu) || [])].slice(0, 4000);
 function limitStand() {
-  const g = limitGeraet(), w = limitWoerter(), k = konto && limitKonto?.name === konto.name ? limitKonto : null;
-  // Derselbe Lernzettel (auch verbessert, in anderer Schrift oder als anderes Format) zählt nur einmal
-  const alt = g.l.find(x => { const s = new Set(x.w); return w.filter(y => s.has(y)).length >= 0.6 * Math.max(w.length, s.size); });
-  return { g, w, alt: !!alt, frei: !w.length || !!alt, rest: Math.max(0, Math.min(LIMIT_N - g.l.length, k ? k.rest : LIMIT_N)), bis: Math.max(g.bis, k?.bis || 0) };
+  const g = limitGeraet(), k = konto && limitKonto?.name === konto.name ? limitKonto : null;
+  return { g, rest: Math.max(0, Math.min(LIMIT_N - g.l.length, k ? k.rest : LIMIT_N)), bis: Math.max(g.bis, k?.bis || 0) };
 }
-const limitZu = () => { if (!limitText()) return false; if (!konto) return true; const s = limitStand(); return !s.frei && !s.rest; };
+const limitZu = () => limitText() && (!konto || !limitStand().rest);
 // Stand aus dem Konto holen; was noch nicht gezählt werden konnte (kein Internet), wird nachgetragen
 function limitHolen() {
   if (!limitGilt() || !konto) return Promise.resolve();
@@ -1310,27 +1307,24 @@ function limitHolen() {
 }
 function limitZaehlen() {
   if (!limitText() || !konto) return;
-  const s = limitStand();
-  if (!s.frei) {
-    s.g.l.push({ id: Array.from(crypto.getRandomValues(new Uint8Array(10)), x => x.toString(16).padStart(2, '0')).join(''), t: Date.now(), w: s.w, k: konto.name });
-    if (s.g.l.length >= LIMIT_N) s.g.bis = Date.now() + LIMIT_ZEIT;
-    store.set(LIMIT_KEY, s.g); limitHolen();
-  }
-  limitUpd();
+  const { g } = limitStand();
+  g.l.push({ id: Array.from(crypto.getRandomValues(new Uint8Array(10)), x => x.toString(16).padStart(2, '0')).join(''), t: Date.now(), k: konto.name });
+  if (g.l.length >= LIMIT_N) g.bis = Date.now() + LIMIT_ZEIT;
+  store.set(LIMIT_KEY, g); limitHolen(); limitUpd();
 }
+// Zeile beim Speichern-Knopf und Speichern-Fenster auf den neuesten Stand bringen
 function limitUpd() {
-  const an = limitText(), zu = limitZu();
-  $('exportVeil').classList.toggle('voll', zu); $('xLimit').hidden = !an || zu; $('xVoll').hidden = !zu;
+  if (!$('limitZ')) return;
+  const an = limitText(), zu = limitZu(), s = an && konto ? limitStand() : null, d = s && new Date(s.bis);
+  const wann = zu && s ? `${d.toDateString() === new Date().toDateString() ? 'heute' : 'morgen'} um ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : '';
+  $('modeT').textContent = limitGilt() ? `Tippen · ${LIMIT_N}× am Tag gratis` : 'Tippen oder einfügen';
+  $('exportVeil').classList.toggle('voll', zu); $('xLimit').hidden = !an || zu; $('xVoll').hidden = !zu; $('limitZ').hidden = !an; $('limitZ').classList.toggle('leer', !!wann);
   if (!an) return;
+  $('limitZ').innerHTML = !konto ? `<b>${LIMIT_N}× am Tag gratis speichern</b> mit kostenlosem Konto` : zu ? `<b>Gratis-Speichern verbraucht.</b> Weiter geht es ${wann}.` : `<b>Noch ${s.rest}× gratis speichern</b>, danach 24 Stunden Pause`;
   $('xLogin').hidden = $('xLogin2').hidden = !!konto; $('xAbo').hidden = $('xVollA').hidden = !konto;
-  if (!konto) { $('xVollT').textContent = 'Zum Speichern anmelden'; $('xVollP').textContent = `Das Konto ist kostenlos. Damit speicherst du ${LIMIT_N} Lernzettel am Tag gratis.`; return; }
-  const s = limitStand();
-  if (!zu) $('xLimit').textContent = s.alt ? 'Diesen Lernzettel noch einmal zu speichern ist gratis.' : `Noch ${s.rest} Lernzettel gratis. In der Datei steht kein „Schriftly“ auf dem Blatt.`;
-  else {
-    const d = new Date(s.bis);
-    $('xVollT').textContent = 'Deine Gratis-Lernzettel sind verbraucht';
-    $('xVollP').textContent = `Du hast ${LIMIT_N} Lernzettel gespeichert. ${d.toDateString() === new Date().toDateString() ? 'Heute' : 'Morgen'} um ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr geht es gratis weiter.`;
-  }
+  $('xVollT').textContent = konto ? 'Gratis-Speichern verbraucht' : 'Zum Speichern anmelden';
+  $('xVollP').textContent = konto ? `Du hast ${LIMIT_N}-mal gespeichert. Gratis geht es ${wann} weiter.` : `Das Konto ist kostenlos. Damit speicherst du ${LIMIT_N}-mal am Tag gratis.`;
+  if (s && !zu) $('xLimit').textContent = `Noch ${s.rest}× gratis, jedes Speichern zählt. In der Datei steht kein „Schriftly“ auf dem Blatt.`;
 }
 // „Schriftly“ schräg über die Vorschau
 function wasserzeichen(cv) {
@@ -2418,7 +2412,7 @@ function wsPanel() {
   if (has) { $('wsName').textContent = WS.name; $('wsCount').textContent = `${WS.pages.length} ${WS.pages.length === 1 ? 'Seite' : 'Seiten'}`; }
 }
 function setMode(m) {
-  S.mode = m === 'blatt' ? 'blatt' : 'text';
+  S.mode = m === 'blatt' ? 'blatt' : 'text'; limitUpd();
   const blatt = S.mode === 'blatt';
   for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.m === S.mode);
   $('gen').classList.toggle('blatt', blatt);
@@ -2658,7 +2652,7 @@ function einladungLesen() {
   einladungMerken(c.replace(/(.{4})(?=.)/g, '$1-')); aboZeigen = true; S.mode = 'blatt';
   setTimeout(() => $('generator').scrollIntoView(), 300);
 }
-function aboUpd() { if (S.mode === 'text' && LIMIT_AN) renderAll(); if (S.mode === 'blatt' && $('gen').classList.contains('zu') === darfBlatt()) setMode('blatt'); else if (S.mode === 'blatt') aboCard(!darfBlatt()); }
+function aboUpd() { limitUpd(); limitHolen(); if (S.mode === 'text' && LIMIT_AN) renderAll(); if (S.mode === 'blatt' && $('gen').classList.contains('zu') === darfBlatt()) setMode('blatt'); else if (S.mode === 'blatt') aboCard(!darfBlatt()); }
 function aboCard(zu) {
   if (!$('wsAbo')) return;
   const karte = zu || (aboZeigen && !hatAbo()), ein = einladung && !hatAbo();
@@ -2709,7 +2703,7 @@ function kontoView(view, msg = '') {
     return;
   } else {
     T('Dein Konto');
-    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓' : konto.probe ? 'Kein Abo · 2 Lernzettel am Tag gratis' : 'Kein Abo · 2 Lernzettel am Tag und 1 Arbeitsblatt gratis'}</small></div><p id="kMsg">${msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.'}</p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button>${konto.admin ? '<a class="gbtn" href="statistik.html">Statistik ansehen</a>' : ''}<button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}`;
+    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓' : konto.probe ? 'Kein Abo · 2× am Tag gratis speichern' : 'Kein Abo · 2× am Tag gratis speichern, 1 Arbeitsblatt gratis'}</small></div><p id="kMsg">${msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.'}</p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button>${konto.admin ? '<a class="gbtn" href="statistik.html">Statistik ansehen</a>' : ''}<button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}`;
     B.querySelector('.kme b').textContent = konto.anzeige || konto.name;
     if (konto.via) B.querySelector('.kme small').textContent = 'Angemeldet mit ' + (konto.via === 'google' ? 'Google' : 'Apple') + ' als';
     $('kRec').onclick = () => { $('konto').classList.remove('open'); openRecorder(); };

@@ -109,7 +109,7 @@ export class Statistik extends DurableObject {
   kontoWeg(konto) { for (const t of ['codenutzer', 'gesperrt', 'nutzung', 'zettel']) this.sql.exec(`DELETE FROM ${t} WHERE konto = ?`, konto); }
   // Je Konto nur: wie viele Seiten die KI schon ausgefüllt hat und an welchem Tag zuletzt (gegen Missbrauch von Gratis-Codes)
   benutzt(konto) { this.sql.exec('INSERT INTO nutzung VALUES (?, 1, ?) ON CONFLICT (konto) DO UPDATE SET seiten = seiten + 1, zuletzt = excluded.zuletzt', konto, tagIn()); }
-  // Lernzettel (Text in Handschrift) ohne Abo: 2 speichern, danach 24 Stunden Pause. id ist eine Zufallsnummer von der Seite,
+  // Text in Handschrift ohne Abo: 2-mal speichern, danach 24 Stunden Pause. id ist eine Zufallsnummer von der Seite,
   // dieselbe Nummer zählt nur einmal. Vom Text kommt hier nichts an.
   zettel({ konto, id }) {
     const N = 2, ZEIT = 864e5, jetzt = Date.now(), alt = this.sql.exec('SELECT v FROM zettel WHERE konto = ?', konto).toArray()[0];

@@ -25,7 +25,7 @@ export default {
     if (!ORIGINS.includes(origin)) return nein('Nicht erlaubt.', 403);
     if (path === '/bewertung') return bewertung(req, env, origin, json);
     if (path === '/meldung' && req.method === 'POST') { await meldung(req, env, origin).catch(e => console.log('meldung', e.message)); return new Response(null, { status: 204, headers: cors }); }
-    if (path.startsWith('/admin/')) { const wer = await nutzer(req, env); return wer?.admin ? admin(req, env, path.slice(6), origin, json) : nein(wer ? 'Diese Seite ist nur für die Betreiberin.' : 'Bitte melde dich an.', wer ? 403 : 401); }
+    if (path.startsWith('/admin/')) { const wer = await nutzer(req, env); return wer?.admin && wer.statistik ? admin(req, env, path.slice(6), origin, json) : nein(wer && !wer.admin ? 'Diese Seite ist nur für die Betreiberin.' : 'Bitte melde dich an.', wer && !wer.admin ? 403 : 401); } // nur mit der eigenen Anmeldung der Statistik-Seite
     if (path !== '/ausfuellen' || req.method !== 'POST') return nein('Unbekannte Adresse.', 404);
 
     const wer = await nutzer(req, env);

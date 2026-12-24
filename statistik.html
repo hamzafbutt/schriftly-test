@@ -91,17 +91,18 @@ details>summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:14.5px
 details>summary::-webkit-details-marker{display:none}
 .hinweis{border-radius:12px;padding:11px 14px;background:light-dark(#fff6df,#3a2e0c);font-size:15px;margin-bottom:16px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;justify-content:space-between}
 .laden{opacity:.5;transition:opacity .2s}
-.sperre{max-width:480px;margin:12vh auto 0;text-align:center}.sperre .btn{margin-top:16px}
+.sperre{max-width:480px;margin:12vh auto 0;text-align:center}.sperre .btn{margin-top:16px}#sG{display:flex;justify-content:center;min-height:44px;margin-top:20px;color-scheme:light}#sE{color:var(--schlecht);font-weight:600;margin:14px 0 0}@media(max-width:560px){.brand small{display:none}header .btn{padding:0 12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <header><div class="wrap">
   <a class="brand" href="./"><img src="apple-touch-icon.png" alt="" width="34" height="34" style="border-radius:8px">Schriftly <small>Statistik</small></a>
+  <button type="button" class="btn" id="raus" hidden>Abmelden</button>
   <a class="btn" href="./">Zur Seite</a>
 </div></header>
 <main class="wrap">
-  <div class="karte sperre" id="sperre" hidden><h1 id="sT">Einen Moment …</h1><p class="leise" id="sP"></p><a class="btn blau" id="sB" href="./#anmelden" hidden>Anmelden</a></div>
+  <div class="karte sperre" id="sperre" hidden><h1 id="sT">Einen Moment …</h1><p class="leise" id="sP"></p><div id="sG" hidden></div><p id="sE" role="alert" hidden></p><button type="button" class="btn blau" id="sB" hidden>Nochmal versuchen</button></div>
   <div id="alles" hidden>
     <div class="hinweis" id="bspInfo" hidden><span><b>Beispiel mit erfundenen Zahlen.</b> So sieht die Seite aus, wenn schon viel los ist.</span><button type="button" class="btn" id="bspZu">Zurück zu deinen Zahlen</button></div>
     <div class="kopf"><div><h1>Deine Statistik</h1><p class="leise" id="stand"></p></div><button type="button" class="btn" id="neu">Aktualisieren</button></div>
@@ -148,7 +149,7 @@ details>summary::-webkit-details-marker{display:none}
 </main>
 <script>
 'use strict';
-const DIENST = 'https://schriftly-ki.schriftly.workers.dev/admin';
+const DIENST = 'https://schriftly-ki.schriftly.workers.dev/admin', KONTO = 'https://schriftly-ki.schriftly.workers.dev/konto';
 const $ = id => document.getElementById(id);
 // Baut ein Element; Texte kommen immer als reiner Text hinein (Namen von Konten sind fremde Eingaben)
 const h = (tag, o = {}, ...kinder) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(o)) k in e && k !== 'style' && k !== 'list' ? e[k] = v : e.setAttribute(k, v); e.append(...kinder.flat().filter(x => x != null)); return e; };
@@ -157,7 +158,9 @@ const mehr = (n, eins, viele) => `${zahl(n)} ${n === 1 ? eins : viele}`;
 const datum = (tag, o = { day: 'numeric', month: 'long' }) => new Date(tag + 'T12:00:00').toLocaleDateString('de-DE', o), tagVor = (tag, n) => { const d = new Date(tag + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
 const monatName = m => new Date(m + '-15T12:00:00').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }), monatPlus = (m, n) => { const [j, x] = m.split('-').map(Number), d = new Date(Date.UTC(j, x - 1 + n, 15)); return d.toISOString().slice(0, 7); };
 let D = null, echt = null, monat = '', tage = 30, art = 'ausgabe', alleKonten = false, alleZahlungen = false;
-const token = () => { try { return JSON.parse(localStorage.getItem('schriftlytest.konto'))?.token || ''; } catch { return ''; } };
+// Eigene Anmeldung nur für diese Seite, getrennt vom Konto auf der Testseite
+const SCHLUESSEL = 'schriftlytest.statistik'; let sitzung = ''; try { sitzung = localStorage.getItem(SCHLUESSEL) || ''; } catch { }
+const token = () => sitzung, merken = t => { sitzung = t; try { t ? localStorage.setItem(SCHLUESSEL, t) : localStorage.removeItem(SCHLUESSEL); } catch { } };
 
 async function hole(pfad = '/statistik', o = {}) {
   const r = await fetch(DIENST + pfad, { ...o, headers: { Authorization: 'Bearer ' + token(), ...(o.body ? { 'Content-Type': 'application/json' } : {}) } });
@@ -165,15 +168,34 @@ async function hole(pfad = '/statistik', o = {}) {
   if (!r.ok) throw Object.assign(new Error(d.fehler || 'Das hat nicht geklappt.'), { status: r.status });
   return d;
 }
-function sperre(t, p, knopf) { $('alles').hidden = true; $('sperre').hidden = false; $('sT').textContent = t; $('sP').textContent = p; $('sB').hidden = !knopf; $('sB').textContent = knopf || ''; $('sB').onclick = knopf === 'Nochmal versuchen' ? e => { e.preventDefault(); laden(); } : null; }
+function sperre(t, p, nochmal) { $('alles').hidden = $('raus').hidden = $('sG').hidden = $('sE').hidden = true; $('sperre').hidden = false; $('sT').textContent = t; $('sP').textContent = p; $('sB').hidden = !nochmal; $('sB').onclick = nochmal || null; }
+const meldung = t => { $('sE').textContent = t; $('sE').hidden = !t; };
+async function anmelden(t = 'Statistik', p = 'Nur für die Betreiberin von Schriftly. Melde dich mit deinem Google-Konto an.') {
+  merken(''); D = echt = null; sperre(t, p);
+  try {
+    const cfg = await (await fetch(KONTO + '/config')).json();
+    if (!window.google?.accounts) await new Promise((ok, nein) => document.head.append(h('script', { src: 'https://accounts.google.com/gsi/client?hl=de', onload: ok, onerror: nein })));
+    google.accounts.id.initialize({ client_id: cfg.google, callback: googleFertig, ux_mode: 'popup' });
+    $('sG').replaceChildren(); $('sG').hidden = false;
+    google.accounts.id.renderButton($('sG'), { theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: 'de', width: 280 });
+  } catch { sperre(t, 'Die Google-Anmeldung lädt gerade nicht. Bitte prüfe dein Internet.', () => anmelden()); }
+}
+async function googleFertig(g) {
+  meldung('');
+  try {
+    const r = await fetch(KONTO + '/google', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: g.credential, statistik: true }) }), d = await r.json();
+    if (!r.ok) return meldung(d.fehler || 'Das hat nicht geklappt. Bitte nochmal versuchen.');
+    merken(d.token); laden();
+  } catch { meldung('Das hat nicht geklappt. Bitte prüfe dein Internet.'); }
+}
+$('raus').onclick = () => { fetch(KONTO + '/abmelden', { method: 'POST', headers: { Authorization: 'Bearer ' + token() } }).catch(() => { }); window.google?.accounts?.id.disableAutoSelect(); anmelden('Du bist abgemeldet', 'Zum Ansehen der Statistik melde dich wieder mit deinem Google-Konto an.'); };
 async function laden() {
-  if (!token()) return sperre('Bitte zuerst anmelden', 'Diese Seite ist nur für die Betreiberin von Schriftly. Melde dich auf der Testseite mit deinem Konto an und öffne die Statistik danach noch einmal.', 'Anmelden');
+  if (!token()) return anmelden();
   if (!D) sperre('Einen Moment …', 'Die Zahlen werden geladen.');
   $('alles').classList.add('laden'); $('neu').disabled = true;
   try { zeige(await hole()); } catch (e) {
-    if (e.status === 401) sperre('Bitte neu anmelden', 'Deine Anmeldung ist abgelaufen.', 'Anmelden');
-    else if (e.status === 403) sperre('Nur für die Betreiberin', 'Dieses Konto darf die Statistik nicht sehen.');
-    else sperre('Gerade nicht erreichbar', e.status ? e.message : 'Bitte prüfe dein Internet.', 'Nochmal versuchen');
+    if (e.status === 401 || e.status === 403) anmelden('Bitte neu anmelden', 'Deine Anmeldung ist abgelaufen.');
+    else sperre('Gerade nicht erreichbar', e.status ? e.message : 'Bitte prüfe dein Internet.', laden);
   } finally { $('alles').classList.remove('laden'); $('neu').disabled = false; }
 }
 // Summe eines Zählers: an einem Tag, über die letzten n Tage oder alle, die mit einem Anfang beginnen
@@ -185,7 +207,7 @@ const KI = ['ki:qwen', 'ki:gemma', 'ki:gemini'], DATEI = ['datei:text:goodnotes'
 function zeige(d, bsp) {
   D = d; D.karte = new Map(d.tage.map(r => [r.tag + '|' + r.k, r.n])); if (!bsp) echt = d;
   monat ||= d.tag.slice(0, 7);
-  $('sperre').hidden = true; $('alles').hidden = false; $('bspInfo').hidden = !bsp;
+  $('sperre').hidden = true; $('alles').hidden = $('raus').hidden = false; $('bspInfo').hidden = !bsp;
   $('stand').textContent = bsp ? 'Beispiel, keine echten Zahlen' : `Nur du siehst diese Seite. Stand: ${new Date(d.jetzt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`;
   kurz(); ki(); geld(); nutzung(); konten(); fehler();
 }

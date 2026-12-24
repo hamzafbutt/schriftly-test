@@ -2619,7 +2619,6 @@ function route() {
   const wasLegal = $('site').hidden;
   $('site').hidden = legal;
   for (const id of ['impressum', 'datenschutz']) $(id).classList.toggle('show', h === id);
-  if (h === 'anmelden') { history.replaceState(null, '', location.pathname + location.search); kontoOpen(); } // Link von der Statistik-Seite
   if (legal) scrollTo({ top: 0, behavior: 'instant' });
   else if (wasLegal) { const el = h && document.getElementById(h); el ? el.scrollIntoView() : scrollTo(0, 0); schedule(); }
 }

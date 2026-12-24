@@ -54,7 +54,7 @@ export async function nutzer(req, env) {
   const { value: name, metadata } = t.length < 20 ? {} : await env.KONTO.getWithMetadata('s:' + await sha(t));
   const u = name && JSON.parse(await env.KONTO.get('u:' + name) || 'null');
   // Der Speicher (KV) zeigt Änderungen bis zu einer Minute verzögert – kurz nach dem Freischalten zählt der Vermerk an der neuen Sitzung
-  return u ? { name, abo: !!u.abo || Date.now() - (metadata?.abo || 0) < 300000, probe: !!u.probe, admin: u.admin === true } : null;
+  return u ? { name, abo: !!u.abo || Date.now() - (metadata?.abo || 0) < 300000, probe: !!u.probe, admin: u.admin === true, statistik: metadata?.statistik === 1 } : null;
 }
 // Gratis-Blatt als verbraucht merken
 export async function probeWeg(env, name) {
@@ -71,7 +71,7 @@ export async function konto(req, env, path, json, fail, zaehl) {
       const n = await KV.get('s:' + await sha(t));
       return n && await KV.get('u:' + n) ? n : null;
     };
-    const newSession = async (name, metadata) => { const t = b64(rand(32)); await KV.put('s:' + await sha(t), name, { expirationTtl: SESSION_TTL, metadata }); return t; };
+    const newSession = async (name, metadata, expirationTtl = SESSION_TTL) => { const t = b64(rand(32)); await KV.put('s:' + await sha(t), name, { expirationTtl, metadata }); return t; };
     const tooMany = async name => +(await KV.get('f:' + name) || 0) >= MAX_FAIL;
     const failed = async name => { const n = +(await KV.get('f:' + name) || 0) + 1; await KV.put('f:' + name, String(n), { expirationTtl: 900 }); };
 
@@ -109,11 +109,14 @@ export async function konto(req, env, path, json, fail, zaehl) {
       if ((path === '/google' || path === '/apple') && req.method === 'POST') {
         const prov = path.slice(1), aud = prov === 'google' ? env.GOOGLE_CLIENT_ID : env.APPLE_SERVICE_ID;
         if (!aud) return fail(`Anmelden mit ${prov === 'google' ? 'Google' : 'Apple'} ist noch nicht eingerichtet.`, 503);
-        const { token, vorname } = await body();
+        const { token, vorname, statistik } = await body();
         const pay = await verifyJwt(token, prov, aud);
         if (!pay) return fail('Die Anmeldung hat nicht geklappt. Bitte nochmal versuchen.', 401);
         const name = prov + ':' + pay.sub;
-        const da = JSON.parse(await KV.get('u:' + name) || 'null'), u = da || { via: prov, created: Date.now() };
+        const da = JSON.parse(await KV.get('u:' + name) || 'null');
+        // Eigene Anmeldung der Statistik-Seite: nur die Betreiberin, gilt 30 Tage, legt nie ein Konto an
+        if (statistik) return da?.admin === true ? json({ anzeige: da.anzeige, token: await newSession(name, { statistik: 1 }, 30 * 86400) }) : fail('Dieses Google-Konto darf die Statistik nicht sehen. Nimm das Konto, mit dem du dich auch bei Schriftly anmeldest.', 403);
+        const u = da || { via: prov, created: Date.now() };
         u.email = pay.email || u.email || '';
         u.anzeige = String(pay.given_name || pay.name || vorname || u.anzeige || u.email || (prov === 'google' ? 'Google-Konto' : 'Apple-Konto')).slice(0, 60);
         await putKonto(env, name, u);

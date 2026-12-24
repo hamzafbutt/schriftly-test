@@ -873,6 +873,17 @@ function toggleHeading(ta) {
 // Unterstreichen-Knopf: markierter Text oder das Wort am Cursor bekommt _Unterstriche_ (nochmal tippen nimmt sie weg)
 function toggleUnderline(ta) {
   const v = ta.value; let a = ta.selectionStart, e = ta.selectionEnd;
+  if (a === e) { // Cursor in oder direkt neben etwas Unterstrichenem: Strich wieder wegnehmen
+    const [z, bis] = lineAt(ta);
+    for (const m of v.slice(z, bis).matchAll(/_([^_]+)_/g)) {
+      const von = z + m.index, nach = von + m[0].length;
+      if (a < von || a > nach) continue;
+      ta.value = v.slice(0, von) + m[1] + v.slice(nach);
+      const c = Math.min(Math.max(a - 1, von), nach - 2);
+      ta.focus(); ta.setSelectionRange(c, c);
+      return ta.dispatchEvent(new Event('input'));
+    }
+  }
   if (a === e) { while (a > 0 && /[\p{L}\d-]/u.test(v[a - 1])) a--; while (e < v.length && /[\p{L}\d-]/u.test(v[e])) e++; }
   while (a < e && /\s/.test(v[a])) a++; while (e > a && /\s/.test(v[e - 1])) e--;
   const mitte = a === e; let neu, c;

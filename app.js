@@ -612,6 +612,7 @@ function renderAll() {
   const cv = $('sheet');
   sizeSheet(PH / PW);
   renderPage(cv, pages[pageNo], S);
+  if (limitGilt()) wasserzeichen(cv);
   if (followEnd) {
     followEnd = false;
     let y = 0;
@@ -1267,6 +1268,54 @@ function simplify(pts, tol = 0.02) {
 }
 
 
+// ---------- Limit für Text in Handschrift ----------
+// Gratis: 2 verschiedene Lernzettel speichern, danach 24 Stunden Pause; mit Abo unbegrenzt. In der Vorschau steht „Schriftly“ quer über dem Blatt (gegen Bildschirmfotos), nie in der Datei.
+// Noch AUS: erst einschalten, wenn man das Abo kaufen kann (dann auch die Texte ändern, siehe CLAUDE.md). Ansehen: …/?limit=an zeigt es so, wie es Leute ohne Abo sehen, bis der Tab zu ist.
+const LIMIT_AN = false, LIMIT_N = 2, LIMIT_ZEIT = 864e5, LIMIT_KEY = 'schriftlytest.limit';
+let limitTest = false;
+if (!LIMIT_AN) try {
+  const q = new URLSearchParams(location.search).get('limit');
+  if (q === 'an') { sessionStorage.setItem(LIMIT_KEY, '1'); store.set(LIMIT_KEY, []); }
+  if (q === 'aus') sessionStorage.removeItem(LIMIT_KEY);
+  limitTest = sessionStorage.getItem(LIMIT_KEY) === '1';
+  if (q) { const u = new URL(location.href); u.searchParams.delete('limit'); history.replaceState(null, '', u); } // sonst fängt Neuladen wieder bei 2 an
+} catch {}
+const limitGilt = () => limitTest || (LIMIT_AN && !hatAbo());
+const limitListe = () => { const l = store.get(LIMIT_KEY); return (Array.isArray(l) ? l : []).filter(x => x && Array.isArray(x.w) && Math.abs(Date.now() - x.t) < LIMIT_ZEIT); };
+const limitWoerter = () => [...new Set(S.text.toLowerCase().match(/[\p{L}\d]+/gu) || [])].slice(0, 4000);
+// Derselbe Lernzettel (auch verbessert, in anderer Schrift oder als anderes Format) zählt nur einmal
+function limitStand() {
+  const l = limitListe(), w = limitWoerter();
+  const schon = !w.length || l.some(x => { const s = new Set(x.w); return w.filter(y => s.has(y)).length >= 0.6 * Math.max(w.length, s.size); });
+  return { l, w, schon, rest: Math.max(0, LIMIT_N - l.length), ab: Math.max(0, ...l.map(x => x.t)) + LIMIT_ZEIT };
+}
+const limitZu = () => { if (S.mode !== 'text' || !limitGilt()) return false; const s = limitStand(); return !s.schon && !s.rest; };
+function limitZaehlen() {
+  if (S.mode !== 'text' || !limitGilt()) return;
+  const s = limitStand();
+  if (!s.schon) store.set(LIMIT_KEY, [...s.l, { t: Date.now(), w: s.w }]);
+  limitUpd();
+}
+function limitUpd() {
+  const an = S.mode === 'text' && limitGilt(), zu = limitZu();
+  $('exportVeil').classList.toggle('voll', zu); $('xLimit').hidden = !an || zu; $('xVoll').hidden = !zu;
+  if (!an) return;
+  const s = limitStand();
+  if (!zu) $('xLimit').textContent = s.schon && s.l.length ? 'Diesen Lernzettel noch einmal zu speichern ist gratis.' : `Noch ${s.rest} Lernzettel gratis. In der Datei steht kein „Schriftly“ auf dem Blatt.`;
+  else {
+    const d = new Date(s.ab), h = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    $('xVollP').textContent = `Du hast ${LIMIT_N} Lernzettel gespeichert. ${d.toDateString() === new Date().toDateString() ? 'Heute' : 'Morgen'} um ${h} Uhr geht es gratis weiter.`;
+  }
+}
+// „Schriftly“ schräg über die Vorschau
+function wasserzeichen(cv) {
+  const c = cv.getContext('2d'), w = cv.width, g = w * 0.055;
+  c.save(); c.font = `700 ${g}px -apple-system, "Segoe UI", Inter, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(125,130,150,.3)';
+  c.translate(w / 2, cv.height / 2); c.rotate(-Math.PI / 7);
+  for (let i = -8; i <= 8; i++) for (let k = -3; k <= 3; k++) c.fillText('Schriftly', (k + (i % 2 ? 0.5 : 0)) * w * 0.42, i * w * 0.135);
+  c.restore();
+}
+
 // ---------- Export ----------
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function status(html) { const el = $('status'); el.innerHTML = html; el.classList.add('show'); }
@@ -1281,7 +1330,7 @@ function toast(text) {
 function report(r, kind) {
   // Gratis-Blatt von Hand ausgefüllt: verbraucht, sobald es gespeichert ist
   if (S.mode === 'blatt' && r.ok && WS.fields.some(f => f.text.trim()) && konto && !hatAbo() && !konto.probe) { probeWeg(); kontoApi('/probe', { method: 'POST' }).catch(() => { }); }
-  if (r.ok) { toast(r.shared ? 'Geteilt' : 'Gespeichert'); nutzerZaehlen(); sterneFragen(); melden({ art: 'datei', k: (S.mode === 'blatt' ? 'blatt:' : 'text:') + (kind === 'gn' ? 'goodnotes' : kind) }); }
+  if (r.ok) { limitZaehlen(); toast(r.shared ? 'Geteilt' : 'Gespeichert'); nutzerZaehlen(); sterneFragen(); melden({ art: 'datei', k: (S.mode === 'blatt' ? 'blatt:' : 'text:') + (kind === 'gn' ? 'goodnotes' : kind) }); }
   else if (!['declined', 'cancelled', 'again'].includes(r.code)) fehlerMelden('Speichern: ' + r.code);
   if (r.ok && r.renamed) return status(`<b>Gespeichert als „${esc(r.name)}“.</b> Claude lässt beim Speichern die Endung .goodnotes nicht zu, deshalb hängt hinten „.zip“ dran. So öffnest du sie in GoodNotes:<ol><li>Dateien-App öffnen, die Datei lange drücken, <b>Umbenennen</b>.</li><li>„.zip“ am Ende löschen, sodass sie auf <b>.goodnotes</b> endet. Siehst du keine Endungen, schalte sie in den Darstellungsoptionen der Dateien-App ein („Alle Endungen einblenden“).</li><li>Datei antippen → GoodNotes öffnet sie.</li></ol>Auf deiner eigenen Webseite entfällt das, dort kommt direkt eine .goodnotes-Datei heraus.`);
   if (r.ok) {
@@ -1302,6 +1351,7 @@ function report(r, kind) {
 let busy = false;
 async function run(btn, job) {
   if (busy) return;
+  if (limitZu()) return limitUpd();
   busy = true; btn.disabled = true;
   const b = btn.querySelector('b'), old = b.textContent;
   b.textContent = 'Wird erstellt …';
@@ -2582,7 +2632,7 @@ function einladungLesen() {
   einladungMerken(c.replace(/(.{4})(?=.)/g, '$1-')); aboZeigen = true; S.mode = 'blatt';
   setTimeout(() => $('generator').scrollIntoView(), 300);
 }
-function aboUpd() { if (S.mode === 'blatt' && $('gen').classList.contains('zu') === darfBlatt()) setMode('blatt'); else if (S.mode === 'blatt') aboCard(!darfBlatt()); }
+function aboUpd() { if (S.mode === 'text' && LIMIT_AN) renderAll(); if (S.mode === 'blatt' && $('gen').classList.contains('zu') === darfBlatt()) setMode('blatt'); else if (S.mode === 'blatt') aboCard(!darfBlatt()); }
 function aboCard(zu) {
   if (!$('wsAbo')) return;
   const karte = zu || (aboZeigen && !hatAbo()), ein = einladung && !hatAbo();
@@ -3042,8 +3092,9 @@ async function start() {
     $('xInfo').textContent = show ? (pageCount === 1 ? '1 Seite' : `${pageCount} Seiten`) : '';
     const g = S.mode === 'blatt' ? wsGelb().length : 0; // Stellen, bei denen die KI unsicher war, vor dem Speichern noch einmal anbieten
     $('xGelb').hidden = !g; $('xGelb').textContent = g === 1 ? 'Eine gelbe Stelle noch prüfen' : `${g} gelbe Stellen noch prüfen`;
-    $('exportVeil').classList.add('open');
+    limitUpd(); $('exportVeil').classList.add('open');
   };
+  $('xAbo').onclick = () => { exportZu(); setMode('blatt'); aboZeigen = true; aboUpd(); };
   $('xGelb').onclick = () => { exportZu(); wsGelbNext(); };
   $('closeExport').onclick = exportZu;
   $('exportVeil').onclick = e => { if (e.target === $('exportVeil')) exportZu(); };

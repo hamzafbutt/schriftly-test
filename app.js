@@ -1290,19 +1290,22 @@ function limitStand() {
 }
 const limitZu = () => limitText() && (!konto || !limitStand().rest);
 // Stand aus dem Konto holen; was noch nicht gezählt werden konnte (kein Internet), wird nachgetragen
+// Mit Abo wird nur gefragt, ob es noch gilt: Ein gesperrter Code wirkt so auch auf einer Seite, die schon lange offen ist.
 function limitHolen() {
-  if (!limitGilt() || !konto) return Promise.resolve();
+  if (!LIMIT_AN || !konto) return Promise.resolve();
   const name = konto.name;
   return limitLaeuft ||= (async () => {
     let d;
     try {
-      for (const x of limitGeraet().l.filter(x => !x.ok && x.k === name)) {
+      for (const x of hatAbo() ? [] : limitGeraet().l.filter(x => !x.ok && x.k === name)) {
         d = await kontoApi('/zettel', { method: 'POST', body: JSON.stringify({ id: x.id }) });
         const z = limitGeraet(); for (const y of z.l) if (y.id === x.id) y.ok = true; store.set(LIMIT_KEY, z);
       }
       d ||= await kontoApi('/zettel');
-      if (d.abo && konto) { konto.abo = true; store.set('schriftlytest.konto', konto); aboUpd(); }
-      else limitKonto = { name, rest: d.rest, bis: d.bis };
+      if (konto?.name === name) {
+        if (!d.abo) limitKonto = { name, rest: d.rest, bis: d.bis };
+        if (!!d.abo !== hatAbo()) { konto.abo = !!d.abo; store.set('schriftlytest.konto', konto); setTimeout(aboUpd); if ($('konto').classList.contains('open') && $('kOut')) kontoView('me'); }
+      }
     } catch { }
     limitLaeuft = null; limitUpd();
   })();
@@ -2601,14 +2604,15 @@ function ownPush() {
   return pushing = pushing.then(() => kontoApi('/schrift', { method: 'PUT', body: JSON.stringify({ ...own, _z: ownMeta.z }) }))
     .then(() => { if (JSON.stringify(ownMeta.z) === stand) { ownMeta.neu = false; ownStore(); } }).catch(() => { });
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ownPush(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ownPush(); else limitHolen(); });
+setInterval(() => { if (document.visibilityState === 'visible') limitHolen(); }, 300000);
 // Nach dem Anmelden / beim Start: Schrift aus dem Konto und von diesem Gerät zusammenführen
 async function kontoSync(login) {
   if (!konto) return '';
   const d = await kontoApi('/schrift');
   if (!!d.admin !== !!konto.admin) { konto.admin = !!d.admin; store.set('schriftlytest.konto', konto); if ($('konto').classList.contains('open') && $('kOut')) kontoView('me'); }
-  // kurz nach dem Freischalten kann noch eine ältere Antwort unterwegs sein
-  if ((!!d.abo !== hatAbo() || !!d.probe !== !!konto.probe) && !(Date.now() - (konto.aboSeit || 0) < 120000)) { konto.abo = !!d.abo; konto.probe = !!d.probe; store.set('schriftlytest.konto', konto); aboUpd(); }
+  // kurz nach dem Gratis-Blatt kann noch eine ältere Antwort unterwegs sein
+  if ((!!d.abo !== hatAbo() || !!d.probe !== !!konto.probe) && !(Date.now() - (konto.probeSeit || 0) < 15000)) { konto.abo = !!d.abo; konto.probe = !!d.probe; store.set('schriftlytest.konto', konto); aboUpd(); }
   const dort = validOwn(d.schrift) || {}, dz = d.schrift?._z || {}, warLeer = !Object.keys(own).length, dortN = Object.keys(dort).length;
   const mein = ownMeta.von === konto.name, fremd = !mein && !!ownMeta.von && dortN > 0; // Schrift eines anderen Kontos nicht mischen
   const hier = fremd ? {} : own, hz = mein ? ownMeta.z : {}, neu = {}, z = {};
@@ -2641,7 +2645,7 @@ function kontoShow() {
 function hatAbo() { return !!konto?.abo; }
 // Darf gerade ein Blatt bearbeitet werden? Abo, Gratis-Blatt noch frei, oder das Gratis-Blatt ist auf diesem Gerät noch offen
 function darfBlatt() { return !!konto && (hatAbo() || !konto.probe || store.get('schriftlytest.probe') === konto.name); }
-function probeWeg() { if (!konto) return; konto.probe = true; konto.aboSeit = Date.now(); store.set('schriftlytest.konto', konto); store.set('schriftlytest.probe', konto.name); }
+function probeWeg() { if (!konto) return; konto.probe = true; konto.probeSeit = Date.now(); store.set('schriftlytest.konto', konto); store.set('schriftlytest.probe', konto.name); }
 let aboZeigen = false; // „Ich habe einen Code“ angetippt
 // Einladung: Der Link …/?code=XXXX-XXXX-XXXX (von statistik.html) bringt einen Gratis-Code mit. Er wird gemerkt, bis er eingelöst ist.
 let einladung = ''; try { einladung = sessionStorage.getItem('schriftlytest.code') || ''; } catch {}
@@ -2674,7 +2678,7 @@ async function aboCode() {
   $('aboGo').disabled = true; say('');
   try {
     const d = await kontoApi('/abo', { method: 'POST', body: JSON.stringify({ code: $('aboIn').value }) });
-    konto.token = d.token; konto.abo = true; konto.aboSeit = Date.now(); store.set('schriftlytest.konto', konto);
+    konto.token = d.token; konto.abo = true; store.set('schriftlytest.konto', konto);
     $('aboIn').value = ''; aboZeigen = false; einladungMerken(''); aboUpd();
   } catch (e) { say(e.message); }
   $('aboGo').disabled = false;

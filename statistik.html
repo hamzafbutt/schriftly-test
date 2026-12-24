@@ -89,8 +89,9 @@ form .haken{display:flex;align-items:center;gap:10px;min-height:44px}form .haken
 .czeile{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-top:.5px solid var(--sep);align-items:center}.czeile:first-of-type{border-top:0}
 .czeile>div:first-child b{margin-right:8px}.czeile .tun{display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap}
 .czeile ul{grid-column:1/-1;list-style:none;margin:2px 0 0;padding:8px 12px;border-radius:10px;background:var(--fill);font-size:14.5px;display:grid;gap:4px}
+.czeile li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 10px}.czeile li.ohne>span{color:var(--sec)}
 .weg.auf{color:light-dark(var(--acc),#8ea5ff)}
-@media(max-width:560px){.czeile{grid-template-columns:1fr}.czeile .tun{justify-content:flex-start;margin-left:-8px}}
+@media(max-width:560px){.czeile li .weg{margin-left:-8px}.czeile{grid-template-columns:1fr}.czeile .tun{justify-content:flex-start;margin-left:-8px}}
 /* Säulen */
 .chart{position:relative;margin-top:10px}
 .chart svg{display:block;width:100%;overflow:visible;border-radius:6px}
@@ -163,7 +164,7 @@ details>summary::-webkit-details-marker{display:none}
       <div class="reihe r2 codes">
         <div class="karte">
           <h3>Neuer Code</h3>
-          <p class="leise" style="margin:4px 0 0">Wer ihn einlöst, hat das Abo für immer gratis. Sperren kannst du ihn jederzeit.</p>
+          <p class="leise" style="margin:4px 0 0">Wer ihn einlöst, hat das Abo für immer gratis. Sperrst du den Code, ist das Abo bei allen sofort weg. Auch nach dem Entsperren bekommt es nur zurück, bei wem du auf „Abo zurückgeben“ tippst.</p>
           <form id="cForm" novalidate>
             <label>Für wen?<input id="cFuer" maxlength="40" placeholder="z. B. Lea" autocomplete="off"></label>
             <div><b style="font-size:14.5px">Wie viele dürfen ihn benutzen?</b><div class="wahl voll" id="cAnz" role="group" aria-label="Wie viele dürfen ihn benutzen?" style="margin-top:6px"><button type="button" data-a="1" aria-pressed="true">1 Person</button><button type="button" data-a="5" aria-pressed="false">5</button><button type="button" data-a="30" aria-pressed="false">30</button></div></div>
@@ -188,6 +189,6 @@ details>summary::-webkit-details-marker{display:none}
     </section>
   </div>
 </main>
-<script src="statistik.js?v=1"></script>
+<script src="statistik.js?v=2"></script>
 </body>
 </html>

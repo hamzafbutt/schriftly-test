@@ -20,9 +20,17 @@ export class Konten extends DurableObject {
       CREATE TABLE IF NOT EXISTS nutzung (konto TEXT PRIMARY KEY, seiten INTEGER NOT NULL, zuletzt TEXT NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS zettel (konto TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS werte (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;`);
-    ctx.blockConcurrencyWhile(() => this.umzug());
+    ctx.blockConcurrencyWhile(async () => { await this.umzug(); this.entzug(); });
   }
   eins(q, ...a) { return this.sql.exec(q, ...a).toArray()[0]; }
+  // Einmal (seit 24.12.2026): Spalte aus = wann einer Person das Abo aus diesem Code weggenommen wurde (0 = sie hat es).
+  // Wer einen gerade gesperrten Code benutzt hat, hat es damit nicht mehr. Und auch der Test-Code steht jetzt immer in codenutzer.
+  entzug() {
+    if (/\baus\b/.test(this.eins("SELECT sql FROM sqlite_master WHERE name = 'codenutzer'").sql)) return;
+    this.sql.exec('ALTER TABLE codenutzer ADD COLUMN aus INTEGER NOT NULL DEFAULT 0');
+    for (const { name, v } of this.sql.exec('SELECT name, v FROM konten').toArray()) { const { abo } = JSON.parse(v); if (abo?.art === 'code') { this.testCode(); this.sql.exec("INSERT OR IGNORE INTO codenutzer (konto, code, seit) VALUES (?, 'TEST', ?)", name, abo.seit || Date.now()); } }
+    this.sql.exec('UPDATE codenutzer SET aus = ? WHERE code IN (SELECT code FROM codes WHERE gesperrt > 0)', Date.now());
+  }
   // Einmal beim ersten Start: Konten, Anmeldungen und Schriften aus dem früheren Speicher (KV) und die Codes aus der Statistik übernehmen.
   // Erst alles lesen, dann in einem Zug schreiben: Es klappt ganz oder gar nicht. Die alten Einträge bleiben dabei unverändert.
   async umzug() {
@@ -38,7 +46,7 @@ export class Konten extends DurableObject {
       if (k.startsWith('h:') && this.konto(k.slice(2)) && v.length > 2) { this.sql.exec('INSERT OR IGNORE INTO schriften VALUES (?, ?)', k.slice(2), v); zahl.schriften++; }
     }
     for (const x of c.codes) this.sql.exec('INSERT OR IGNORE INTO codes VALUES (?, ?, ?, ?, ?, ?)', x.code, x.fuer, x.seit, x.anzahl, x.benutzt, x.gesperrt);
-    for (const x of c.nutzer) this.sql.exec('INSERT OR IGNORE INTO codenutzer VALUES (?, ?, ?)', x.konto, x.code, x.seit);
+    for (const x of c.nutzer) this.sql.exec('INSERT OR IGNORE INTO codenutzer (konto, code, seit) VALUES (?, ?, ?)', x.konto, x.code, x.seit);
     for (const x of c.gesperrt) this.sql.exec('INSERT OR IGNORE INTO gesperrt VALUES (?, ?)', x.konto, x.seit);
     for (const x of c.nutzung) this.sql.exec('INSERT OR IGNORE INTO nutzung VALUES (?, ?, ?)', x.konto, x.seiten, x.zuletzt);
     for (const x of c.zettel) this.sql.exec('INSERT OR IGNORE INTO zettel VALUES (?, ?)', x.konto, x.v);
@@ -130,21 +138,22 @@ export class Konten extends DurableObject {
   }
 
   // ---- Gratis-Codes und gesperrte Konten ----
-  // Ein Code schaltet das Abo für immer frei. Wird er gesperrt, endet es sofort bei allen, die ihn benutzt haben.
+  // Ein Code schaltet das Abo für immer frei. Wird er gesperrt, endet es sofort bei allen, die ihn benutzt haben. Nach dem Entsperren
+  // können ihn wieder neue Personen einlösen, die früheren bekommen das Abo aber nur einzeln zurück (aboGeben).
   // „TEST“ steht für den Test-Code aus dem Worker-Secret ABO_CODE (beliebig viele Konten).
   stand(konto) {
     const gibt = (q, ...a) => !!this.eins(q, ...a);
-    return { gesperrt: gibt('SELECT 1 FROM gesperrt WHERE konto = ?', konto), testZu: gibt("SELECT 1 FROM codes WHERE code = 'TEST' AND gesperrt > 0"),
-      code: gibt("SELECT 1 FROM codenutzer n JOIN codes c ON c.code = n.code WHERE n.konto = ? AND c.gesperrt = 0 AND c.code <> 'TEST'", konto) };
+    return { gesperrt: gibt('SELECT 1 FROM gesperrt WHERE konto = ?', konto), code: gibt('SELECT 1 FROM codenutzer n JOIN codes c ON c.code = n.code WHERE n.konto = ? AND n.aus = 0 AND c.gesperrt = 0', konto) };
   }
   einloesen({ konto, code, test }) {
     if (test) this.testCode();
     const c = this.eins('SELECT * FROM codes WHERE code = ?', test ? 'TEST' : code), u = this.konto(konto);
     if (!c || !u || !test && c.code === 'TEST') return { falsch: true, fehler: 'Der Code stimmt nicht.' };
     if (c.gesperrt) return { fehler: 'Dieser Code ist gesperrt.' };
-    const da = this.eins('SELECT 1 FROM codenutzer WHERE konto = ? AND code = ?', konto, c.code);
+    const da = this.eins('SELECT aus FROM codenutzer WHERE konto = ? AND code = ?', konto, c.code);
+    if (da?.aus) return { fehler: 'Dieser Code gilt für dein Konto nicht mehr.' };
     if (!da && c.anzahl && c.benutzt >= c.anzahl) return { fehler: 'Dieser Code wurde schon benutzt.' };
-    if (!da) { this.sql.exec('INSERT INTO codenutzer VALUES (?, ?, ?)', konto, c.code, Date.now()); this.sql.exec('UPDATE codes SET benutzt = benutzt + 1 WHERE code = ?', c.code); }
+    if (!da) { this.sql.exec('INSERT INTO codenutzer (konto, code, seit) VALUES (?, ?, ?)', konto, c.code, Date.now()); this.sql.exec('UPDATE codes SET benutzt = benutzt + 1 WHERE code = ?', c.code); }
     if (u.abo?.art !== 'stripe') this.aendern(konto, { abo: { seit: Date.now(), art: test ? 'code' : 'gratis' } });
     return { ok: true, neu: !da };
   }
@@ -153,7 +162,18 @@ export class Konten extends DurableObject {
     if (this.eins('SELECT COUNT(*) c FROM codes').c >= 500) return false;
     this.sql.exec('INSERT INTO codes VALUES (?, ?, ?, ?, 0, 0) ON CONFLICT (code) DO NOTHING', code, fuer, Date.now(), anzahl); return true;
   }
-  codeSperren({ code, zu }) { if (code === 'TEST') this.testCode(); this.sql.exec('UPDATE codes SET gesperrt = ? WHERE code = ?', zu ? Date.now() : 0, code); }
+  codeSperren({ code, zu }) {
+    if (code === 'TEST') this.testCode();
+    this.sql.exec('UPDATE codes SET gesperrt = ? WHERE code = ?', zu ? Date.now() : 0, code);
+    if (zu) this.sql.exec('UPDATE codenutzer SET aus = ? WHERE code = ? AND aus = 0', Date.now(), code);
+  }
+  // Einer Person das Abo wegnehmen (aus allen Codes, sonst bliebe es über einen zweiten Code bestehen) oder über diesen Code zurückgeben
+  aboGeben({ konto, code, an }) {
+    if (!an) this.sql.exec('UPDATE codenutzer SET aus = ? WHERE konto = ? AND aus = 0', Date.now(), konto);
+    else if (!this.eins('SELECT 1 FROM codes WHERE code = ? AND gesperrt = 0', code)) return false;
+    else this.sql.exec('UPDATE codenutzer SET aus = 0 WHERE konto = ? AND code = ?', konto, code);
+    return true;
+  }
   codeWeg(code) { if (code === 'TEST') return; this.sql.exec('DELETE FROM codenutzer WHERE code = ?', code); this.sql.exec('DELETE FROM codes WHERE code = ?', code); }
   kontoSperren({ konto, zu }) { if (zu) this.sql.exec('INSERT INTO gesperrt VALUES (?, ?) ON CONFLICT (konto) DO NOTHING', konto, Date.now()); else this.sql.exec('DELETE FROM gesperrt WHERE konto = ?', konto); }
   // Je Konto nur: wie viele Seiten die KI schon ausgefüllt hat und an welchem Tag zuletzt (gegen Missbrauch von Gratis-Codes)

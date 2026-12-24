@@ -164,7 +164,10 @@ export async function admin(req, env, path, json) {
     neu = zufallsCode(12);
     if (!await K.codeNeu({ code: neu, fuer, anzahl })) return json({ fehler: 'Es gibt schon 500 Codes. Bitte lösche zuerst alte.' }, 400);
   } else if (path === '/codes' && req.method === 'PUT') { const b = await daten(req); await K.codeSperren({ code: String(b.code || ''), zu: b.sperren === true }); }
-  else if (path === '/codes' && req.method === 'DELETE') await K.codeWeg(String(new URL(req.url).searchParams.get('code') || ''));
+  else if (path === '/abo' && req.method === 'PUT') {
+    const b = await daten(req);
+    if (!await K.aboGeben({ konto: String(b.id || ''), code: String(b.code || ''), an: b.an === true })) return json({ fehler: 'Der Code ist gesperrt. Entsperre ihn zuerst.' }, 400);
+  } else if (path === '/codes' && req.method === 'DELETE') await K.codeWeg(String(new URL(req.url).searchParams.get('code') || ''));
   else if (path === '/konto' && req.method === 'PUT') {
     const b = await daten(req), u = typeof b.id === 'string' && b.id && b.id.length < 200 ? await K.konto(b.id) : null;
     if (!u) return json({ fehler: 'Dieses Konto gibt es nicht mehr.' }, 404);
@@ -173,10 +176,11 @@ export async function admin(req, env, path, json) {
   } else if (path !== '/statistik' || req.method !== 'GET') return json({ fehler: 'Unbekannte Adresse.' }, 404);
   const [d, c, liste, sterne] = await Promise.all([nochmal(() => s.alles()), K.codesAlle(), K.liste(), nochmal(() => sterneSummen(env).stand())]);
   const code = new Map(c.codes.map(x => [x.code, x])), zu = new Set(c.gesperrt.map(x => x.konto)), nutzung = new Map(c.nutzung.map(x => [x.konto, x]));
-  const gratis = new Map(c.nutzer.filter(x => x.code !== 'TEST' && code.has(x.code)).map(x => [x.konto, code.get(x.code)])), testZu = !!code.get('TEST')?.gesperrt;
+  const gilt = new Map(); // Konto → der Code, über den es das Abo gerade hat (dieselbe Regel wie stand() in konten.js)
+  for (const x of c.nutzer) if (!x.aus && code.has(x.code) && !code.get(x.code).gesperrt && (x.code !== 'TEST' || !gilt.has(x.konto))) gilt.set(x.konto, x.code);
   const konten = liste.map(({ abo, ...k }) => {
-    const g = gratis.get(k.id), nu = nutzung.get(k.id), mitCode = abo?.art === 'code';
-    return { ...k, abo: g ? !g.gesperrt : !!abo && abo.art !== 'gratis' && !(mitCode && testZu), wie: g ? 'gratis' : abo?.art || '', code: g ? g.code : mitCode ? 'TEST' : '', zu: zu.has(k.id), seiten: nu?.seiten || 0, zuletzt: nu?.zuletzt || '' };
+    const g = gilt.get(k.id), nu = nutzung.get(k.id), bezahlt = !!abo && !['gratis', 'code'].includes(abo.art);
+    return { ...k, abo: !!g || bezahlt, wie: bezahlt ? abo.art : g === 'TEST' ? 'code' : g ? 'gratis' : '', zu: zu.has(k.id), seiten: nu?.seiten || 0, zuletzt: nu?.zuletzt || '' };
   });
   return json({ ...d, konten, codes: c.codes, codenutzer: c.nutzer, ...(neu ? { neu } : {}), sterne, gratis: GRATIS, qwenBis: +env.QWEN_BIS || 8500, euroJe1000: DOLLAR_JE_1000 * EURO });
 }

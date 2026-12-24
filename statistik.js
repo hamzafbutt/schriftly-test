@@ -266,16 +266,21 @@ function codes() {
   if (!$('bspInfo').hidden || !(D.codes || []).some(c => c.code === letzter && !c.gesperrt)) $('cNeu').hidden = true;
   const l = D.codes || [], wer = new Map(D.konten.map(k => [k.id, k])), zeigen = alleCodes ? l : l.slice(0, 8);
   const zeile = c => {
-    const test = c.code === 'TEST', da = (D.codenutzer || []).filter(n => n.code === c.code), alt = test ? D.konten.filter(k => k.code === 'TEST' && !da.some(n => n.konto === k.id)) : [], n = Math.max(c.benutzt, da.length) + alt.length, voll = !test && n >= c.anzahl;
+    const test = c.code === 'TEST', da = (D.codenutzer || []).filter(n => n.code === c.code), n = Math.max(c.benutzt, da.length), voll = !test && n >= c.anzahl;
     const kop = h('button', { type: 'button', className: 'weg auf' }, 'Verschicken'); kop.onclick = () => verschicken(kop, c);
-    const leute = [...da.map(x => ({ k: wer.get(x.konto), t: x.seit })), ...alt.map(k => ({ k, t: 0 }))];
+    const abo = (x, an) => hole('/abo', { method: 'PUT', body: JSON.stringify({ id: x.konto, code: c.code, an }) }); // einer einzelnen Person wegnehmen oder zurückgeben
+    const person = x => {
+      const k = wer.get(x.konto), name = k ? k.name : 'Konto gerade erst angelegt';
+      return h('li', { className: x.aus ? 'ohne' : '' }, h('span', {}, name + (k?.admin ? ' (du)' : ''), h('span', { className: 'leise' }, ` · ${[x.aus ? 'Abo weg seit ' + tagKurz(x.aus) : 'seit ' + tagKurz(x.seit), k ? mehr(k.seiten, 'Blatt', 'Blätter') : '', k?.zuletzt ? 'zuletzt ' + tagKurz(k.zuletzt + 'T12:00:00') : ''].filter(Boolean).join(', ')}`), k?.zu ? h('span', { className: 'chip zu', style: 'margin-left:6px' }, 'Konto gesperrt') : null),
+        k?.admin || c.gesperrt ? null : x.aus ? sicher('Abo zurückgeben', name, () => abo(x, true), 'auf') : sicher('Abo wegnehmen', name, () => abo(x, false)));
+    };
     return h('div', { className: 'czeile' },
       h('div', {}, h('b', {}, c.fuer), c.gesperrt ? h('span', { className: 'chip zu' }, 'gesperrt') : n ? h('span', { className: 'chip an' }, test ? `${n}× benutzt` : c.anzahl === 1 ? 'eingelöst' : `${n} von ${c.anzahl}`) : h('span', { className: 'chip' }, 'noch offen'),
         h('div', { className: test ? 'leise' : 'code', style: test ? '' : 'font-size:14.5px;margin-top:4px;color:var(--sec)' }, test ? 'Der alte Code zum Testen, gilt für alle Konten' : mitStrich(c.code))),
       h('div', { className: 'tun' }, !test && !voll && !c.gesperrt ? kop : null,
         c.gesperrt ? sicher('Entsperren', c.fuer, () => hole('/codes', { method: 'PUT', body: JSON.stringify({ code: c.code, sperren: false }) }), 'auf') : sicher('Sperren', c.fuer, () => hole('/codes', { method: 'PUT', body: JSON.stringify({ code: c.code, sperren: true }) })),
         !test && (c.gesperrt || !n) ? sicher('Löschen', c.fuer, () => hole('/codes?code=' + encodeURIComponent(c.code), { method: 'DELETE' })) : null),
-      leute.length ? h('ul', {}, leute.slice(0, 40).map(({ k, t }) => h('li', {}, k ? k.name + (k.admin ? ' (du)' : '') : 'Konto gerade erst angelegt', h('span', { className: 'leise' }, ` · ${[t ? 'seit ' + tagKurz(t) : '', k ? mehr(k.seiten, 'Blatt', 'Blätter') : '', k?.zuletzt ? 'zuletzt ' + tagKurz(k.zuletzt + 'T12:00:00') : ''].filter(Boolean).join(', ')}`), k?.zu ? h('span', { className: 'chip zu', style: 'margin-left:6px' }, 'Konto gesperrt') : null))) : null);
+      da.length ? h('ul', {}, da.slice(0, 100).map(person)) : null);
   };
   $('codes').replaceChildren(h('h3', { style: 'margin-bottom:4px' }, 'Deine Codes'), ...(l.length ? zeigen.map(zeile) : [h('p', { className: 'leise', style: 'margin:6px 0 0' }, 'Noch keine Codes. Erstelle links den ersten, zum Beispiel für eine Freundin. Hier siehst du dann, wer ihn eingelöst hat.')]),
     ...(l.length > 8 && !alleCodes ? [h('button', { type: 'button', className: 'link', onclick: () => { alleCodes = true; codes(); } }, `Alle ${zahl(l.length)} anzeigen`)] : []));

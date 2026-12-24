@@ -58,7 +58,8 @@ const schluessel = req => (req.headers.get('Authorization') || '').replace(/^Bea
 // Neue Anmeldung: Das Gerät bekommt den Schlüssel, gespeichert wird nur sein Prüfwert
 const neueSitzung = async (v = {}, dauer = 90 * TAG) => { const token = b64(rand(32)); return { token, sitzung: { h: await sha(token), bis: Date.now() + dauer, v } }; };
 // Abo aktiv? x = Codes und Sperren aus konten.js: Ein gesperrter Code wirkt sofort
-const aboAktiv = (u, x) => u.admin === true || x.code || !!u.abo && u.abo.art !== 'gratis' && !(u.abo.art === 'code' && x.testZu);
+// u.abo.art 'gratis' und 'code' sagen nur, woher es einmal kam: Bei Codes zählt allein, ob einer davon für dieses Konto noch gilt.
+const aboAktiv = (u, x) => u.admin === true || x.code || !!u.abo && !['gratis', 'code'].includes(u.abo.art);
 // Wer fragt an, und hat das Konto ein Abo? (auch für die KI im Worker)
 export async function nutzer(req, env) {
   const t = schluessel(req); if (t.length < 20 || t.length > 100) return null;

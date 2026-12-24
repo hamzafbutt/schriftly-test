@@ -4,19 +4,20 @@ name = "schriftly-ki"
 main = "worker.js"
 compatibility_date = "2025-01-01"
 workers_dev = true
+preview_urls = false # keine eigenen Adressen für alte Versionen des Dienstes
 
 [ai]
 binding = "AI"
 
-# Frühere Zähler (bis 24.12.2026); wird nur noch einmal in die Statistik übernommen
-[[kv_namespaces]]
-binding = "ZAEHLER"
-id = "631a495e7e5b44dfb9e1b76103062b0f"
-
-# Konten der Testseite (eigener Speicher, getrennt von der echten Seite)
+# Früherer Speicher der Konten (bis 24.12.2026). Seitdem liegt alles in KONTEN, hier steht nur noch die Kopie von vorher
 [[kv_namespaces]]
 binding = "KONTO"
 id = "6d790341fae64950857d064a5f163f40"
+
+# Konten, Anmeldungen, eigene Handschriften, Gratis-Codes (ki/konten.js), nur in der EU
+[[durable_objects.bindings]]
+name = "KONTEN"
+class_name = "Konten"
 
 # Sterne nach dem Speichern (ki/bewertung.js)
 [[durable_objects.bindings]]
@@ -35,6 +36,10 @@ new_sqlite_classes = ["Bewertungen"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Statistik"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Konten"]
 
 # Anmelden mit Google / Apple: öffentliche IDs (keine Geheimnisse). Leer = Knopf wird nicht angezeigt.
 [vars]

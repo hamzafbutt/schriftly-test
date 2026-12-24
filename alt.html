@@ -2,13 +2,14 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-6UKgH6wmyyrIXcjfVoDT2/0hC728MwX2vtNeapqG1aY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Schriftly Test – alte Version</title>
 <meta name="claude:search" content="Website eines kostenlosen Handschrift-Generators: getippten Text in Handschrift umwandeln und als radierbare GoodNotes-Datei, als PDF für Notes Plus, Notability und andere Notiz-Apps oder als Bild speichern. Mit Startseite, eingebautem Generator, Anleitung für GoodNotes, eigener Handschrift zum Aufnehmen, häufigen Fragen sowie Impressum und Datenschutz zum Ausfüllen. Hell und ruhig wie eine iPad-App, mit echten Heftseiten als Bildern. Ähnlich wie Text-zu-Handschrift-Konverter.">
 <meta name="robots" content="noindex">
 <meta name="description" content="Getippten Text in Handschrift umwandeln – kostenlos, direkt im Browser. Als radierbare GoodNotes-Datei, als PDF für Notes Plus und Notability oder als Bild. Auch in deiner eigenen Handschrift.">
 <meta property="og:title" content="Schriftly – Text in Handschrift umwandeln">
-<meta property="og:description" content="Getippter Text wird Handschrift: radierbar in GoodNotes, als PDF oder Bild. Kostenlos, ohne Anmeldung.">
+<meta property="og:description" content="Die frühere Version von Schriftly zum Anschauen.">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%20%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%233a8bff%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%234f46e5%22/%3E%3C/linearGradient%3E%3C/defs%3E%0A%20%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22url%28%23g%29%22/%3E%0A%20%20%3Cg%20transform%3D%22rotate%2840%2032%2032%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223.6%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22M24%2013h16l4%2013-12%2024-12-24z%22/%3E%0A%20%20%20%20%3Cpath%20d%3D%22M24%2019h16%22/%3E%0A%20%20%20%20%3Cpath%20d%3D%22M32%2050V33%22/%3E%0A%20%20%20%20%3Ccircle%20cx%3D%2232%22%20cy%3D%2230%22%20r%3D%222.6%22%20fill%3D%22%23fff%22%20stroke%3D%22none%22/%3E%0A%20%20%3C/g%3E%0A%20%20%3Cpath%20d%3D%22M12%2052c5-3%209-1%2013-3%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%20opacity%3D%22.85%22/%3E%0A%3C/svg%3E">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -37,6 +38,7 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 <style>#mode{display:none!important}</style><!-- Arbeitsblätter gibt es nur in der neuen Version (Abo) -->
 </head>
 <body>
+<a href="./" style="display:block;padding:11px 16px;text-align:center;font-weight:600;font-size:15px;background:#ff9500;color:#000;text-decoration:none">Alte Version, nur zum Anschauen. Hier geht es zur neuen ›</a>
 
 <style>
 #nav{position:sticky;top:0;z-index:8;background:light-dark(rgba(255,255,255,.86),rgba(28,28,30,.86));-webkit-backdrop-filter:saturate(1.8) blur(16px);backdrop-filter:saturate(1.8) blur(16px);border-bottom:.5px solid var(--sep)}
@@ -101,7 +103,7 @@ h2.big{font-size:clamp(30px,4vw,44px)}
       <h1>Getippter Text wird Handschrift.</h1>
       <p class="lead">Text einfügen, Schrift und Papier wählen, fertig: als radierbare GoodNotes-Datei, als PDF für Notes Plus und Notability oder als Bild. Auf Wunsch in deiner eigenen Handschrift.</p>
       <div class="btns"><a class="primary" href="#generator">Text umwandeln</a><a class="ghost" href="#so-gehts">So funktioniert's</a></div>
-      <ul><li>Kostenlos</li><li>Ohne Anmeldung</li><li>Nichts wird hochgeladen</li></ul>
+      <ul><li>Nichts wird hochgeladen</li></ul>
     </div>
     <div id="heroPage" aria-hidden="true">
       <canvas id="heroCanvas" width="840" height="1188"></canvas>
@@ -391,7 +393,7 @@ details.autobox[open] summary{margin-bottom:8px}
         <span id="count"></span>
         <button class="nav" id="nextPage" type="button" aria-label="Nächste Seite">›</button>
         <span class="zoomgrp"><button class="nav" id="zoomOut" type="button" aria-label="Verkleinern" title="Verkleinern (oder mit zwei Fingern)">−</button><button class="nav" id="zoomIn" type="button" aria-label="Vergrößern" title="Vergrößern (oder mit zwei Fingern)">+</button></span>
-        <button class="primary" id="openExport" type="button">Speichern</button>
+        <button class="primary" id="openExport" type="button">Neu speichern ›</button>
       </div>
       <div id="desk">
         <div id="sheetWrap"><canvas id="sheet"></canvas><div id="wsLayer" hidden></div></div>
@@ -569,7 +571,7 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </g>
   <path d="M12 52c5-3 9-1 13-3" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/>
 </svg>Schriftly</b>
-    <div class="links"><a href="#generator">Generator</a><a href="#fragen">Fragen</a><a href="#impressum">Impressum</a><a href="#datenschutz">Datenschutz</a></div>
+    <div class="links"><a href="#generator">Generator</a><a href="#fragen">Fragen</a><a href="./#impressum">Impressum</a><a href="./#datenschutz">Datenschutz</a></div>
     <p>Handschriften aus der Sammlung UJIpenchars2 (F. Prat, M. Castro, D. Llorens, A. Marzal, J. Vilar; CC BY 4.0, doi:10.24432/C5FG8S), aufbereitet von Schriftbot (MIT). Weitere Schriften: EMS Felix, EMS Readability, EMS Elfin und EMS Allure (Sheldon B. Michaels; EMS Allure nach Allura von Rob Leuschke/TypeSETit; alle SIL Open Font License) und Hershey Script aus dem Paket hersheytext (MIT). Papiermaße und GoodNotes-Format nach Schriftbot (MIT) und goodnotes-codec (MIT). PDFs werden mit pdf.js von Mozilla gelesen (Apache License 2.0, mit Schriften von Foxit und Liberation). GoodNotes, Notes Plus und Notability sind Marken ihrer jeweiligen Inhaber; Schriftly ist mit ihnen nicht verbunden.</p>
   </div>
 </footer>
@@ -662,7 +664,6 @@ footer p{margin:0;flex-basis:100%;font-size:13px;max-width:900px}
   </div>
 </div>
 
-<script src="alt-app.js?v=1"></script>
-<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+<script src="alt-app.js?v=2"></script>
 </body>
 </html>

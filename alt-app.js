@@ -1889,7 +1889,8 @@ async function start() {
   wsBind();
   setMode(S.mode);
   $('exportFromFine').onclick = () => $('openExport').click();
-  $('openExport').onclick = () => { $('status').classList.remove('show'); $('exportVeil').classList.add('open'); };
+  // Gespeichert wird nur in der neuen Version (dort mit Konto, 2-mal am Tag gratis). Text und Einstellungen sind dort schon da.
+  $('openExport').onclick = () => { store.set('schriftlytest.v2', S); location.href = './#generator'; };
   $('closeExport').onclick = () => $('exportVeil').classList.remove('open');
   $('exportVeil').onclick = e => { if (e.target === $('exportVeil')) $('exportVeil').classList.remove('open'); };
   addEventListener('keydown', e => { if (e.key === 'Escape') { if (WS.sel && !$('exportVeil').classList.contains('open') && !$('rec').classList.contains('open')) wsSelect(null); $('exportVeil').classList.remove('open'); if ($('rec').classList.contains('open')) $('recClose').click(); } });
@@ -1932,6 +1933,6 @@ async function start() {
   show();
 })();
 
-window.Schriftly = { layout: o => layout({ ...S, ...o }), buildPdf, GN, S, WS };
+if (location.hostname === 'localhost') window.Schriftly = { layout: o => layout({ ...S, ...o }), buildPdf, GN, S, WS };
 start();
 }

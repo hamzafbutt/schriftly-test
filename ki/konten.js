@@ -19,8 +19,9 @@ export class Konten extends DurableObject {
       CREATE TABLE IF NOT EXISTS gesperrt (konto TEXT PRIMARY KEY, seit INTEGER NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS nutzung (konto TEXT PRIMARY KEY, seiten INTEGER NOT NULL, zuletzt TEXT NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS zettel (konto TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS pausen (h TEXT PRIMARY KEY, v TEXT NOT NULL, bis INTEGER NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS werte (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;`);
-    ctx.blockConcurrencyWhile(async () => { await this.umzug(); this.entzug(); });
+    ctx.blockConcurrencyWhile(async () => { await this.umzug(); this.entzug(); this.ohneProbe(); });
   }
   eins(q, ...a) { return this.sql.exec(q, ...a).toArray()[0]; }
   // Einmal (seit 24.12.2026): Spalte aus = wann einer Person das Abo aus diesem Code weggenommen wurde (0 = sie hat es).
@@ -30,6 +31,12 @@ export class Konten extends DurableObject {
     this.sql.exec('ALTER TABLE codenutzer ADD COLUMN aus INTEGER NOT NULL DEFAULT 0');
     for (const { name, v } of this.sql.exec('SELECT name, v FROM konten').toArray()) { const { abo } = JSON.parse(v); if (abo?.art === 'code') { this.testCode(); this.sql.exec("INSERT OR IGNORE INTO codenutzer (konto, code, seit) VALUES (?, 'TEST', ?)", name, abo.seit || Date.now()); } }
     this.sql.exec('UPDATE codenutzer SET aus = ? WHERE code IN (SELECT code FROM codes WHERE gesperrt > 0)', Date.now());
+  }
+  // Einmal: Das Gratis-Blatt gibt es nicht mehr, also auch nicht mehr merken, wer es benutzt hat
+  ohneProbe() {
+    if (this.eins("SELECT 1 FROM werte WHERE k = 'ohneProbe'")) return;
+    this.sql.exec("UPDATE konten SET v = json_remove(v, '$.probe') WHERE json_extract(v, '$.probe') IS NOT NULL");
+    this.sql.exec("INSERT INTO werte VALUES ('ohneProbe', ?)", String(Date.now()));
   }
   // Einmal beim ersten Start: Konten, Anmeldungen und Schriften aus dem früheren Speicher (KV) und die Codes aus der Statistik übernehmen.
   // Erst alles lesen, dann in einem Zug schreiben: Es klappt ganz oder gar nicht. Die alten Einträge bleiben dabei unverändert.
@@ -57,8 +64,8 @@ export class Konten extends DurableObject {
       schriften: this.sql.exec('SELECT v FROM schriften').toArray().map(r => [Object.keys(JSON.parse(r.v)).filter(k => k !== '_z').length, r.v.length]) }), { expirationTtl: 604800 }).catch(() => { });
   }
 
-  // ---- Konten: v = { salt, hash, rsalt, rhash } bzw. { via: 'google'|'apple', anzeige }, dazu created, abo: { seit, art }, probe (Gratis-Blatt
-  //      verbraucht), admin (Betreiberin), sterne (1–5), alt (frühere Bewertung ohne Konto, gegen die sterne
+  // ---- Konten: v = { salt, hash, rsalt, rhash } bzw. { via: 'google'|'apple', anzeige }, dazu created, abo: { seit, art },
+  //      admin (Betreiberin), sterne (1–5), alt (frühere Bewertung ohne Konto, gegen die sterne
   //      getauscht wurde), nutzer (hat schon einmal gespeichert: 1 = dabei mitgezählt, 2 = das Gerät war schon gezählt) ----
   konto(name) { const r = this.eins('SELECT v FROM konten WHERE name = ?', name); return r ? JSON.parse(r.v) : null; }
   speichern(name, u) { this.sql.exec('INSERT INTO konten VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET v = excluded.v', name, JSON.stringify(u)); }
@@ -70,10 +77,14 @@ export class Konten extends DurableObject {
     this.speichern(name, u); return this.anmelden({ name, sitzung });
   }
   // Google/Apple: Beim ersten Mal entsteht das Konto. Antwort: war es neu?
-  mitAnbieter({ name, via, anzeige, sitzung }) {
-    const da = this.konto(name), u = da || { via, created: Date.now() };
+  async mitAnbieter({ name, via, anzeige, sitzung }) {
+    const h = await this.pruef('konto|' + name), da = this.konto(name), u = da || { via, created: Date.now() };
     if (!this.ruhig('login|' + name, 20, 60)) return null;
     if (anzeige && u.anzeige !== anzeige || !da) { u.anzeige = anzeige || u.anzeige || (via === 'google' ? 'Google-Konto' : 'Apple-Konto'); this.speichern(name, u); }
+    if (!da) { // gerade erst gelöscht und jetzt neu angemeldet? Dann gilt die Pause beim Speichern weiter
+      const p = this.eins('SELECT v FROM pausen WHERE h = ?', h);
+      if (p) { this.sql.exec('INSERT OR REPLACE INTO zettel VALUES (?, ?)', name, p.v); this.sql.exec('DELETE FROM pausen WHERE h = ?', h); }
+    }
     this.anmelden({ name, sitzung }); return { neu: !da, anzeige: u.anzeige };
   }
   // Neues Passwort: Damit sind alle bisherigen Anmeldungen ungültig, auch die eines Fremden, der das alte kannte
@@ -84,7 +95,8 @@ export class Konten extends DurableObject {
     if (!this.konto(name)) return false;
     if (this.putz !== tagIn()) { this.putz = tagIn(); this.sql.exec('DELETE FROM sitzungen WHERE bis < ?', Date.now()); }
     this.sql.exec('INSERT OR REPLACE INTO sitzungen VALUES (?, ?, ?, ?)', h, name, bis, JSON.stringify(v));
-    this.sql.exec('DELETE FROM sitzungen WHERE name = ? AND h NOT IN (SELECT h FROM sitzungen WHERE name = ? ORDER BY bis DESC LIMIT 40)', name, name); // höchstens 40 Geräte
+    // Höchstens 5 Geräte je Konto, sonst teilt sich eine ganze Klasse ein Abo: Beim sechsten wird das älteste abgemeldet. Die Statistik-Seite zählt extra.
+    for (const [wo, n] of [["v = '{}'", GERAETE], ["v <> '{}'", 40]]) this.sql.exec(`DELETE FROM sitzungen WHERE name = ? AND ${wo} AND h NOT IN (SELECT h FROM sitzungen WHERE name = ? AND ${wo} ORDER BY bis DESC LIMIT ${n})`, name, name);
     return true;
   }
   // Anmelden mit Passwort; false = zu oft hintereinander
@@ -99,12 +111,15 @@ export class Konten extends DurableObject {
     return { name: s.name, u, ...JSON.parse(s.v), ...this.stand(s.name) };
   }
   // Konto löschen: nichts bleibt übrig (ein benutzter Code zählt weiter als benutzt). Antwort: was bei den Sternen abzuziehen ist
-  weg(name) {
-    const u = this.konto(name); if (!u) return null;
+  // Nur bei Google/Apple bleibt eine laufende Pause bis zu ihrem Ende als Prüfwert stehen, sonst brächte Löschen und neu Anmelden wieder 2-mal Speichern
+  async weg(name) {
+    const h = name.includes(':') && await this.pruef('konto|' + name), u = this.konto(name); if (!u) return null;
+    const z = h && frisch(this.eins('SELECT v FROM zettel WHERE konto = ?', name)?.v);
     for (const [t, k] of Object.entries(TABELLEN)) this.sql.exec(`DELETE FROM ${t} WHERE ${k} = ?`, name);
+    if (z && z.l.length) await this.pause(h, z);
     return { sterne: u.sterne || 0, alt: u.alt || 0, nutzer: u.nutzer === 1 };
   }
-  liste() { return this.sql.exec('SELECT name, v FROM konten LIMIT 5000').toArray().map(r => { const u = JSON.parse(r.v); return { id: r.name, name: String(u.anzeige || (u.via ? 'Google-Konto' : r.name)).slice(0, 40), art: u.via || 'passwort', seit: u.created || 0, abo: u.abo, probe: !!u.probe, admin: u.admin === true }; }); }
+  liste() { return this.sql.exec('SELECT name, v FROM konten LIMIT 5000').toArray().map(r => { const u = JSON.parse(r.v); return { id: r.name, name: String(u.anzeige || (u.via ? 'Google-Konto' : r.name)).slice(0, 40), art: u.via || 'passwort', seit: u.created || 0, abo: u.abo, admin: u.admin === true }; }); }
 
   // ---- Eigene Handschrift: { zeichen: Striche, …, _z: { zeichen: Zeit der letzten Änderung } } ----
   schrift(name) { return this.eins('SELECT v FROM schriften WHERE name = ?', name)?.v || 'null'; }
@@ -187,19 +202,52 @@ export class Konten extends DurableObject {
     return { codes: q('SELECT * FROM codes ORDER BY seit DESC'), nutzer: q('SELECT * FROM codenutzer ORDER BY seit'), gesperrt: q('SELECT * FROM gesperrt'), nutzung: q('SELECT * FROM nutzung') };
   }
 
-  // Text in Handschrift ohne Abo: 2-mal speichern, danach 24 Stunden Pause. id ist eine Zufallsnummer von der Seite,
-  // dieselbe Nummer zählt nur einmal. Vom Text kommt hier nichts an.
-  zettel({ konto, id }) {
-    const N = 2, ZEIT = 864e5, jetzt = Date.now(), alt = this.eins('SELECT v FROM zettel WHERE konto = ?', konto);
-    let z = alt ? JSON.parse(alt.v) : { l: [], bis: 0 };
-    if (z.bis && z.bis <= jetzt) z = { l: [], bis: 0 };
-    if (!z.bis) z.l = z.l.filter(x => x.t > jetzt - ZEIT);
-    if (id && z.l.length < N && !z.l.some(x => x.id === id)) {
-      z.l.push({ id, t: jetzt }); if (z.l.length >= N) z.bis = jetzt + ZEIT;
-      this.sql.exec('INSERT INTO zettel VALUES (?, ?) ON CONFLICT (konto) DO UPDATE SET v = excluded.v', konto, JSON.stringify(z));
+  // ---- Text in Handschrift ohne Abo: 2-mal speichern, danach 24 Stunden Pause ----
+  // Die Seite fragt vor jedem Speichern (id = neue Zufallsnummer); nur mit ok: true gibt sie die Datei heraus. Vom Text kommt hier nichts an.
+  // Google/Apple: Es zählt das Konto. Mit Benutzername zählt auch der Internetanschluss: Alle solchen Konten dort haben zusammen 2,
+  // sonst brächte jedes neue Konto wieder 2. netz: true = das eigene Konto hätte noch welche, der Anschluss nicht (mit Google geht es weiter).
+  // zurueck: Speichern abgebrochen, zählt nicht (höchstens 3-mal am Tag je Konto, 10-mal je Anschluss).
+  async zettel({ konto, ip, id, zurueck }) {
+    const h = !konto.includes(':') && await this.pruef('netz|' + ip), t = Date.now(); // ab hier ohne Warten: Zwei Anfragen gleichzeitig zählen genau
+    if (!this.konto(konto)) return { ok: false, rest: 0, bis: 0 };
+    const k = frisch(this.eins('SELECT v FROM zettel WHERE konto = ?', konto)?.v), a = h ? frisch(this.eins('SELECT v FROM pausen WHERE h = ?', h)?.v) : null, alle = a ? [k, a] : [k];
+    const da = id && k.l.some(x => x.id === id); let ok = false;
+    if (id && zurueck) {
+      const drin = alle.filter(z => z.l.some(x => x.id === id && t - x.t < 6e5));
+      ok = drin.includes(k) && drin.every(z => z.zr.length < (z === k ? 3 : 10));
+      if (ok) for (const z of drin) { z.l = z.l.filter(x => x.id !== id); z.bis = 0; z.zr.push(t); }
+    } else if (id && !da && alle.every(z => z.l.length < FREI)) {
+      ok = true; for (const z of alle) { z.l.push({ id, t }); if (z.l.length >= FREI) z.bis = t + PAUSE; }
     }
-    return { rest: N - z.l.length, bis: z.bis };
+    const voll = z => z && z.l.length >= FREI, bis = Math.max(...alle.map(z => voll(z) ? z.bis : 0));
+    if (ok) {
+      this.sql.exec('INSERT INTO zettel VALUES (?, ?) ON CONFLICT (konto) DO UPDATE SET v = excluded.v', konto, JSON.stringify(k));
+      if (a) await this.pause(h, a);
+    }
+    return { ok: ok || !!da && !zurueck, rest: FREI - Math.max(...alle.map(z => z.l.length)), bis, ...(voll(a) && !voll(k) ? { netz: true } : {}) };
   }
+  // Prüfwert eines Internetanschlusses oder eines gelöschten Google-Kontos: ohne die geheime Zufallszahl sagt er nichts
+  async pruef(t) {
+    this.salz ||= this.eins("SELECT v FROM werte WHERE k = 'salz'")?.v;
+    if (!this.salz) { this.salz = crypto.randomUUID() + crypto.randomUUID(); this.sql.exec("INSERT INTO werte VALUES ('salz', ?)", this.salz); }
+    return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(this.salz + t)))].slice(0, 16).map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  // Pause merken; 24 Stunden nach dem letzten Speichern löscht sie der Wecker
+  async pause(h, z) {
+    const bis = Math.max(z.bis, ...z.l.map(x => x.t + PAUSE), ...z.zr.map(t => t + PAUSE));
+    this.sql.exec('INSERT INTO pausen VALUES (?, ?, ?) ON CONFLICT (h) DO UPDATE SET v = excluded.v, bis = excluded.bis', h, JSON.stringify(z), bis);
+    if (await this.ctx.storage.getAlarm() === null) await this.ctx.storage.setAlarm(bis + 1000);
+  }
+  async alarm() {
+    this.sql.exec('DELETE FROM pausen WHERE bis <= ?', Date.now());
+    const m = this.eins('SELECT MIN(bis) m FROM pausen')?.m; if (m) await this.ctx.storage.setAlarm(Math.max(m + 1000, Date.now() + 6e5));
+  }
+}
+const FREI = 2, PAUSE = 864e5, GERAETE = 5;
+// Gezählte Male { l: [{ id, t }], bis: Ende der Pause, zr: zurückgegeben am } ohne das, was schon abgelaufen ist
+function frisch(v) {
+  const t = Date.now(), z = v ? JSON.parse(v) : {}, zr = (z.zr || []).filter(x => x > t - PAUSE);
+  return z.bis > t ? { l: z.l, bis: z.bis, zr } : { l: z.bis ? [] : (z.l || []).filter(x => x.t > t - PAUSE), bis: 0, zr };
 }
 // Kurze Aussetzer von Cloudflare: bis zu dreimal versuchen (nicht, wenn der Speicher überlastet ist)
 export async function nochmal(f) { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i > 1 || e.overloaded) throw e; await new Promise(r => setTimeout(r, 150 + 350 * i)); } }

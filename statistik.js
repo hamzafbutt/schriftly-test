@@ -228,7 +228,7 @@ function nutzung() {
     h('div', { className: 'karte', style: 'grid-column:1/-1' }, h('h3', {}, 'So gut arbeitet die KI'), h('p', { style: 'margin:8px 0 0' }, stellen || fehl ? [
       `${mehr(stellen, 'Antwort', 'Antworten')} eingetragen, davon ${mehr(gelb, 'gelb markiert', 'gelb markiert')} (unsicher${stellen ? ', ' + zahl(gelb / stellen * 100, 1) + ' %' : ''}). `,
       `${mehr(neu, 'Antwort', 'Antworten')} neu schreiben lassen. ${fehl ? mehr(fehl, 'Anfrage hat', 'Anfragen haben') + ' nicht geklappt.' : 'Alle Anfragen haben geklappt.'} `,
-      S('ki:abgelehnt') ? `${mehr(S('ki:abgelehnt'), 'Anfrage wurde', 'Anfragen wurden')} abgelehnt, weil eine Grenze erreicht war (Gratis-Blatt verbraucht oder Tagesmenge).` : ''].join('') : 'Noch keine Zahlen in diesem Zeitraum.')));
+      S('ki:abgelehnt') ? `${mehr(S('ki:abgelehnt'), 'Anfrage wurde', 'Anfragen wurden')} abgelehnt, weil die Tagesmenge erreicht war.` : ''].join('') : 'Noch keine Zahlen in diesem Zeitraum.')));
   $('seit').textContent = D.alt ? `Gezählt wird seit dem ${datum(D.alt, { day: 'numeric', month: 'long', year: 'numeric' })}. Von früher gibt es nur die KI-Seiten.` : '';
 }
 for (const b of $('zeit').children) b.onclick = () => { tage = +b.dataset.n; nutzung(); };
@@ -288,15 +288,15 @@ function codes() {
 // ---------- Konten ----------
 function konten() {
   const k = D.konten.slice().sort((a, b) => b.seit - a.seit), w = Date.now() - 7 * 864e5;
-  $('kZahlen').replaceChildren(kachel('Konten', zahl(k.length), `${zahl(k.filter(x => x.seit > w).length)} neu in 7 Tagen`), kachel('Gratis-Blatt benutzt', zahl(k.filter(x => x.probe).length), 'Konten ohne Abo'),
+  $('kZahlen').replaceChildren(kachel('Konten', zahl(k.length), `${zahl(k.filter(x => x.seit > w).length)} neu in 7 Tagen`), kachel('Mit Abo', zahl(k.filter(x => x.abo && !x.admin && !x.zu).length), 'bezahlt oder mit Code'),
     kachel('Bewertung', D.sterne.n ? '★ ' + D.sterne.schnitt.toLocaleString('de-DE', { minimumFractionDigits: 1 }) : '–', D.sterne.n ? `aus ${mehr(D.sterne.n, 'Bewertung', 'Bewertungen')}, ${mehr(D.sterne.nutzer, 'Nutzer', 'Nutzer')}` : 'noch keine'));
   const l = alleKonten ? k : k.slice(0, 10), abo = x => x.zu ? h('span', { className: 'chip zu' }, 'gesperrt') : x.admin || !x.abo ? '–' : h('span', { className: 'chip an' }, x.wie === 'gratis' ? 'Gratis-Code' : x.wie === 'code' ? 'Test-Code' : 'bezahlt');
   const kopf = [['Name'], ['Dabei seit', 'breit'], ['Anmeldung', 'breit'], ['Abo'], ['Blätter mit KI'], ['']];
   $('konten').replaceChildren(k.length ? h('table', { className: 'tab' }, h('thead', {}, h('tr', {}, kopf.map(([t, c]) => h('th', { className: c || '' }, t)))),
-    h('tbody', {}, l.map(x => h('tr', {}, h('td', {}, x.name, x.admin ? ' (du)' : ''), h('td', { className: 'breit', style: 'white-space:nowrap' }, x.seit ? new Date(x.seit).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '–'), h('td', { className: 'breit' }, { google: 'Google', apple: 'Apple' }[x.art] || 'Passwort'), h('td', {}, abo(x)), h('td', {}, x.seiten ? zahl(x.seiten) : x.probe ? '1 gratis' : '–'),
+    h('tbody', {}, l.map(x => h('tr', {}, h('td', {}, x.name, x.admin ? ' (du)' : ''), h('td', { className: 'breit', style: 'white-space:nowrap' }, x.seit ? new Date(x.seit).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '–'), h('td', { className: 'breit' }, { google: 'Google', apple: 'Apple' }[x.art] || 'Passwort'), h('td', {}, abo(x)), h('td', {}, x.seiten ? zahl(x.seiten) : '–'),
       h('td', { className: 'r', style: 'width:1%' }, x.admin ? null : x.zu ? sicher('Entsperren', x.name, () => hole('/konto', { method: 'PUT', body: JSON.stringify({ id: x.id, sperren: false }) }), 'auf') : sicher('Sperren', x.name, () => hole('/konto', { method: 'PUT', body: JSON.stringify({ id: x.id, sperren: true }) }))))))) : h('p', { className: 'leise', style: 'margin:0' }, 'Noch keine Konten.'),
     ...(k.length > 10 && !alleKonten ? [h('button', { type: 'button', className: 'link', onclick: () => { alleKonten = true; konten(); } }, `Alle ${zahl(k.length)} anzeigen`)] : []));
-  $('konten').append(h('p', { className: 'leise', style: 'margin:10px 0 0' }, 'Ein gesperrtes Konto kann sich nicht mehr anmelden und die KI nicht benutzen. Text in Handschrift geht auch ohne Konto.'));
+  $('konten').append(h('p', { className: 'leise', style: 'margin:10px 0 0' }, 'Ein gesperrtes Konto kann sich nicht mehr anmelden und die KI nicht benutzen. Ansehen kann man die Seite auch ohne Konto.'));
 }
 function fehler() {
   $('fehler').replaceChildren(...(D.fehler.length ? [h('p', { className: 'leise', style: 'margin:0 0 6px' }, 'Hier melden sich Geräte, bei denen etwas nicht geklappt hat. Schick Claude ein Bild davon, dann kann es behoben werden.'), h('table', { className: 'tab' }, h('tbody', {}, D.fehler.map(f => h('tr', {}, h('td', { style: 'white-space:nowrap;width:1%;padding-right:14px' }, datum(f.tag, { day: '2-digit', month: '2-digit' })), h('td', {}, f.t), h('td', { className: 'r' }, f.n + '×')))))] : [h('p', { style: 'margin:0;display:flex;align-items:center' }, h('span', { className: 'punkt', style: 'background:#0aac23' }), 'Keine Fehler gemeldet.')]));
@@ -314,7 +314,7 @@ function beispiel() {
   geld.push({ id: 'c', tag: monatPlus(m, -2) + '-01', art: 'ausgabe', was: 'Cloudflare', cent: 450, gebuehr: 0, monatlich: 1 }, { id: 'd', tag: monatPlus(m, -2) + '-03', art: 'ausgabe', was: 'Internetadresse (1 Jahr)', cent: 1200, gebuehr: 0, monatlich: 0 });
   geld.sort((a, b) => a.tag < b.tag ? 1 : -1);
   const C1 = 'K7MPW3QZT9RX', C2 = 'B4HNY8DFUA6E', C3 = 'V2JRK5CSGM7W', T = Date.now(), gc = { 1: C1, 4: C2, 7: C2, 10: C3 };
-  namen.forEach((n, i) => konten.push({ id: 'b' + i, name: n, art: i % 3 ? 'google' : 'passwort', seit: T - i * 2.6 * 864e5, abo: i % 3 === 1 && i !== 10, wie: gc[i] ? 'gratis' : 'stripe', code: gc[i] || '', probe: i % 4 !== 3, zu: i === 11, seiten: i % 3 === 1 ? zuf(4, 60) : 0, zuletzt: i % 3 === 1 ? tagVor(t, zuf(0, 5)) : '' }));
+  namen.forEach((n, i) => konten.push({ id: 'b' + i, name: n, art: i % 3 ? 'google' : 'passwort', seit: T - i * 2.6 * 864e5, abo: i % 3 === 1 && i !== 10, wie: gc[i] ? 'gratis' : 'stripe', code: gc[i] || '', zu: i === 11, seiten: i % 3 === 1 ? zuf(4, 60) : 0, zuletzt: i % 3 === 1 ? tagVor(t, zuf(0, 5)) : '' }));
   const codes = [{ code: 'E6TQX9WMB3PH', fuer: 'Jana', seit: T, anzahl: 1, benutzt: 0, gesperrt: 0 }, { code: C1, fuer: 'Ben', seit: T - 3 * 864e5, anzahl: 1, benutzt: 1, gesperrt: 0 }, { code: C2, fuer: 'Klasse 12b', seit: T - 9 * 864e5, anzahl: 30, benutzt: 2, gesperrt: 0 }, { code: C3, fuer: 'Ali', seit: T - 20 * 864e5, anzahl: 1, benutzt: 1, gesperrt: T - 864e5 }];
   const codenutzer = Object.entries(gc).map(([i, code]) => ({ konto: 'b' + i, code, seit: T - i * 1.7 * 864e5 }));
   return { jetzt: Date.now(), tag: t, utc: t, alt: '', tage: rows, monate: [], ueber: [{ m, n: 21000 }], geld, konten, codes, codenutzer, fehler: [], sterne: { n: 87, nutzer: 412, schnitt: 4.7 }, gratis: 10000, qwenBis: 8500, euroJe1000: .0099 };

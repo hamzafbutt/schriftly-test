@@ -1,8 +1,8 @@
 import { bewertung, Bewertungen } from './bewertung.js';
-import { konto, nutzer, probeWeg, GESPERRT } from './konto.js';
+import { konto, nutzer, GESPERRT } from './konto.js';
 import { Konten, fest } from './konten.js';
 import { Statistik, stat, meldung, admin, AUSLASTUNG } from './statistik.js';
-import { daten, anschluss } from './anfrage.js';
+import { daten } from './anfrage.js';
 import { blatt, MAX_STELLEN } from './blatt.js';
 export { Bewertungen, Statistik, Konten };
 // Schriftly-KI: Dienst der Testseite (Cloudflare Worker).
@@ -43,25 +43,23 @@ export default {
 async function ausfuellen(req, env, ctx, { wer, st, spaeter, cors, json, nein }) {
   if (!wer || wer.extra) return nein('Bitte melde dich an.', 401);
   if (wer.gesperrt) return nein(GESPERRT, 403);
+  if (!wer.abo) return nein('Arbeitsblätter gibt es nur im Abo (bald verfügbar).', 402); // ohne Abo zeigt die Seite nur ein festes Beispiel
   const b = await daten(req, 2_800_000);
   if (typeof b.bild !== 'string' || b.bild.length > 2_500_000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(b.bild)) return nein('Das Bild fehlt oder ist zu groß.');
   const was = b.extra === true ? 'seiten' : 'neu';
   b.stellen = (Array.isArray(b.stellen) ? b.stellen : []).filter(s => s && typeof s === 'object').slice(0, was === 'neu' ? 1 : MAX_STELLEN);
   if (was === 'neu') { b.text = b.kontext = ''; if (!b.stellen.length) return json({ antworten: {} }); } // ✨ schreibt genau eine Antwort neu
-  const f = { konto: wer.name, ip: anschluss(req), was, abo: wer.abo };
-  const d = await st.darf({ ...f, probe: wer.probe });
+  const f = { konto: wer.name, was };
+  const d = await st.darf(f);
   if (d.fehler) return nein(d.fehler, d.status);
   // Ist die Gratis-Menge des Tages fast leer, füllt nur noch die sehr sparsame KI aus
-  const opt = { sparsam: d.sparsam || d.neuronen >= (+env.QWEN_BIS || 8500) }; f.vor = d.vor;
+  const opt = { sparsam: d.neuronen >= (+env.QWEN_BIS || 8500) };
   const los = async () => {
     try {
       const r = await blatt(env, b, opt), n = Object.values(r.antworten).filter(Boolean).length + r.extra.length;
       spaeter(st.fertig({ ...f, ok: true, ki: r.ki, neuronen: r.neuronen, stellen: n, gelb: r.pruefen.length }));
-      // Gratis-Blatt nur verbrauchen, wenn wirklich etwas ausgefüllt wurde
-      const weg = !wer.abo && was === 'seiten' && n > 0;
       if (was === 'seiten' && n > 0) spaeter(fest(env).benutzt(wer.name));
-      if (weg) { await probeWeg(env, wer.name).catch(() => { }); spaeter(st.zaehl({ probe: 1 })); }
-      return { antworten: r.antworten, extra: r.extra, pruefen: r.pruefen, selbst: r.selbst, ki: r.ki, ...(weg ? { probe: true } : {}) };
+      return { antworten: r.antworten, extra: r.extra, pruefen: r.pruefen, selbst: r.selbst, ki: r.ki };
     } catch (e) {
       const grund = String(e.message).slice(0, 200), leer = /3036|4006|daily free allocation|account limited/i.test(grund); console.log('KI', grund);
       spaeter(st.fertig({ ...f, ok: false, neuronen: e.neuronen || 0, leer }));

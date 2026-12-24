@@ -67,10 +67,8 @@ export async function nutzer(req, env) {
   const s = await fest(env).sitzung(await sha(t)); if (!s) return null;
   const { u } = s, admin = u.admin === true;
   // extra: Anmeldung nur für statistik.html (oder der kurze Nachweis dafür). Mit ihr geht sonst nichts.
-  return { name: s.name, u, abo: aboAktiv(u, s), probe: !!u.probe, admin, gesperrt: s.gesperrt && !admin, statistik: s.statistik || 0, nachweis: s.nachweis || 0, extra: !!(s.statistik || s.nachweis) };
+  return { name: s.name, u, abo: aboAktiv(u, s), admin, gesperrt: s.gesperrt && !admin, statistik: s.statistik || 0, nachweis: s.nachweis || 0, extra: !!(s.statistik || s.nachweis) };
 }
-// Gratis-Blatt als verbraucht merken
-export async function probeWeg(env, name) { const u = await fest(env).konto(name); if (u && !u.probe) { await fest(env).aendern(name, { probe: Date.now() }); return true; } }
 // zaehl({ … }): Zähler für die Statistik (neue Konten, Freischaltungen)
 export async function konto(req, env, path, json, fail, zaehl, st) {
     const K = fest(env), body = () => daten(req), wege = req.method + ' ' + path;
@@ -170,7 +168,7 @@ export async function konto(req, env, path, json, fail, zaehl, st) {
       if (wege === 'POST /abmelden') { await K.abmelden(await sha(schluessel(req))); return json({ ok: true }); }
       if (wer.extra) return fail('Bitte melde dich an.', 401);
       if (wer.gesperrt) return fail(GESPERRT, 401); // die Seite meldet sich damit ab
-      if (wege === 'GET /schrift') { const u = wer.u; return json({ name, anzeige: u.anzeige || name, abo: wer.abo, probe: wer.probe, ...(wer.admin ? { admin: true } : {}), schrift: JSON.parse(await K.schrift(name)) }); }
+      if (wege === 'GET /schrift') { const u = wer.u; return json({ name, anzeige: u.anzeige || name, abo: wer.abo, ...(wer.admin ? { admin: true } : {}), schrift: JSON.parse(await K.schrift(name)) }); }
       if (wege === 'PUT /schrift') {
         const text = await lies(req, 2 * MAX_FONT); let data; try { data = JSON.parse(text); } catch { }
         if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('Ungültige Daten.');
@@ -202,14 +200,12 @@ export async function konto(req, env, path, json, fail, zaehl, st) {
         if (r.neu) zaehl({ 'abo:code': 1 });
         return json({ abo: true, token: schluessel(req) });
       }
-      // Gratis-Blatt ohne KI ausgefüllt und gespeichert: zählt auch
-      if (wege === 'POST /probe') { if (await probeWeg(env, name)) zaehl({ probe: 1 }); return json({ probe: true }); }
-      // Lernzettel speichern: GET = wie viele sind noch gratis, POST { id } = einer wurde gespeichert
+      // Lernzettel speichern: GET = wie viele sind noch gratis, POST { id } = darf ich? (zählt gleich mit), POST { id, zurueck: true } = doch nicht gespeichert
       if (wege === 'GET /zettel' || wege === 'POST /zettel') {
         if (wer.abo) return json({ abo: true });
-        const id = req.method === 'POST' ? String((await body()).id || '') : '';
+        const b = req.method === 'POST' ? await body() : {}, id = String(b.id || '');
         if (req.method === 'POST' && !/^[a-z0-9]{8,40}$/.test(id)) return fail('Ungültige Anfrage.');
-        return json(await K.zettel({ konto: name, id }));
+        return json(await K.zettel({ konto: name, ip, id, zurueck: b.zurueck === true }));
       }
       if (wege === 'DELETE /konto') {
         const r = await K.weg(name);

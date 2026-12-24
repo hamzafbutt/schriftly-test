@@ -919,6 +919,7 @@ let dlPromise = null;
 setTimeout(() => { if (window.claude?.use) dlPromise = window.claude.use('downloads').catch(() => null); }, 0);
 // Ergebnis: { ok, name, code }
 async function saveFile(name, blob, fallbackName) {
+  if (limitFrei) try { if (!await limitFrei.ja) return { ok: false, code: 'limit' }; } catch { return { ok: false, code: 'offline' }; }
   if (window.claude?.use) {
     const d = await (dlPromise ||= window.claude.use('downloads').catch(() => null));
     if (!d) return { ok: false, code: 'unavailable' };
@@ -1272,63 +1273,78 @@ function simplify(pts, tol = 0.02) {
 
 // ---------- Limit für Text in Handschrift ----------
 // Speichern geht nur mit Konto: 2-mal gratis, danach 24 Stunden Pause; mit Abo unbegrenzt. Jedes Speichern zählt, auch derselbe Text noch einmal.
-// Gezählt wird im Konto (Dienst /zettel, gilt auf allen Geräten) und zusätzlich auf diesem Gerät (ein neues Konto bringt hier also nichts).
+// Zuerst zählt der Dienst (/zettel) und sagt Ja, erst dann gibt saveFile() die Datei heraus. Ohne Internet geht es also nicht; wer abbricht, bekommt es zurück.
+// Konten mit Benutzername teilen sich die 2 je Internetanschluss (zählt der Dienst) und je Gerät (hier): Neue Konten bringen also nichts. Mit Google zählt nur das eigene Konto.
 // In der Vorschau steht „Schriftly“ quer über dem Blatt (gegen Bildschirmfotos), nie in der Datei. LIMIT_AN = false schaltet alles ab.
 const LIMIT_AN = true, LIMIT_N = 2, LIMIT_ZEIT = 864e5, LIMIT_KEY = 'schriftlytest.limit';
-let limitKonto = null, limitLaeuft = null, limitNachLogin = false; // Stand aus dem Konto { name, rest, bis }
+let limitKonto = null, limitLaeuft = null, limitNachLogin = false; // Stand aus dem Konto { name, rest, bis, netz }
+let limitFrei = null; // gerade wird gespeichert: { id, name, ja: Zusage des Dienstes }
 const limitGilt = () => LIMIT_AN && !hatAbo();
 const limitText = () => S.mode === 'text' && limitGilt();
-// Merkzettel auf diesem Gerät: { l: [{ id, t, k: Konto, ok: im Konto gezählt }], bis }
+const mitName = name => !String(name || '').includes(':'); // Google- und Apple-Konten heißen „google:…“
+// Merkzettel auf diesem Gerät, nur für Konten mit Benutzername: { l: [{ id, t, k: Konto }], bis }
 function limitGeraet() {
-  const z = store.get(LIMIT_KEY), jetzt = Date.now(), l = (Array.isArray(z?.l) ? z.l : []).filter(x => x && x.id);
-  if (z?.bis > jetzt && z.bis <= jetzt + LIMIT_ZEIT) return { l, bis: z.bis };
-  return { l: z?.bis ? [] : l.filter(x => Math.abs(jetzt - x.t) < LIMIT_ZEIT), bis: 0 };
+  const z = store.get(LIMIT_KEY), jetzt = Date.now(), l = (Array.isArray(z?.l) ? z.l : []).filter(x => x && x.id && mitName(x.k));
+  if (l.length >= LIMIT_N && z.bis > jetzt && z.bis <= jetzt + LIMIT_ZEIT) return { l, bis: z.bis };
+  return { l: z?.bis && z.bis <= jetzt ? [] : l.filter(x => Math.abs(jetzt - x.t) < LIMIT_ZEIT), bis: 0 };
 }
+// fremd: Dieses Konto hätte noch welche, aber am Internetanschluss oder auf diesem Gerät sind sie verbraucht
 function limitStand() {
-  const g = limitGeraet(), k = konto && limitKonto?.name === konto.name ? limitKonto : null;
-  return { g, rest: Math.max(0, Math.min(LIMIT_N - g.l.length, k ? k.rest : LIMIT_N)), bis: Math.max(g.bis, k?.bis || 0) };
+  const g = konto && mitName(konto.name) ? limitGeraet() : { l: [], bis: 0 }, k = konto && limitKonto?.name === konto.name ? limitKonto : null, hier = g.l.length >= LIMIT_N;
+  return { rest: Math.max(0, Math.min(LIMIT_N - g.l.length, k ? k.rest : LIMIT_N)), bis: Math.max(g.bis, k?.bis || 0), fremd: !!k?.netz || hier && g.l.filter(x => x.k === konto.name).length < LIMIT_N };
 }
-const limitZu = () => limitText() && (!konto || !limitStand().rest);
-// Stand aus dem Konto holen; was noch nicht gezählt werden konnte (kein Internet), wird nachgetragen
-// Mit Abo wird nur gefragt, ob es noch gilt: Ein gesperrter Code wirkt so auch auf einer Seite, die schon lange offen ist.
+const limitZu = () => limitText() && (!konto || !limitFrei && !limitStand().rest);
+const limitNeu = (name, d) => { limitKonto = { name, rest: d.rest, bis: d.bis, netz: d.netz }; };
+// Stand aus dem Konto holen. Mit Abo wird nur gefragt, ob es noch gilt: Ein gesperrter Code wirkt so auch auf einer Seite, die schon lange offen ist.
 function limitHolen() {
   if (!LIMIT_AN || !konto) return Promise.resolve();
   const name = konto.name;
   return limitLaeuft ||= (async () => {
-    let d;
     try {
-      for (const x of hatAbo() ? [] : limitGeraet().l.filter(x => !x.ok && x.k === name)) {
-        d = await kontoApi('/zettel', { method: 'POST', body: JSON.stringify({ id: x.id }) });
-        const z = limitGeraet(); for (const y of z.l) if (y.id === x.id) y.ok = true; store.set(LIMIT_KEY, z);
-      }
-      d ||= await kontoApi('/zettel');
+      const d = await kontoApi('/zettel');
       if (konto?.name === name) {
-        if (!d.abo) limitKonto = { name, rest: d.rest, bis: d.bis };
+        if (!d.abo) limitNeu(name, d);
         if (!!d.abo !== hatAbo()) { konto.abo = !!d.abo; store.set('schriftlytest.konto', konto); setTimeout(aboUpd); if ($('konto').classList.contains('open') && $('kOut')) kontoView('me'); }
       }
     } catch { }
     limitLaeuft = null; limitUpd();
   })();
 }
-function limitZaehlen() {
-  if (!limitText() || !konto) return;
-  const { g } = limitStand();
-  g.l.push({ id: Array.from(crypto.getRandomValues(new Uint8Array(10)), x => x.toString(16).padStart(2, '0')).join(''), t: Date.now(), k: konto.name });
-  if (g.l.length >= LIMIT_N) g.bis = Date.now() + LIMIT_ZEIT;
-  store.set(LIMIT_KEY, g); limitHolen(); limitUpd();
+// Vor dem Speichern fragen. Kommt keine Antwort an, ein zweites Mal (dieselbe Nummer zählt nur einmal).
+function limitFragen() {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(10)), x => x.toString(16).padStart(2, '0')).join(''), name = konto.name;
+  const frage = () => kontoApi('/zettel', { method: 'POST', body: JSON.stringify({ id }) });
+  const ja = frage().catch(e => { if (!konto) throw e; return new Promise(r => setTimeout(r, 400)).then(frage); }).then(d => {
+    if (d.abo) return true;
+    limitNeu(name, d);
+    if (d.ok && mitName(name)) { const g = limitGeraet(); g.l.push({ id, t: Date.now(), k: name }); if (g.l.length >= LIMIT_N) g.bis = Date.now() + LIMIT_ZEIT; store.set(LIMIT_KEY, g); }
+    return !!d.ok;
+  });
+  ja.catch(() => { }); limitFrei = { id, name, ja };
+}
+// Doch nichts gespeichert (abgebrochen oder Fehler): zurückgeben
+function limitZurueck() {
+  const f = limitFrei; limitFrei = null; limitUpd();
+  if (f && konto?.name === f.name) f.ja.catch(() => true).then(ja => ja && kontoApi('/zettel', { method: 'POST', body: JSON.stringify({ id: f.id, zurueck: true }) })).then(d => {
+    if (!d || d.abo) return;
+    limitNeu(f.name, d);
+    if (d.ok) { const g = limitGeraet(); store.set(LIMIT_KEY, { l: g.l.filter(x => x.id !== f.id), bis: 0 }); }
+    limitUpd();
+  }).catch(() => { });
 }
 // Zeile beim Speichern-Knopf und Speichern-Fenster auf den neuesten Stand bringen
 function limitUpd() {
-  if (!$('limitZ')) return;
+  if (!$('limitZ') || limitFrei) return; // während des Speicherns nichts umschalten
   const an = limitText(), zu = limitZu(), s = an && konto ? limitStand() : null, d = s && new Date(s.bis);
   const wann = zu && s ? `${d.toDateString() === new Date().toDateString() ? 'heute' : 'morgen'} um ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : '';
   $('modeT').textContent = limitGilt() ? `Tippen · ${LIMIT_N}× am Tag gratis` : 'Tippen oder einfügen';
   $('exportVeil').classList.toggle('voll', zu); $('xLimit').hidden = !an || zu; $('xVoll').hidden = !zu; $('limitZ').hidden = !an; $('limitZ').classList.toggle('leer', !!wann);
   if (!an) return;
+  $('xGoogle').hidden = !(zu && s?.fremd);
   $('limitZ').innerHTML = !konto ? `<b>${LIMIT_N}× am Tag gratis speichern</b> mit kostenlosem Konto` : zu ? `<b>Gratis-Speichern verbraucht.</b> Weiter geht es ${wann}.` : `<b>Noch ${s.rest}× gratis speichern</b>, danach 24 Stunden Pause`;
   $('xLogin').hidden = $('xLogin2').hidden = !!konto; $('xAbo').hidden = $('xVollA').hidden = !konto;
   $('xVollT').textContent = konto ? 'Gratis-Speichern verbraucht' : 'Zum Speichern anmelden';
-  $('xVollP').textContent = konto ? `Du hast ${LIMIT_N}-mal gespeichert. Gratis geht es ${wann} weiter.` : `Das Konto ist kostenlos. Damit speicherst du ${LIMIT_N}-mal am Tag gratis.`;
+  $('xVollP').textContent = konto ? s.fremd ? `In diesem WLAN oder auf diesem Gerät wurde schon ${LIMIT_N}-mal gratis gespeichert. Mit Google hast du immer deine eigenen ${LIMIT_N}. Ohne Google geht es ${wann} weiter.` : `Du hast ${LIMIT_N}-mal gespeichert. Gratis geht es ${wann} weiter.` : `Das Konto ist kostenlos. Damit speicherst du ${LIMIT_N}-mal am Tag gratis.`;
   if (s && !zu) $('xLimit').textContent = `Noch ${s.rest}× gratis, jedes Speichern zählt. In der Datei steht kein „Schriftly“ auf dem Blatt.`;
 }
 // „Schriftly“ schräg über die Vorschau
@@ -1352,10 +1368,9 @@ function toast(text) {
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600);
 }
 function report(r, kind) {
-  // Gratis-Blatt von Hand ausgefüllt: verbraucht, sobald es gespeichert ist
-  if (S.mode === 'blatt' && r.ok && WS.fields.some(f => f.text.trim()) && konto && !hatAbo() && !konto.probe) { probeWeg(); kontoApi('/probe', { method: 'POST' }).catch(() => { }); }
-  if (r.ok) { limitZaehlen(); toast(r.shared ? 'Geteilt' : 'Gespeichert'); nutzerZaehlen(); sterneFragen(); melden({ art: 'datei', k: (S.mode === 'blatt' ? 'blatt:' : 'text:') + (kind === 'gn' ? 'goodnotes' : kind) }); }
-  else if (!['declined', 'cancelled', 'again'].includes(r.code)) fehlerMelden('Speichern: ' + r.code);
+  if (r.ok || r.code === 'limit') { limitFrei = null; limitUpd(); } else if (!r.retry) limitZurueck(); // bei „Teilen“ gilt die Zusage weiter
+  if (r.ok) { toast(r.shared ? 'Geteilt' : 'Gespeichert'); nutzerZaehlen(); sterneFragen(); melden({ art: 'datei', k: (S.mode === 'blatt' ? 'blatt:' : 'text:') + (kind === 'gn' ? 'goodnotes' : kind) }); }
+  else if (!['declined', 'cancelled', 'again', 'limit', 'offline'].includes(r.code)) fehlerMelden('Speichern: ' + r.code);
   if (r.ok && r.renamed) return status(`<b>Gespeichert als „${esc(r.name)}“.</b> Claude lässt beim Speichern die Endung .goodnotes nicht zu, deshalb hängt hinten „.zip“ dran. So öffnest du sie in GoodNotes:<ol><li>Dateien-App öffnen, die Datei lange drücken, <b>Umbenennen</b>.</li><li>„.zip“ am Ende löschen, sodass sie auf <b>.goodnotes</b> endet. Siehst du keine Endungen, schalte sie in den Darstellungsoptionen der Dateien-App ein („Alle Endungen einblenden“).</li><li>Datei antippen → GoodNotes öffnet sie.</li></ol>Auf deiner eigenen Webseite entfällt das, dort kommt direkt eine .goodnotes-Datei heraus.`);
   if (r.ok) {
     if (kind === 'gn') return status(r.shared ? '<b>Fertig.</b> Wenn du im Teilen-Menü GoodNotes gewählt hast, liegt das Dokument jetzt dort.' : `<b>Gespeichert: „${esc(r.name)}“.</b> In GoodNotes: <b>+</b> → <b>Importieren</b> und die Datei wählen – oder in der Dateien-App antippen.`);
@@ -1368,20 +1383,24 @@ function report(r, kind) {
     host_unavailable: 'Die Claude-App kann an dieser Stelle keine Dateien speichern. Öffne die Seite im Browser oder am Computer.',
     unavailable: 'Über diesen Link kann Schriftly leider keine Dateien speichern (das ist eine Grenze der Vorschau, in der die Seite gerade läuft). Auf der eigenen Webseite von Schriftly klappt es.',
     again: 'Die Datei ist fertig. Tippe noch einmal, um sie zu teilen.',
+    limit: 'Gratis-Speichern ist gerade verbraucht.',
+    offline: 'Zum Speichern braucht Schriftly kurz Internet. Prüf deine Verbindung und tippe noch einmal.',
   }[r.code] || `Das Speichern hat nicht geklappt (Code: ${esc(r.code)}). Versuch es noch einmal oder nimm das PDF.`;
   status(msg + (r.retry ? ' <button class="primary" id="retry" type="button">Teilen</button>' : ''));
-  if (r.retry) $('retry').onclick = async () => { const x = await r.retry(); if (x) report(x, kind); };
+  if (r.retry) $('retry').onclick = async () => { report(await r.retry() || { ok: false, code: 'declined' }, kind); };
 }
 let busy = false;
 async function run(btn, job) {
-  if (busy) return;
+  if (busy || S.mode === 'blatt' && !darfBlatt()) return;
   busy = true; btn.disabled = true;
   if (limitLaeuft) await Promise.race([limitLaeuft, new Promise(r => setTimeout(r, 2500))]);
   if (limitZu()) { busy = false; btn.disabled = false; return limitUpd(); }
   const b = btn.querySelector('b'), old = b.textContent;
   b.textContent = 'Wird erstellt …';
+  if (limitFrei) limitZurueck(); // vorher „Teilen“ nicht mehr angetippt
+  if (limitText()) limitFragen();
   try { await job(); }
-  catch (e) { console.error(e); status('Da ist etwas schiefgegangen: ' + esc(e?.message || e)); }
+  catch (e) { limitZurueck(); console.error(e); status('Da ist etwas schiefgegangen: ' + esc(e?.message || e)); }
   finally { busy = false; btn.disabled = false; b.textContent = old; }
 }
 async function exportGoodnotes() {
@@ -1660,7 +1679,6 @@ let wsLastPhoto = null;
 const wsSag = t => { $('wsInfo').textContent = t; $('wsInfo').hidden = !t; };
 async function wsUpload(file, raw = false) {
   if (!file || !darfBlatt()) return;
-  if (!hatAbo() && konto.probe) return wsSag('Dein Gratis-Blatt ist verbraucht. Weitere Blätter gibt es im Abo (bald verfügbar).');
   const info = $('wsInfo'), say = t => { for (const el of [info, $('wsInfo2')]) { el.textContent = t; el.hidden = !t; } };
   const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   if (!pdf && !/^image\//.test(file.type) && !/\.(jpe?g|png|heic|heif|webp|gif)$/i.test(file.name)) return say('Bitte ein PDF oder ein Foto wählen.');
@@ -2075,8 +2093,8 @@ async function wsKi() {
   S.wsMe = name; S.wsWish = wish; store.set('schriftlytest.v2', S);
   const datum = new Date().toLocaleDateString('de-DE'), fuell = t => String(t ?? '').replace(/\{NAME\}/g, name).replace(/\{VORNAME\}/g, name.split(/\s+/)[0]).replace(/\{NACHNAME\}/g, name.split(/\s+/).slice(1).join(' ')).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
   btn.disabled = true; $('wsKiSave').hidden = $('wsKiPr').hidden = true;
-  // Mit Abo alle Seiten (die gezeigte zuerst, drei gleichzeitig), beim Gratis-Blatt nur die gerade gezeigte
-  const offen = hatAbo() ? [pageNo, ...[...WS.pages.keys()].filter(i => i !== pageNo)] : [pageNo], von = offen.length, los = Date.now();
+  // Alle Seiten, die gezeigte zuerst, drei gleichzeitig
+  const offen = [pageNo, ...[...WS.pages.keys()].filter(i => i !== pageNo)], von = offen.length, los = Date.now();
   const selbst = new Set(), gefuellt = [];
   let fehler = '', alle = 0, leer = 0, ki = '', fertig = 0, anzahl = 0, prueft = false;
   const warten = () => { const t = Date.now() - los; say(`<span class="spin"></span> ${von > 1 ? `Die KI füllt aus: ${fertig} von ${von} Seiten fertig` : t < 5000 && !prueft ? 'Die KI liest dein Arbeitsblatt' : prueft ? 'Fertig ausgefüllt. Die KI prüft noch einmal nach' : 'Die KI löst die Aufgaben'} …`); };
@@ -2122,7 +2140,6 @@ async function wsKi() {
     const r = await kiFrage({ bild: kiImage(pg, spots), stellen: spots.map((b, j) => kiStelle(b, j + 1)), text: kiText(pg, spots) || pg.text || '', kontext, hinweis: wish, extra: true }, z => { prueft = true; eintragen(z); warten(); });
     eintragen(r);
     if (r.ki === 'gemma') ki = 'gemma';
-    if (r.probe) probeWeg();
     if (r.selbst) selbst.add((von > 1 ? `Seite ${i + 1}: ` : '') + r.selbst);
     alle += spots.length; anzahl += meine.size; if (meine.size) gefuellt.push(i);
     leer += spots.filter((b, j) => b.art !== 'ankreuzen' && !meine.has(j + 1) && kiFree(i, b)).length;
@@ -2139,8 +2156,7 @@ async function wsKi() {
     + (leer ? `${leer === 1 ? 'Eine Stelle ist' : leer + ' Stellen sind'} noch leer (blau). ` : '')
     + (selbst.size ? `Selbst machen musst du noch: ${esc([...selbst].join(', ').replace(/[.\s]+$/, ''))}. ` : '')
     + (ki === 'gemma' ? 'Gerade hat die kleinere KI ausgefüllt, schau besonders genau hin. ' : '')
-    + 'Lies bitte alles kurz nach, auch eine gute KI kann sich irren. Zum Ändern eine Antwort antippen.'
-    + (hatAbo() ? '' : ' Das war dein Gratis-Blatt. Speichere es, bevor du es entfernst.'));
+    + 'Lies bitte alles kurz nach, auch eine gute KI kann sich irren. Zum Ändern eine Antwort antippen.');
   $('wsKiSave').hidden = false;
 }
 // Nach der KI: Die Antworten schreiben sich auf der gezeigten Seite kurz vor den Augen hin
@@ -2214,6 +2230,7 @@ function renderWs() {
   const has = WS.pages.length > 0 && darfBlatt();
   $('sheetWrap').hidden = !has;
   $('wsEmpty').hidden = has;
+  if (!darfBlatt() && bspSchrift !== S.font) bspStart();
   $('wsEdit').hidden = !has || !wsField(WS.sel);
   $('wsHint').hidden = !has;
   $('sampleNote').hidden = true;
@@ -2377,7 +2394,6 @@ function wsBind() {
     if (Date.now() - armedDel > 3000) { armedDel = Date.now(); $('wsRemove').textContent = 'Wirklich entfernen?'; setTimeout(() => { $('wsRemove').textContent = 'Arbeitsblatt entfernen'; }, 3000); return; }
     $('wsRemove').textContent = 'Arbeitsblatt entfernen';
     WS.pages = []; WS.fields = []; WS.sel = null; WS.name = ''; pageNo = 0; wsEditState(null); histReset('blatt');
-    if (!hatAbo() && konto?.probe) store.set('schriftlytest.probe', null); // Gratis-Blatt ist damit abgeschlossen
     idb.set('seiten', null); idb.set('felder', []);
     for (const id of ['wsKiInfo', 'wsKiSave', 'wsKiPr', 'wsAutoInfo', 'wsInfo', 'wsInfo2']) $(id).hidden = true;
     wsPanel(); renderAll();
@@ -2581,7 +2597,7 @@ let konto = store.get('schriftlytest.konto'); // { name, token }
 const kontoApi = async (path, opts = {}) => {
   const r = await fetch(KONTO_URL + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(konto?.token ? { Authorization: 'Bearer ' + konto.token } : {}), ...opts.headers } });
   const d = await r.json().catch(() => ({}));
-  if (r.status === 401 && konto && !/anmelden|registrieren|zuruecksetzen/.test(path)) { konto = null; store.set('schriftlytest.konto', null); kontoShow(); }
+  if (r.status === 401 && konto && !/anmelden|registrieren|zuruecksetzen/.test(path)) { konto = null; store.set('schriftlytest.konto', null); kontoShow(); if (path !== '/abmelden') toast(/gesperrt/.test(d.fehler) ? d.fehler : 'Du wurdest hier abgemeldet. Bitte melde dich neu an.'); }
   if (!r.ok) throw new Error(d.fehler || 'Das hat nicht geklappt. Bist du mit dem Internet verbunden?');
   return d;
 };
@@ -2611,8 +2627,7 @@ async function kontoSync(login) {
   if (!konto) return '';
   const d = await kontoApi('/schrift');
   if (!!d.admin !== !!konto.admin) { konto.admin = !!d.admin; store.set('schriftlytest.konto', konto); if ($('konto').classList.contains('open') && $('kOut')) kontoView('me'); }
-  // kurz nach dem Gratis-Blatt kann noch eine ältere Antwort unterwegs sein
-  if ((!!d.abo !== hatAbo() || !!d.probe !== !!konto.probe) && !(Date.now() - (konto.probeSeit || 0) < 15000)) { konto.abo = !!d.abo; konto.probe = !!d.probe; store.set('schriftlytest.konto', konto); aboUpd(); }
+  if (!!d.abo !== hatAbo()) { konto.abo = !!d.abo; store.set('schriftlytest.konto', konto); aboUpd(); }
   const dort = validOwn(d.schrift) || {}, dz = d.schrift?._z || {}, warLeer = !Object.keys(own).length, dortN = Object.keys(dort).length;
   const mein = ownMeta.von === konto.name, fremd = !mein && !!ownMeta.von && dortN > 0; // Schrift eines anderen Kontos nicht mischen
   const hier = fremd ? {} : own, hz = mein ? ownMeta.z : {}, neu = {}, z = {};
@@ -2641,11 +2656,9 @@ function kontoShow() {
   fontList();
   aboUpd();
 }
-// ---------- Abo: Arbeitsblätter gehen nur mit Abo, dazu hat jedes Konto 1 Gratis-Blatt (der Dienst prüft es bei der KI noch einmal) ----------
+// ---------- Abo: Arbeitsblätter gehen nur mit Abo (der Dienst prüft es bei der KI noch einmal). Alle anderen sehen dasselbe Beispiel-Blatt. ----------
 function hatAbo() { return !!konto?.abo; }
-// Darf gerade ein Blatt bearbeitet werden? Abo, Gratis-Blatt noch frei, oder das Gratis-Blatt ist auf diesem Gerät noch offen
-function darfBlatt() { return !!konto && (hatAbo() || !konto.probe || store.get('schriftlytest.probe') === konto.name); }
-function probeWeg() { if (!konto) return; konto.probe = true; konto.probeSeit = Date.now(); store.set('schriftlytest.konto', konto); store.set('schriftlytest.probe', konto.name); }
+const darfBlatt = hatAbo;
 let aboZeigen = false; // „Ich habe einen Code“ angetippt
 // Einladung: Der Link …/?code=XXXX-XXXX-XXXX (von statistik.html) bringt einen Gratis-Code mit. Er wird gemerkt, bis er eingelöst ist.
 let einladung = ''; try { einladung = sessionStorage.getItem('schriftlytest.code') || ''; } catch {}
@@ -2661,16 +2674,13 @@ function einladungLesen() {
 function aboUpd() { limitUpd(); limitHolen(); if (S.mode === 'text' && LIMIT_AN) renderAll(); if (S.mode === 'blatt' && $('gen').classList.contains('zu') === darfBlatt()) setMode('blatt'); else if (S.mode === 'blatt') aboCard(!darfBlatt()); }
 function aboCard(zu) {
   if (!$('wsAbo')) return;
-  const karte = zu || (aboZeigen && !hatAbo()), ein = einladung && !hatAbo();
-  $('wsAbo').hidden = !karte; $('wsUp').hidden = karte; $('aboFrei').hidden = hatAbo();
-  $('aboT').textContent = !konto ? 'Ein Blatt gratis ausprobieren' : zu ? 'Dein Gratis-Blatt ist verbraucht' : 'Abo freischalten';
-  $('aboP').textContent = !konto ? 'Melde dich an, dann füllst du dein erstes Arbeitsblatt gratis aus. Weitere gibt es bald im Abo für 4,99 € im Monat.' : zu ? 'Weitere Blätter gibt es im Abo: 4,99 € im Monat · bald verfügbar' : 'Gib hier deinen Code ein.';
-  if (ein) {
-    $('aboT').textContent = 'Dein Gratis-Code ist da';
-    $('aboP').textContent = konto ? 'Tippe auf „Freischalten“, dann kannst du für immer gratis Arbeitsblätter ausfüllen.' : 'Melde dich an, dann kannst du für immer gratis Arbeitsblätter ausfüllen.';
-    if (!$('aboIn').value) $('aboIn').value = einladung;
-  }
-  $('aboLogin').hidden = !!konto; $('aboForm').hidden = !konto; $('aboBack').hidden = zu;
+  const ein = einladung && !hatAbo(), form = zu && !!konto && (aboZeigen || !!ein);
+  $('wsAbo').hidden = !zu; $('wsUp').hidden = zu;
+  $('aboT').textContent = ein ? 'Dein Gratis-Code ist da' : 'Eigene Blätter füllst du mit dem Abo aus';
+  $('aboP').textContent = !ein ? 'PDF oder Foto hochladen, die KI schreibt die Lösungen in deiner Handschrift hinein.\n4,99 € im Monat · bald verfügbar'
+    : konto ? 'Tippe auf „Freischalten“, dann kannst du für immer gratis Arbeitsblätter ausfüllen.' : 'Melde dich an, dann kannst du für immer gratis Arbeitsblätter ausfüllen.';
+  if (ein && !$('aboIn').value) $('aboIn').value = einladung;
+  $('aboLogin').hidden = !ein || !!konto; $('aboForm').hidden = !form; $('aboFrei').hidden = form || !!ein && !konto;
 }
 async function aboCode() {
   const say = t => { $('aboErr').textContent = t; };
@@ -2684,6 +2694,15 @@ async function aboCode() {
   $('aboGo').disabled = false;
   return hatAbo();
 }
+// Abmelden. Ist die Handschrift sicher im Konto, verschwindet sie von diesem Gerät: Auf dem Schul-iPad soll niemand mit deiner Schrift schreiben
+async function kontoAb() {
+  await ownPush();
+  const da = Object.keys(own).length > 0; let sicher = false;
+  if (da && !ownMeta.neu) try { const d = await kontoApi('/schrift'); sicher = Object.keys(own).every(c => d.schrift?.[c]); } catch { } // lieber einmal zu viel nachsehen
+  if (sicher) { own = {}; ownMeta = { von: '', z: {} }; ownStore(); if (S.font === 'own') S.font = 'r_a'; }
+  kontoApi('/abmelden', { method: 'POST' }).catch(() => { }); konto = null; store.set('schriftlytest.konto', null); kontoShow(); inkList(); schedule(); renderDemos();
+  return { da, sicher };
+}
 function kontoView(view, msg = '') {
   // Zum Speichern angemeldet: gleich zurück zum Speichern-Fenster
   if (view === 'me' && limitNachLogin && konto) { limitNachLogin = false; $('konto').classList.remove('open'); return $('openExport').click(); }
@@ -2692,10 +2711,10 @@ function kontoView(view, msg = '') {
   const nameIn = '<label for="kName">Benutzername</label><input id="kName" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30">';
   if (view === 'login') {
     T('Anmelden');
-    B.innerHTML = `<p>Mit einem Konto speicherst du deine Lernzettel und hast deine eigene Handschrift auf allen Geräten.</p><div id="kSocial"></div>${nameIn}<label for="kPw">Passwort</label><input id="kPw" type="password" autocomplete="current-password">${err}<button class="primary" id="kGo" type="button">Anmelden</button><div class="klinks"><button type="button" data-v="register">Neues Konto anlegen</button><button type="button" data-v="reset">Passwort vergessen?</button></div>`;
+    B.innerHTML = `<p>${msg ? 'Tippe auf den Google-Knopf. Danach kannst du gleich speichern.' : 'Mit einem Konto speicherst du deine Lernzettel und hast deine eigene Handschrift auf allen Geräten.'}</p><div id="kSocial"></div>${nameIn}<label for="kPw">Passwort</label><input id="kPw" type="password" autocomplete="current-password">${err}<button class="primary" id="kGo" type="button">Anmelden</button><div class="klinks"><button type="button" data-v="register">Neues Konto anlegen</button><button type="button" data-v="reset">Passwort vergessen?</button></div>`;
   } else if (view === 'register') {
     T('Konto anlegen');
-    B.innerHTML = `<div id="kSocial"></div><p>Mit Benutzername und Passwort – keine E-Mail nötig.</p>${nameIn}<label for="kPw">Passwort (mindestens 8 Zeichen)</label><input id="kPw" type="password" autocomplete="new-password"><label for="kPw2">Passwort wiederholen</label><input id="kPw2" type="password" autocomplete="new-password">${err}<button class="primary" id="kGo" type="button">Konto anlegen</button><div class="klinks"><button type="button" data-v="login">Ich habe schon ein Konto</button></div>`;
+    B.innerHTML = `<div id="kSocial"></div><p>Mit Benutzername und Passwort – keine E-Mail nötig. Im selben WLAN teilen sich solche Konten die 2 Gratis-Speicherungen am Tag. Mit Google hast du immer deine eigenen.</p>${nameIn}<label for="kPw">Passwort (mindestens 8 Zeichen)</label><input id="kPw" type="password" autocomplete="new-password"><label for="kPw2">Passwort wiederholen</label><input id="kPw2" type="password" autocomplete="new-password">${err}<button class="primary" id="kGo" type="button">Konto anlegen</button><div class="klinks"><button type="button" data-v="login">Ich habe schon ein Konto</button></div>`;
   } else if (view === 'reset') {
     T('Passwort vergessen');
     B.innerHTML = `<p>Gib deinen Benutzernamen und den <b>Notfall-Code</b> ein, den du beim Anlegen des Kontos bekommen hast. Dann kannst du ein neues Passwort wählen.</p>${nameIn}<label for="kCode">Notfall-Code</label><input id="kCode" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"><label for="kPw">Neues Passwort (mindestens 8 Zeichen)</label><input id="kPw" type="password" autocomplete="new-password">${err}<button class="primary" id="kGo" type="button">Neues Passwort speichern</button><div class="klinks"><button type="button" data-v="login">Zurück zum Anmelden</button></div>`;
@@ -2712,18 +2731,13 @@ function kontoView(view, msg = '') {
     return;
   } else {
     T('Dein Konto');
-    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓' : konto.probe ? 'Kein Abo · 2× am Tag gratis speichern' : 'Kein Abo · 2× am Tag gratis speichern, 1 Arbeitsblatt gratis'}</small></div><p id="kMsg"></p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button>${konto.admin ? '<a class="gbtn" href="statistik.html">Statistik ansehen</a>' : ''}<button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}<div class="klinks">${konto.via ? '' : '<button type="button" data-v="passwort">Passwort ändern</button>'}<button type="button" id="kAlle">Andere Geräte abmelden</button></div>`;
+    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓ · auf bis zu 5 Geräten' : 'Kein Abo · 2× am Tag gratis speichern'}</small></div><p id="kMsg"></p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button>${konto.admin ? '<a class="gbtn" href="statistik.html">Statistik ansehen</a>' : ''}<button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}<div class="klinks">${konto.via ? '' : '<button type="button" data-v="passwort">Passwort ändern</button>'}<button type="button" id="kAlle">Andere Geräte abmelden</button></div>`;
     $('kMsg').textContent = msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.';
     B.querySelector('.kme b').textContent = konto.anzeige || konto.name;
     if (konto.via) B.querySelector('.kme small').textContent = 'Angemeldet mit ' + (konto.via === 'google' ? 'Google' : 'Apple') + ' als';
     $('kRec').onclick = () => { $('konto').classList.remove('open'); openRecorder(); };
     $('kOut').onclick = async () => {
-      $('kOut').disabled = true; await ownPush();
-      // Ist die Handschrift sicher im Konto, verschwindet sie von diesem Gerät: Auf dem Schul-iPad soll niemand mit deiner Schrift schreiben
-      const da = Object.keys(own).length > 0; let sicher = false;
-      if (da && !ownMeta.neu) try { const d = await kontoApi('/schrift'); sicher = Object.keys(own).every(c => d.schrift?.[c]); } catch { } // lieber einmal zu viel nachsehen
-      if (sicher) { own = {}; ownMeta = { von: '', z: {} }; ownStore(); if (S.font === 'own') S.font = 'r_a'; }
-      kontoApi('/abmelden', { method: 'POST' }).catch(() => { }); konto = null; store.set('schriftlytest.konto', null); kontoShow(); inkList(); schedule(); renderDemos();
+      $('kOut').disabled = true; const { da, sicher } = await kontoAb();
       kontoView('login'); if (da) { $('kErr').textContent = sicher ? 'Du bist abgemeldet. Deine Handschrift ist sicher im Konto und wieder da, sobald du dich anmeldest.' : 'Du bist abgemeldet. Deine Handschrift konnte gerade nicht ins Konto und bleibt deshalb auf diesem Gerät.'; $('kErr').classList.add('gut'); }
     };
     $('kAlle').onclick = async () => {
@@ -2760,7 +2774,7 @@ function kontoView(view, msg = '') {
   };
   $('kGo').onclick = go;
   for (const i of B.querySelectorAll('input')) i.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-  setTimeout(() => ($('kName') || $('kAlt'))?.focus(), 50);
+  if (msg !== 'google') setTimeout(() => ($('kName') || $('kAlt'))?.focus(), 50);
 }
 async function kontoDone(d, via) {
   konto = { name: d.name, token: d.token, anzeige: d.anzeige, via }; store.set('schriftlytest.konto', konto); kontoShow();
@@ -2804,14 +2818,13 @@ async function kontoSocial(box) {
   }
   const or = document.createElement('p'); or.className = 'kor'; or.textContent = 'oder'; if (box.children.length) box.append(or); // Google blockiert? Dann ohne „oder“
 }
-function kontoOpen(view) { kontoView(view || (konto ? 'me' : 'login')); $('konto').classList.add('open'); }
+function kontoOpen(view, msg) { kontoView(view || (konto ? 'me' : 'login'), msg); $('konto').classList.add('open'); }
 function kontoBind() {
   if (!$('kontoBtn')) return; // alte Ansicht (alt.html) ohne Konto
   $('kontoBtn').onclick = () => { limitNachLogin = false; kontoOpen(); };
   $('aboLogin').onclick = () => { limitNachLogin = false; kontoOpen(); };
   $('aboGo').onclick = aboCode;
-  $('aboShow').onclick = () => { aboZeigen = true; aboUpd(); };
-  $('aboBack').onclick = () => { aboZeigen = false; aboUpd(); };
+  $('aboShow').onclick = () => { aboZeigen = true; aboUpd(); if (konto) $('aboIn').focus(); else { limitNachLogin = false; kontoOpen(); } };
   $('aboIn').addEventListener('keydown', e => { if (e.key === 'Enter') aboCode(); });
   $('kClose').onclick = () => $('konto').classList.remove('open');
   $('konto').onclick = e => { if (e.target === $('konto')) $('konto').classList.remove('open'); };
@@ -3000,6 +3013,7 @@ function sterneFragen() {
 }
 function sterneZu() { sterneOffen = false; $('exportVeil').classList.remove('fragt'); $('sterne').hidden = true; }
 function exportZu() {
+  if (limitFrei && !busy) limitZurueck(); // „Teilen“ nicht mehr angetippt
   if (!sterneOffen) return $('exportVeil').classList.remove('open');
   $('sterneT').textContent = 'Bitte tippe noch kurz auf die Sterne.';
   $('sterne').classList.remove('ruck'); void $('sterne').offsetWidth; $('sterne').classList.add('ruck');
@@ -3075,53 +3089,45 @@ function teilenBind() {
   $('appLos').onclick = async () => { const p = installieren; installieren = null; zu(); try { await p.prompt(); } catch { } };
 }
 
-// ---------- Beispiel-Blatt: schreibt sich vor den Augen aus (feste Antworten, ohne Konto und ohne KI) ----------
+// ---------- Beispiel-Blatt: Ohne Abo sehen hier alle dasselbe Blatt, das sich vor den Augen ausfüllt (feste Antworten, ohne KI) ----------
 const BSP = { w: 160, h: 158, felder: [
   // x, y = Schreiblinie, w, Text (alles in mm)
-  { x: 34, y: 27, w: 60, t: 'Lea Müller' },
-  { x: 33, y: 52, w: 17, t: '19' }, { x: 78, y: 52, w: 17, t: '48' }, { x: 126, y: 52, w: 17, t: '9' },
-  { x: 90, y: 76, w: 42, t: 'Paris' },
+  { x: 34, y: 27, w: 90, t: 'Lea Müller' },
+  { x: 57, y: 52, w: 20, t: '3x^2' }, { x: 135, y: 52, w: 14, t: '5' },
+  { x: 111, y: 76, w: 40, t: 'DNA' },
   { x: 87.6, y: 100.6, w: 12, t: 'X' },
-  { x: 12, y: 126, w: 138, t: 'Pflanzen brauchen Licht, um mit der Fotosynthese ihre Nahrung selbst herzustellen.' },
+  { x: 12, y: 126, w: 138, t: 'Aus Licht, Wasser und CO2 entstehen Zucker und Sauerstoff.' },
 ] };
-let bspLauf = 0;
+let bspLauf = 0, bspSchrift = ''; // bspSchrift: In dieser Schrift steht das Beispiel schon da
 function bspBlatt(ctx, f) {
   const T = (t, x, y, g = 4.6, fett) => { ctx.font = `${fett ? 700 : 400} ${g * f}px Inter,system-ui,sans-serif`; ctx.fillText(t, x * f, y * f); };
   const L = (x0, x1, y) => ctx.fillRect(x0 * f, y * f, (x1 - x0) * f, Math.max(1, 0.25 * f));
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, BSP.w * f, BSP.h * f);
   ctx.fillStyle = '#1d1d1f';
-  T('Wiederholung – Klasse 6', 12, 14, 6, true);
-  T('Name:', 12, 26); L(28, 98, 27);
-  T('1. Rechne aus.', 12, 40, 4.6, true); T('12 + 7 =', 12, 51); L(32, 50, 52); T('8 · 6 =', 60, 51); L(77, 95, 52); T('45 : 5 =', 105, 51); L(125, 143, 52);
-  T('2. Setze ein.', 12, 65, 4.6, true); T('Die Hauptstadt von Frankreich ist', 12, 75); L(89, 133, 76); T('.', 134, 75);
-  T('3. Was sind Wale? Kreuze an.', 12, 89, 4.6, true); T('Fische', 21, 100); T('Säugetiere', 97, 100);
+  T('Übungsblatt – Abiturvorbereitung', 12, 14, 6, true);
+  T('Name:', 12, 26); L(28, 118, 27);
+  T('1. Leite ab.', 12, 40, 4.6, true); T('f(x) = x³', 12, 51); T('f ′(x) =', 38, 51); L(56, 78, 52); T('g(x) = 5x', 88, 51); T('g ′(x) =', 115, 51); L(134, 150, 52);
+  T('2. Setze ein.', 12, 65, 4.6, true); T('Die Erbinformation der Zelle steckt in der', 12, 75); L(108, 146, 76); T('.', 147, 75);
+  T('3. Wann entstand die Bundesrepublik? Kreuze an.', 12, 89, 4.6, true); T('1945', 21, 100); T('1949', 97, 100);
   ctx.strokeStyle = '#1d1d1f'; ctx.lineWidth = Math.max(1, 0.3 * f); for (const x of [12, 88]) ctx.strokeRect(x * f, 95.2 * f, 5.6 * f, 5.6 * f);
-  T('4. Warum brauchen Pflanzen Licht?', 12, 114, 4.6, true); for (let i = 0; i < 3; i++) L(12, 150, 126 + i * 10);
+  T('4. Was passiert bei der Fotosynthese?', 12, 114, 4.6, true); for (let i = 0; i < 3; i++) L(12, 150, 126 + i * 10);
 }
 function bspStart() {
-  const cv = $('bspC'), lauf = ++bspLauf, ctx = cv.getContext('2d');
+  const cv = $('bspC'), lauf = ++bspLauf, ctx = cv.getContext('2d'); bspSchrift = S.font;
   cv.width = Math.round(Math.min(560, cv.clientWidth || 340) * Math.min(2, devicePixelRatio || 1)); cv.height = Math.round(cv.width * BSP.h / BSP.w);
   const f = cv.width / BSP.w, o = { ...S, ink: '#1f3a9e' };
   const glyphs = BSP.felder.flatMap((b, i) => fieldGlyphs({ x: b.x, y: b.y - 7.7, w: b.w, h: 10, size: 10, text: b.t, seed: 11 + i }));
-  const zeichne = n => { bspBlatt(ctx, f); drawInk(ctx, glyphs.slice(0, n), o, f); };
+  const zeichne = n => { bspBlatt(ctx, f); drawInk(ctx, glyphs.slice(0, n), o, f); wasserzeichen(cv); };
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return zeichne(glyphs.length);
   zeichne(0);
   const t0 = performance.now() + 700, dauer = 5000; let zuletzt = 0;
   requestAnimationFrame(function tick(t) {
-    if (lauf !== bspLauf || !$('bspVeil').classList.contains('open')) return;
-    const n = Math.max(0, Math.min(glyphs.length, Math.round((t - t0) / dauer * glyphs.length)));
+    if (lauf !== bspLauf) return;
+    // weggeklickt? Dann gleich fertig malen
+    const n = cv.offsetParent ? Math.max(0, Math.min(glyphs.length, Math.round((t - t0) / dauer * glyphs.length))) : glyphs.length;
     if (n !== zuletzt) zeichne(zuletzt = n);
     if (n < glyphs.length) requestAnimationFrame(tick);
   });
-}
-function bspBind() {
-  const zu = () => { $('bspVeil').classList.remove('open'); bspLauf++; };
-  $('bspBtn').onclick = () => { $('bspVeil').classList.add('open'); bspStart(); };
-  $('bspNochmal').onclick = bspStart;
-  $('bspZu').onclick = zu;
-  $('bspVeil').onclick = e => { if (e.target === $('bspVeil')) zu(); };
-  addEventListener('keydown', e => { if (e.key === 'Escape') zu(); });
-  $('bspEigen').onclick = () => { zu(); if (!konto) kontoOpen(); };
 }
 
 // ---------- Start ----------
@@ -3131,7 +3137,7 @@ async function start() {
   wsBind();
   kontoBind();
   sterneBind(); teilenBind();
-  bspBind();
+  $('bspNochmal').onclick = bspStart;
   einladungLesen(); setMode(S.mode);
   $('exportFromFine').onclick = () => $('openExport').click();
   $('openExport').onclick = () => {
@@ -3143,10 +3149,15 @@ async function start() {
     $('xInfo').textContent = show ? (pageCount === 1 ? '1 Seite' : `${pageCount} Seiten`) : '';
     const g = S.mode === 'blatt' ? wsGelb().length : 0; // Stellen, bei denen die KI unsicher war, vor dem Speichern noch einmal anbieten
     $('xGelb').hidden = !g; $('xGelb').textContent = g === 1 ? 'Eine gelbe Stelle noch prüfen' : `${g} gelbe Stellen noch prüfen`;
+    if (limitFrei && !busy) limitZurueck();
     limitHolen(); limitUpd(); $('exportVeil').classList.add('open');
   };
   const xLos = view => { exportZu(); limitNachLogin = true; kontoOpen(view); };
   $('xLogin').onclick = () => xLos('register'); $('xLogin2').onclick = () => xLos('login');
+  $('xGoogle').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true; await kontoAb(); b.disabled = false;
+    exportZu(); limitNachLogin = true; kontoOpen('login', 'google');
+  };
   $('xAbo').onclick = () => { exportZu(); setMode('blatt'); aboZeigen = true; aboUpd(); };
   $('xGelb').onclick = () => { exportZu(); wsGelbNext(); };
   $('closeExport').onclick = exportZu;

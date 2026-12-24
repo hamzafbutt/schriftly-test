@@ -133,6 +133,10 @@ function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Ma
 
 // ---------- Zeichen ----------
 const NORM = [[/(\d)([½¼¾⅓⅔⅕⅖⅗⅘⅙⅛])/g, '$1 $2'], [/[½¼¾⅓⅔⅕⅖⅗⅘⅙⅛]/g, c => ({ '½': '1/2', '¼': '1/4', '¾': '3/4', '⅓': '1/3', '⅔': '2/3', '⅕': '1/5', '⅖': '2/5', '⅗': '3/5', '⅘': '4/5', '⅙': '1/6', '⅛': '1/8' })[c]],
+  // x^(n-1), e^(-2x), a^(m+n): alles in der Klammer hochstellen
+  [/([\p{L}\d)])\^\(([^()\s^]{1,9})\)/gu, (_, v, e) => v + hochAlles(e.replace(/−/g, '-'))],
+  // Häufige chemische Formeln: CO2 → CO₂, C6H12O6 → C₆H₁₂O₆ (feste Liste, damit „A4“ oder „Q1“ bleiben, wie sie sind)
+  [/(^|[^\p{L}\d.,])(\d{0,2})(CO2|H2O2?|[ON]2|O3|H2|Cl2|Br2|NO[23]|N2O|SO[234]|[NC]O3|PO4|NH[34]|CH4|H3O|C2H[246]|C3H8|C4H10|C6H6|C6H12O6|C12H22O11|C2H5OH|CH3OH|CH3COOH|HNO3|H2SO[34]|H2CO3|H3PO4|H2S|HCO3|NaHCO3|Na2CO3|Na2SO4|NaNO3|KNO3|AgNO3|KMnO4|CaCO3|BaSO4|CuSO4|(?:Ca|Mg|Ba|Cu|Zn)\(OH\)2|(?:Al|Fe)\(OH\)3|(?:Ca|Mg|Fe|Cu|Zn)Cl2|(?:Al|Fe)Cl3|Fe2O3|Fe3O4|Al2O3|SiO2|MnO2|TiO2)(?![\p{L}\d])/gmu, (_, a, n, f) => a + n + f.replace(/\d+/g, tief)],
   // x^2 → x², 10^-3 → 10⁻³
   [/([\p{L}\d)])\^([-−]?\d+|[nx](?![\p{L}\d]))/gu, (_, v, e) => v + hoch(e.replace('−', '-'))],
   [/[‐‑–—−]/g, '-'], [/…/g, '...'], [/\t/g, '    '], [/[\u00a0\u2002-\u200a\u202f]/g, ' '], [/[\r\u00ad\u200b-\u200d\u2060\u20e3\ufe0e\ufe0f\ufeff]/g, ''],
@@ -141,6 +145,8 @@ const NORM = [[/(\d)([½¼¾⅓⅔⅕⅖⅗⅘⅙⅛])/g, '$1 $2'], [/[½¼¾⅓
 // Hoch- und tiefgestellte Zeichen (m², 10⁻³, H₂O): die normalen Zeichen der Schrift, klein und versetzt
 const HOCH = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁽⁾ⁿˣ', HOCH_ = '0123456789+-()nx', TIEF = '₀₁₂₃₄₅₆₇₈₉₊₋₍₎ₙₓ';
 const hoch = t => [...t].map(c => HOCH[HOCH_.indexOf(c)] || c).join(''), tief = t => [...t].map(c => TIEF[HOCH_.indexOf(c)] || c).join('');
+// Für andere Zeichen (m, k, / …) gibt es keine eigenen Hochzeichen: intern als Platzhalter ab U+E000, nur beim Zeichnen
+const hochAlles = t => [...t].map(c => HOCH[HOCH_.indexOf(c)] || (c > ' ' && c < '\x7f' ? String.fromCharCode(0xe000 + c.charCodeAt(0)) : c)).join('');
 // Zeichen aus Mathe, Physik und Chemie, die in keiner Handschrift vorkommen: [Breite, Strich, …], Grundlinie 0, x-Höhe 100
 const MATHE = {
   '√': [96, [4, -62, 22, -74, 48, -4, 88, -168, 98, -170]], '≈': [96, [8, -66, 26, -80, 48, -68, 68, -58, 86, -72], [8, -34, 26, -48, 48, -36, 68, -26, 86, -40]],
@@ -206,9 +212,34 @@ function akzente(ch, font) {
   });
 }
 // Alle Varianten eines Zeichens (echte Handschriften haben zwei je Zeichen)
+// Einmal nach dem Laden: falsche Abstände bei ± · ÷ geradeziehen und in den echten Handschriften winzige
+// Großbuchstaben auf normale Höhe bringen, sonst liest sich „Wendepunkte“ wie „wendepunkte“.
+function schriftenAnpassen() {
+  const teil = (g, y) => g.slice(1).flatMap(s => s.filter((_, i) => i % 2 === y));
+  for (const [id, t] of Object.entries(F)) {
+    for (const c of '±·÷') for (const g of t[c] || []) {
+      const xs = teil(g, 0), a = Math.min(...xs) - 14, b = Math.max(...xs) - a + 14;
+      for (let i = 1; i < g.length; i++) g[i] = g[i].map((v, k) => k % 2 ? v : v - a);
+      g[0] = b;
+    }
+    if (id === 'e_elfin') t[';']?.forEach((g, i) => { t[';'][i] = g.filter((s, k) => !k || s[0] < 200); }); // verirrter Punkt weit rechts
+    if (!id.startsWith('r_')) continue;
+    for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') (t[c] || []).forEach((g, i) => {
+      const h = -Math.min(...teil(g, 1)), f = 150 / h;
+      if (!(h > 40) || h >= ('CKMNOPSUVWXYZ'.includes(c) ? 150 : 135)) return;
+      for (const [z, k] of [[c, i], [{ A: 'Ä', O: 'Ö', U: 'Ü' }[c], i]]) if (t[z]?.[k]) t[z][k] = [t[z][k][0] * f, ...t[z][k].slice(1).map(s => s.map(v => Math.round(v * f)))];
+    });
+    // umgekehrt: kleine Buchstaben, die so hoch wie große sind und genauso aussehen („Wird“ statt „wird“)
+    for (const c of 'cmnopsuvwxyz') (t[c] || []).forEach((g, i) => {
+      const h = -Math.min(...teil(g, 1)), f = 112 / h;
+      if (h > 128) for (const z of [c, { o: 'ö', u: 'ü' }[c]]) if (t[z]?.[i]) t[z][i] = [t[z][i][0] * f, ...t[z][i].slice(1).map(s => s.map(v => Math.round(v * f)))];
+    });
+  }
+}
 function variants(ch, font) {
   const h = HOCH.indexOf(ch), n = h < 0 ? TIEF.indexOf(ch) : h;
   if (n >= 0) return variants(HOCH_[n], font)?.map(g => klein(g, h < 0 ? 34 : -78)) || null;
+  if (ch > '\ue020' && ch < '\ue07f') return variants(String.fromCharCode(ch.charCodeAt(0) - 0xe000), font)?.map(g => klein(g, -78)) || null;
   if (font === 'own') {
     const g = own[ch] || composeOwn(ch);
     if (g) return [g];
@@ -398,7 +429,7 @@ function layout(o) {
       if (line > von && first + (line + hoehe[i] - 1) * step > bottom) { senkrecht(line - 1); pages.push([]); line = von = 0; }
       const start = line; let ende = line;
       for (let c = 0; c < n; c++) { links = X[c] + pad; rechts = X[c + 1] - pad * 0.6; line = start; startLine(); woerter(r[c] || ''); flushUL(); strich = false; ende = Math.max(ende, line); }
-      if (i < rows.length - 1 && (!i || mehrzeilig)) { const y = first + ende * step + 0.29 * step; pages[pages.length - 1].push([linie(left - 0.5, y + N() * 0.15, X[n], y + N() * 0.15)]); }
+      if (i < rows.length - 1 && (!i || mehrzeilig)) { const y = first + ende * step + 0.16 * step; pages[pages.length - 1].push([linie(left - 0.5, y + N() * 0.15, X[n], y + N() * 0.15)]); }
       line = ende + 1;
     });
     senkrecht(line - 1);
@@ -3012,7 +3043,7 @@ async function start() {
   $('xPdf').onclick = e => run(e.currentTarget, exportPdf);
   $('xPng').onclick = e => run(e.currentTarget, exportPng);
   const restored = wsRestore();
-  try { F = await (await fetch('fonts.json?v=3')).json(); }
+  try { F = await (await fetch('fonts.json?v=3')).json(); schriftenAnpassen(); }
   catch { $('count').textContent = 'Schriften fehlen – Seite neu laden'; return; }
   await restored;
   wsPanel();

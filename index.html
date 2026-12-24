@@ -207,7 +207,8 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .fmtbar .gbtn u{text-decoration-thickness:2.5px;text-underline-offset:4px}
 .fmtbar .gbtn svg{flex:none}
 .fmtbar .gbtn:active{transform:scale(.97)}
-.fmtbar .gbtn{flex:1 1 auto;justify-content:center}
+.fmtbar .gbtn{flex:1 1 calc(50% - 4px);justify-content:center;min-height:46px}
+#mBtn span{padding:1px 8px;border-radius:7px;background:color-mix(in srgb,var(--mk,#ffd60a) 55%,transparent)}
 .fmtbar .gbtn{padding:0 4px;font-size:clamp(14px,4vw,16px);font-size:clamp(13px,4.35cqw,17px)}#hBtn{font-weight:800}
 #tab-text>.row2{display:flex;gap:10px;flex-wrap:wrap}
 #tab-text>.row2 .gbtn{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 18px;border-radius:12px;font-size:17px;font-weight:700;color:var(--ink);background:var(--fill);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 22%,transparent)}
@@ -271,7 +272,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .pp canvas{display:block;width:100%;aspect-ratio:210/297;border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.1)}
 .pp[aria-pressed=true] canvas{box-shadow:0 0 0 3px var(--acc)}
 .pp[aria-pressed=true]{color:var(--acc);font-weight:600}
-.lab{font-size:15px;color:var(--sec);margin:24px 0 10px}
+.lab{font-size:15px;color:var(--sec);margin:24px 0 10px}.lab b{color:var(--ink);font-weight:600}
 .chips{display:flex;gap:10px;flex-wrap:wrap}
 .chip{border:0;background:var(--grp);border-radius:12px;min-height:52px;padding:0 16px 0 10px;display:flex;align-items:center;gap:10px;font-size:16px;box-shadow:inset 0 0 0 1px var(--sep)}
 .chip i{width:30px;height:30px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2);display:block}
@@ -285,6 +286,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .ink[aria-pressed=true] .ck{display:block}
 .ink.custom i{display:block;width:100%;aspect-ratio:7/4;border-radius:9px;background:conic-gradient(from 90deg,#f43f5e,#f59e0b,#22c55e,#06b6d4,#6366f1,#d946ef,#f43f5e)}
 .ink.custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.sws{display:flex;flex-wrap:wrap;gap:16px;padding:6px 6px 10px}.sws .sw{cursor:pointer}
 .sw{width:44px;height:44px;border-radius:50%;border:0;padding:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2);position:relative}
 .sw[aria-pressed=true]::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:3px solid var(--acc)}
 .sw.custom{background:conic-gradient(#f33,#fd3,#3d5,#3cf,#55f,#d3f,#f33)}
@@ -526,7 +528,7 @@ b.gelb{background:#ffcc00;color:#3a2c00;padding:1px 7px;border-radius:7px}
 
       <div class="tabp" id="tab-text" role="tabpanel">
         <h3><label for="txt">Dein Text</label></h3>
-        <div class="fmtbar"><button class="gbtn" id="hBtn" type="button" title="Macht die Zeile, in der du gerade bist, zur Überschrift. Noch einmal tippen: kleinere Überschrift">Überschrift</button><button class="gbtn" id="uBtn" type="button" title="Unterstreicht den markierten Text oder das Wort, in dem du gerade bist"><u>Unterstreichen</u></button><button class="gbtn" id="pBtn" type="button" title="Ab hier beginnt eine neue Seite">Neue Seite</button></div>
+        <div class="fmtbar"><button class="gbtn" id="hBtn" type="button" title="Macht die Zeile, in der du gerade bist, zur Überschrift. Noch einmal tippen: kleinere Überschrift">Überschrift</button><button class="gbtn" id="uBtn" type="button" title="Unterstreicht den markierten Text oder das Wort, in dem du gerade bist"><u>Unterstreichen</u></button><button class="gbtn" id="mBtn" type="button" title="Markiert den ausgewählten Text oder das Wort, in dem du gerade bist"><span>Textmarker</span></button><button class="gbtn" id="pBtn" type="button" title="Ab hier beginnt eine neue Seite">Neue Seite</button></div>
         <div class="grp"><textarea id="txt" spellcheck="true" placeholder="Text eintippen oder einfügen, auch aus ChatGPT …"></textarea></div>
         <div class="row2"><button class="gbtn" id="paste" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/></svg>Einfügen</button><button class="gbtn" id="clear" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Leeren</button></div>
       </div>
@@ -582,6 +584,12 @@ b.gelb{background:#ffcc00;color:#3a2c00;padding:1px 7px;border-radius:7px}
         <div id="ownBox"></div>
         <p class="lab">Tinte</p>
         <div class="inks" id="inks"></div>
+        <div id="farbBox">
+        <p class="lab">Überschriften: <b id="kopfsN"></b></p>
+        <div class="sws" id="kopfs" role="group" aria-label="Farbe der Überschriften"></div>
+        <p class="lab">Textmarker: <b id="markersN"></b></p>
+        <div class="sws" id="markers" role="group" aria-label="Farbe vom Textmarker"></div>
+        </div>
         <details class="emore"><summary>Mehr Einstellungen</summary>
         <div class="grp">
           <div class="sl"><div><label for="size">Schriftgröße</label><output id="sizeO"></output></div><input type="range" id="size" min="25" max="60" step="1" value="42"></div>
@@ -723,7 +731,7 @@ b.gelb{background:#ffcc00;color:#3a2c00;padding:1px 7px;border-radius:7px}
   <div class="wrap" style="max-width:820px">
     <h2 class="big" style="margin-bottom:24px">Häufige Fragen</h2>
     <details><summary>Kann ich die Schrift wegradieren?</summary><p>Ja, in GoodNotes jede Schrift: alle Handschriften, die Schreibschriften, deine eigene Schrift und die Antworten auf dem Arbeitsblatt. Es sind echte Stiftstriche, du kannst sie also radieren, mit dem Lasso verschieben und umfärben. Nur das Papier oder das Arbeitsblatt darunter bleibt stehen. Beim PDF hängt es von deiner App ab.</p></details>
-    <details><summary>Wie mache ich schöne Lernzettel?</summary><p><b>Aus ChatGPT:</b> Kopiere die Antwort und füge sie ein. Überschriften, Listen, Tabellen und Formeln erscheinen dann sauber in Handschrift.<br><b>Selbst geschrieben:</b> Tippe in eine Zeile und dann auf „Überschrift“ (zweimal für eine kleinere). „Unterstreichen“ gilt für das Wort, in dem du gerade bist, oder für den markierten Text. Mit <b>-</b> oder <b>1.</b> am Anfang wird eine Zeile zur Liste, mit <b>&gt;</b> kommt sie in einen Merkkasten.</p></details>
+    <details><summary>Wie mache ich schöne Lernzettel?</summary><p><b>Aus ChatGPT:</b> Kopiere die Antwort und füge sie ein. Überschriften, Listen, Tabellen und Formeln erscheinen dann sauber in Handschrift.<br><b>Selbst geschrieben:</b> Tippe in eine Zeile und dann auf „Überschrift“ (zweimal für eine kleinere). „Unterstreichen“ und „Textmarker“ gelten für das Wort, in dem du gerade bist, oder für den ausgewählten Text. Die Farben für Überschriften und Textmarker wählst du unter „Schrift“. Mit <b>-</b> oder <b>1.</b> am Anfang wird eine Zeile zur Liste, mit <b>&gt;</b> kommt sie in einen Merkkasten.</p></details>
     <details><summary>Kostet Schriftly etwas?</summary><p>Ausprobieren kannst du alles kostenlos. Zum Speichern brauchst du ein kostenloses Konto: Damit speicherst du 2-mal gratis, danach ist 24 Stunden Pause. Jedes Speichern zählt, auch derselbe Text noch einmal. Schau dir dein Blatt also vorher in der Vorschau an. Der Schriftzug „Schriftly“ steht nur in der Vorschau, nicht in deiner Datei. Konten mit Benutzername teilen sich die 2-mal im selben WLAN, damit niemand mit immer neuen Konten weitermacht. Meldest du dich mit Google an, hast du immer deine eigenen 2, auch in der Uni oder WG. Unbegrenzt speichern und Arbeitsblätter ausfüllen gibt es bald im Abo für 4,99 € im Monat. Das Abo gilt für dich und geht auf bis zu 5 Geräten.</p></details>
     <details><summary>Wird mein Text irgendwo hochgeladen?</summary><p>Dein Text nicht: Die Handschrift entsteht komplett in deinem Browser. Zwei Ausnahmen: Lässt du die KI ein Arbeitsblatt ausfüllen, geht ein Bild des Arbeitsblatts an sie. Und wenn du dich anmeldest, wird deine eigene Handschrift in deinem Konto gespeichert.</p></details>
     <details><summary>Wie öffne ich die Datei in GoodNotes?</summary><p>Nach dem Export im Teilen-Menü GoodNotes wählen. Am Computer gespeichert? Dann die Datei aufs iPad schicken (AirDrop, iCloud Drive) und in der Dateien-App antippen. In GoodNotes geht auch: + → Importieren.</p></details>
@@ -951,6 +959,6 @@ footer .links button{border:0;background:none;padding:12px 0;font:inherit;color:
   </div>
 </div>
 
-<script src="app.js?v=71"></script>
+<script src="app.js?v=72"></script>
 </body>
 </html>

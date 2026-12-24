@@ -19,13 +19,13 @@ export default {
     const nein = (m, st = 400) => json({ fehler: m }, st);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const st = stat(env, origin), spaeter = p => ctx.waitUntil(Promise.resolve(p).catch(e => console.log('zaehlen', e.message)));
-    if (path.startsWith('/konto/')) return konto(req, env, path.slice(6), json, nein, o => spaeter(st.zaehl(o)));
+    if (path.startsWith('/konto/')) return konto(req, env, path.slice(6), json, nein, o => spaeter(st.zaehl(o)), st);
     if (path === '/statistik') return Response.redirect(SEITE + '/schriftly-test/statistik.html', 302); // (frühere Zähl-Seite)
     if (path === '/bewertung' && req.method === 'GET') return bewertung(req, env, origin, json);
     if (!ORIGINS.includes(origin)) return nein('Nicht erlaubt.', 403);
     if (path === '/bewertung') return bewertung(req, env, origin, json);
     if (path === '/meldung' && req.method === 'POST') { await meldung(req, env, origin).catch(e => console.log('meldung', e.message)); return new Response(null, { status: 204, headers: cors }); }
-    if (path.startsWith('/admin/')) { const wer = await nutzer(req, env); return wer?.admin && wer.statistik ? admin(req, env, path.slice(6), origin, json) : nein(wer && !wer.admin ? 'Diese Seite ist nur für die Betreiberin.' : 'Bitte melde dich an.', wer && !wer.admin ? 403 : 401); } // nur mit der eigenen Anmeldung der Statistik-Seite
+    if (path.startsWith('/admin/')) { const wer = await nutzer(req, env); return wer?.admin && wer.statistik && wer.statistik >= ((await st.zugang())?.seit || Infinity) ? admin(req, env, path.slice(6), origin, json) : nein(wer && !wer.admin ? 'Diese Seite ist nur für die Betreiberin.' : 'Bitte melde dich an.', wer && !wer.admin ? 403 : 401); } // nur mit der eigenen Anmeldung der Statistik-Seite
     if (path !== '/ausfuellen' || req.method !== 'POST') return nein('Unbekannte Adresse.', 404);
 
     const wer = await nutzer(req, env);

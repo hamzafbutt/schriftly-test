@@ -54,7 +54,7 @@ export async function nutzer(req, env) {
   const { value: name, metadata } = t.length < 20 ? {} : await env.KONTO.getWithMetadata('s:' + await sha(t));
   const u = name && JSON.parse(await env.KONTO.get('u:' + name) || 'null');
   // Der Speicher (KV) zeigt Änderungen bis zu einer Minute verzögert – kurz nach dem Freischalten zählt der Vermerk an der neuen Sitzung
-  return u ? { name, abo: !!u.abo || Date.now() - (metadata?.abo || 0) < 300000, probe: !!u.probe, admin: u.admin === true, statistik: metadata?.statistik === 1 } : null;
+  return u ? { name, abo: !!u.abo || Date.now() - (metadata?.abo || 0) < 300000, probe: !!u.probe, admin: u.admin === true, statistik: metadata?.statistik || 0 } : null;
 }
 // Gratis-Blatt als verbraucht merken
 export async function probeWeg(env, name) {
@@ -62,7 +62,7 @@ export async function probeWeg(env, name) {
   if (u && !u.probe) { u.probe = Date.now(); await putKonto(env, name, u); return true; }
 }
 // zaehl({ … }): Zähler für die Statistik (neue Konten, Freischaltungen)
-export async function konto(req, env, path, json, fail, zaehl) {
+export async function konto(req, env, path, json, fail, zaehl, st) {
     const KV = env.KONTO;
     const body = async () => { try { return await req.json(); } catch { return {}; } };
     const session = async () => {
@@ -114,14 +114,37 @@ export async function konto(req, env, path, json, fail, zaehl) {
         if (!pay) return fail('Die Anmeldung hat nicht geklappt. Bitte nochmal versuchen.', 401);
         const name = prov + ':' + pay.sub;
         const da = JSON.parse(await KV.get('u:' + name) || 'null');
-        // Eigene Anmeldung der Statistik-Seite: nur die Betreiberin, gilt 30 Tage, legt nie ein Konto an
-        if (statistik) return da?.admin === true ? json({ anzeige: da.anzeige, token: await newSession(name, { statistik: 1 }, 30 * 86400) }) : fail('Dieses Google-Konto darf die Statistik nicht sehen. Nimm das Konto, mit dem du dich auch bei Schriftly anmeldest.', 403);
+        // Passwort der Statistik-Seite festlegen: Hier weist sich die Betreiberin nur aus (15 Minuten gültig). Legt nie ein Konto an.
+        if (statistik) return da?.admin === true ? json({ mail: env.STATISTIK_MAIL, nachweis: await newSession(name, { nachweis: Date.now() }, 900) }) : fail('Dieses Google-Konto darf die Statistik nicht sehen. Nimm das Konto, mit dem du dich auch bei Schriftly anmeldest.', 403);
         const u = da || { via: prov, created: Date.now() };
         u.email = pay.email || u.email || '';
         u.anzeige = String(pay.given_name || pay.name || vorname || u.anzeige || u.email || (prov === 'google' ? 'Google-Konto' : 'Apple-Konto')).slice(0, 60);
         await putKonto(env, name, u);
         if (!da) zaehl({ 'konto:neu': 1 });
         return json({ name, anzeige: u.anzeige, token: await newSession(name) });
+      }
+      // ---- Eigene Anmeldung der Statistik-Seite: E-Mail + Passwort (getrennt von allen Konten) ----
+      if (path === '/statistik' && req.method === 'GET') return json({ gesetzt: !!await st.zugang() });
+      if (path === '/statistik' && req.method === 'POST') {
+        const { mail, passwort } = await body(), ip = req.headers.get('CF-Connecting-IP') || '?', falsch = 'E-Mail oder Passwort stimmt nicht.';
+        if (typeof mail !== 'string' || typeof passwort !== 'string' || passwort.length > 200) return fail(falsch, 401);
+        const { gesperrt, zugang: z } = await st.zugangVersuch({ ip });
+        if (gesperrt) return fail('Zu viele falsche Versuche. Morgen geht es wieder, oder du legst ein neues Passwort fest.', 429);
+        if (!z) return fail('Es ist noch kein Passwort festgelegt.', 409);
+        const passt = same(await pbkdf2(passwort, z.salt), z.hash); // immer rechnen, damit die Dauer nichts über die E-Mail verrät
+        if (!passt || mail.trim().toLowerCase() !== env.STATISTIK_MAIL) return fail(falsch, 401);
+        await st.zugangVersuch({ ip, richtig: true });
+        return json({ token: await newSession(z.name, { statistik: Math.max(Date.now(), z.seit) }, 30 * 86400) });
+      }
+      if (path === '/statistik' && req.method === 'PUT') {
+        const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''), s = 's:' + await sha(t), { value: wer, metadata } = await KV.getWithMetadata(s), wer2 = await nutzer(req, env);
+        if (!wer || !wer2?.admin || !(Date.now() - metadata?.nachweis < 900000)) return fail('Bitte weise dich noch einmal mit Google aus.', 401);
+        const { passwort } = await body();
+        if (typeof passwort !== 'string' || passwort.length < 10 || passwort.length > 200) return fail('Das Passwort braucht mindestens 10 Zeichen.');
+        const salt = b64(rand(16));
+        const seit = await st.zugangSetzen({ name: wer, salt, hash: await pbkdf2(passwort, salt) }); // ältere Anmeldungen der Statistik-Seite gelten damit nicht mehr
+        await KV.delete(s);
+        return json({ token: await newSession(wer, { statistik: Math.max(Date.now(), seit) }, 30 * 86400) });
       }
       const name = await session();
       if (!name) return fail('Bitte melde dich an.', 401);

@@ -91,7 +91,7 @@ details>summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:14.5px
 details>summary::-webkit-details-marker{display:none}
 .hinweis{border-radius:12px;padding:11px 14px;background:light-dark(#fff6df,#3a2e0c);font-size:15px;margin-bottom:16px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;justify-content:space-between}
 .laden{opacity:.5;transition:opacity .2s}
-.sperre{max-width:480px;margin:12vh auto 0;text-align:center}.sperre .btn{margin-top:16px}#sG{display:flex;justify-content:center;min-height:44px;margin-top:20px;color-scheme:light}#sE{color:var(--schlecht);font-weight:600;margin:14px 0 0}@media(max-width:560px){.brand small{display:none}header .btn{padding:0 12px}}
+.sperre{max-width:480px;margin:12vh auto 0;text-align:center}.sperre .btn{margin-top:16px}#sG{display:flex;justify-content:center;min-height:44px;margin-top:20px;color-scheme:light}.sperre form{border:0;padding:0;margin-top:18px;text-align:left}.sperre .haken{display:flex;align-items:center;gap:10px;font-weight:500;min-height:36px}.haken input{width:20px;height:20px;accent-color:var(--acc)}.sperre form .btn{margin-top:4px}.sperre .link{text-align:center;margin-top:8px}#sE{color:var(--schlecht);font-weight:600;margin:14px 0 0}@media(max-width:560px){.brand small{display:none}header .btn{padding:0 12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -102,7 +102,14 @@ details>summary::-webkit-details-marker{display:none}
   <a class="btn" href="./">Zur Seite</a>
 </div></header>
 <main class="wrap">
-  <div class="karte sperre" id="sperre" hidden><h1 id="sT">Einen Moment …</h1><p class="leise" id="sP"></p><div id="sG" hidden></div><p id="sE" role="alert" hidden></p><button type="button" class="btn blau" id="sB" hidden>Nochmal versuchen</button></div>
+  <div class="karte sperre" id="sperre" hidden><h1 id="sT">Einen Moment …</h1><p class="leise" id="sP"></p><div id="sG" hidden></div>
+    <form id="sF" hidden>
+      <label>E-Mail<input id="sMail" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label><span id="sPwT">Passwort</span><input id="sPw" type="password" autocomplete="current-password" required></label>
+      <label class="haken"><input id="sAuge" type="checkbox"> Passwort anzeigen</label>
+      <button class="btn blau" id="sOk">Anmelden</button>
+    </form>
+    <p id="sE" role="alert" hidden></p><button type="button" class="btn blau" id="sB" hidden>Nochmal versuchen</button><button type="button" class="link" id="sL" hidden></button></div>
   <div id="alles" hidden>
     <div class="hinweis" id="bspInfo" hidden><span><b>Beispiel mit erfundenen Zahlen.</b> So sieht die Seite aus, wenn schon viel los ist.</span><button type="button" class="btn" id="bspZu">Zurück zu deinen Zahlen</button></div>
     <div class="kopf"><div><h1>Deine Statistik</h1><p class="leise" id="stand"></p></div><button type="button" class="btn" id="neu">Aktualisieren</button></div>
@@ -168,27 +175,48 @@ async function hole(pfad = '/statistik', o = {}) {
   if (!r.ok) throw Object.assign(new Error(d.fehler || 'Das hat nicht geklappt.'), { status: r.status });
   return d;
 }
-function sperre(t, p, nochmal) { $('alles').hidden = $('raus').hidden = $('sG').hidden = $('sE').hidden = true; $('sperre').hidden = false; $('sT').textContent = t; $('sP').textContent = p; $('sB').hidden = !nochmal; $('sB').onclick = nochmal || null; }
-const meldung = t => { $('sE').textContent = t; $('sE').hidden = !t; };
-async function anmelden(t = 'Statistik', p = 'Nur für die Betreiberin von Schriftly. Melde dich mit deinem Google-Konto an.') {
+function sperre(t, p, nochmal) { $('alles').hidden = $('raus').hidden = $('sG').hidden = $('sF').hidden = $('sE').hidden = $('sL').hidden = true; $('sperre').hidden = false; $('sT').textContent = t; $('sP').textContent = p; $('sB').hidden = !nochmal; $('sB').onclick = nochmal || null; }
+const meldung = t => { $('sE').textContent = t; $('sE').hidden = !t; }, KEIN_NETZ = 'Das hat nicht geklappt. Bitte prüfe dein Internet.';
+const frage = async (pfad, art, inhalt, t) => {
+  const r = await fetch(KONTO + pfad, { method: art, headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: 'Bearer ' + t } : {}) }, body: JSON.stringify(inhalt) }), d = await r.json();
+  if (!r.ok) throw Object.assign(new Error(d.fehler || KEIN_NETZ), { status: r.status }); return d;
+};
+// Formular mit E-Mail und Passwort: zum Anmelden, oder (mit neu = E-Mail) um ein Passwort festzulegen
+function formular(neu, fertig) {
+  $('sF').hidden = false; $('sMail').readOnly = !!neu; $('sMail').value = neu || ''; $('sPw').value = ''; $('sAuge').checked = false; $('sPw').type = 'password';
+  $('sPw').autocomplete = neu ? 'new-password' : 'current-password'; $('sPw').minLength = neu ? 10 : 0; $('sPwT').textContent = neu ? 'Neues Passwort, mindestens 10 Zeichen' : 'Passwort'; $('sOk').textContent = neu ? 'Passwort speichern' : 'Anmelden';
+  $('sF').onsubmit = async e => {
+    e.preventDefault(); meldung(''); $('sOk').disabled = true;
+    try { merken((await fertig($('sMail').value, $('sPw').value)).token); $('sPw').value = ''; laden(); } catch (x) { meldung(x.status ? x.message : KEIN_NETZ); } finally { $('sOk').disabled = false; }
+  };
+}
+$('sAuge').onchange = () => { $('sPw').type = $('sAuge').checked ? 'text' : 'password'; };
+const link = (t, f) => { $('sL').textContent = t; $('sL').hidden = !t; $('sL').onclick = f; };
+async function anmelden(t = 'Statistik', p = 'Nur für die Betreiberin von Schriftly.') {
   merken(''); D = echt = null; sperre(t, p);
+  try { if (!(await (await fetch(KONTO + '/statistik')).json()).gesetzt) return ausweisen(); } catch { return sperre(t, KEIN_NETZ, () => anmelden()); }
+  formular('', (mail, passwort) => frage('/statistik', 'POST', { mail, passwort })); link('Passwort vergessen?', () => ausweisen(true));
+}
+// Passwort festlegen (beim ersten Mal oder wenn es vergessen wurde): Vorher zeigt ein Google-Konto, dass es wirklich die Betreiberin ist
+async function ausweisen(zurueck) {
+  sperre('Passwort festlegen', 'Zeig einmal, dass du es bist: mit dem Google-Konto, mit dem du dich bei Schriftly anmeldest. Danach legst du dein Passwort fest.');
+  link(zurueck ? 'Zurück' : '', () => anmelden());
   try {
     const cfg = await (await fetch(KONTO + '/config')).json();
     if (!window.google?.accounts) await new Promise((ok, nein) => document.head.append(h('script', { src: 'https://accounts.google.com/gsi/client?hl=de', onload: ok, onerror: nein })));
-    google.accounts.id.initialize({ client_id: cfg.google, callback: googleFertig, ux_mode: 'popup' });
+    google.accounts.id.initialize({ client_id: cfg.google, ux_mode: 'popup', callback: async g => {
+      meldung('');
+      try {
+        const d = await frage('/google', 'POST', { token: g.credential, statistik: true });
+        sperre('Passwort festlegen', 'Denk dir ein neues Passwort nur für diese Seite aus. Nimm nicht das Passwort von deinem Gmail.');
+        formular(d.mail, (_, passwort) => frage('/statistik', 'PUT', { passwort }, d.nachweis));
+      } catch (x) { meldung(x.status ? x.message : KEIN_NETZ); }
+    } });
     $('sG').replaceChildren(); $('sG').hidden = false;
-    google.accounts.id.renderButton($('sG'), { theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: 'de', width: 280 });
-  } catch { sperre(t, 'Die Google-Anmeldung lädt gerade nicht. Bitte prüfe dein Internet.', () => anmelden()); }
+    google.accounts.id.renderButton($('sG'), { theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', locale: 'de', width: 280 });
+  } catch { sperre('Passwort festlegen', 'Die Google-Anmeldung lädt gerade nicht. Bitte prüfe dein Internet.', () => ausweisen(zurueck)); }
 }
-async function googleFertig(g) {
-  meldung('');
-  try {
-    const r = await fetch(KONTO + '/google', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: g.credential, statistik: true }) }), d = await r.json();
-    if (!r.ok) return meldung(d.fehler || 'Das hat nicht geklappt. Bitte nochmal versuchen.');
-    merken(d.token); laden();
-  } catch { meldung('Das hat nicht geklappt. Bitte prüfe dein Internet.'); }
-}
-$('raus').onclick = () => { fetch(KONTO + '/abmelden', { method: 'POST', headers: { Authorization: 'Bearer ' + token() } }).catch(() => { }); window.google?.accounts?.id.disableAutoSelect(); anmelden('Du bist abgemeldet', 'Zum Ansehen der Statistik melde dich wieder mit deinem Google-Konto an.'); };
+$('raus').onclick = () => { fetch(KONTO + '/abmelden', { method: 'POST', headers: { Authorization: 'Bearer ' + token() } }).catch(() => { }); anmelden('Du bist abgemeldet', 'Zum Ansehen der Statistik melde dich wieder an.'); };
 async function laden() {
   if (!token()) return anmelden();
   if (!D) sperre('Einen Moment …', 'Die Zahlen werden geladen.');

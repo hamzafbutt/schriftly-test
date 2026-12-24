@@ -73,6 +73,18 @@ export class Statistik extends DurableObject {
   }
   zaehl(o) { this.plus(o); }
 
+  // Zugang zur Statistik-Seite: eine E-Mail (STATISTIK_MAIL) mit eigenem Passwort. Gespeichert wird nur ein Prüfwert des Passworts.
+  zugang() { return this.wert('zugang'); }
+  zugangSetzen(z) { const seit = Date.now(); this.setze('zugang', { ...z, seit }); this.sql.exec("DELETE FROM heute WHERE k LIKE 'pw:%'"); return seit; }
+  // Vor jedem Anmeldeversuch: höchstens 10 falsche am Tag je Internetanschluss und 200 insgesamt. War er richtig, zählt er nicht.
+  async zugangVersuch({ ip, richtig }) {
+    const k = 'pw:' + await this.pruefwert(ip);
+    if (richtig) { this.heute(k, -1); this.heute('pw:alle', -1); return; }
+    if (this.heute(k) >= 10 || this.heute('pw:alle') >= 200) return { gesperrt: true };
+    this.heute(k, 1); this.heute('pw:alle', 1);
+    return { zugang: this.zugang() };
+  }
+
   // Geld: Zahlungen (später automatisch von Stripe) und von Hand eingetragene Einnahmen/Ausgaben
   geldNeu({ tag, art, was, cent, gebuehr = 0, monatlich, id }) { this.sql.exec('INSERT INTO geld (id, tag, art, was, cent, gebuehr, monatlich) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING', id || crypto.randomUUID(), tag, art, was, cent, gebuehr, monatlich ? 1 : 0); }
   geldWeg(id) {

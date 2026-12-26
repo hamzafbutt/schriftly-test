@@ -778,7 +778,10 @@ function showTab(id, noScroll) {
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === id);
   const panel = id === 'text' && S.mode === 'blatt' ? 'blatt' : id;
   for (const t of ['text', 'blatt', 'font', 'paper', 'fine']) $('tab-' + t).hidden = t !== panel;
+  $('gen').classList.toggle('wahl', panel === 'font' || panel === 'paper');
   if (noScroll) return;
+  // Handy: Reiter nach oben holen, damit unter der Vorschau auch die Auswahl zu sehen ist
+  if (narrow() && S.mode === 'text' && panel !== 'text') return scrollBy(0, $('tabs').getBoundingClientRect().top - 66);
   const top = $('tab-' + panel).getBoundingClientRect().top;
   if (top < 110) scrollBy(0, top - 130);
 }
@@ -1342,15 +1345,15 @@ function limitUpd() {
   if (!$('limitZ') || limitFrei) return; // während des Speicherns nichts umschalten
   const an = limitText(), zu = limitZu(), s = an && konto ? limitStand() : null, d = s && new Date(s.bis);
   const wann = zu && s ? `${d.toDateString() === new Date().toDateString() ? 'heute' : 'morgen'} um ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : '';
-  $('modeT').textContent = limitGilt() ? `Tippen · ${LIMIT_N}× am Tag gratis` : 'Tippen oder einfügen';
+  $('modeT').textContent = limitGilt() ? `${LIMIT_N}× gratis, danach 24 Stunden Pause` : 'Tippen oder einfügen';
   $('exportVeil').classList.toggle('voll', zu); $('xLimit').hidden = !an || zu; $('xVoll').hidden = !zu; $('limitZ').hidden = !an; $('limitZ').classList.toggle('leer', !!wann);
   if (!an) return;
   $('xGoogle').hidden = !(zu && s?.fremd);
-  $('limitZ').innerHTML = !konto ? `<b>${LIMIT_N}× am Tag gratis speichern</b> mit kostenlosem Konto` : zu ? `<b>Gratis-Speichern verbraucht.</b> Weiter geht es ${wann}.` : `<b>Noch ${s.rest}× gratis speichern</b>, danach 24 Stunden Pause`;
+  $('limitZ').innerHTML = !konto ? `<b>${LIMIT_N}× gratis speichern</b> mit kostenlosem Konto, danach 24 Stunden Pause` : zu ? `<b>Gratis-Speichern verbraucht.</b> Weiter geht es ${wann}.` : `<b>Noch ${s.rest}× gratis speichern</b>, danach 24 Stunden Pause`;
   $('xLogin').hidden = $('xLogin2').hidden = !!konto; $('xAbo').hidden = $('xVollA').hidden = !konto;
   $('xVollT').textContent = konto ? 'Gratis-Speichern verbraucht' : 'Zum Speichern anmelden';
-  $('xVollP').textContent = konto ? s.fremd ? `In diesem WLAN oder auf diesem Gerät wurde schon ${LIMIT_N}-mal gratis gespeichert. Mit Google hast du immer deine eigenen ${LIMIT_N}. Ohne Google geht es ${wann} weiter.` : `Du hast ${LIMIT_N}-mal gespeichert. Gratis geht es ${wann} weiter.` : `Das Konto ist kostenlos. Damit speicherst du ${LIMIT_N}-mal am Tag gratis.`;
-  if (s && !zu) $('xLimit').textContent = `Noch ${s.rest}× gratis, jedes Speichern zählt. In der Datei steht kein „Schriftly“ auf dem Blatt.`;
+  $('xVollP').textContent = konto ? s.fremd ? `In diesem WLAN oder auf diesem Gerät wurde schon ${LIMIT_N}-mal gratis gespeichert. Mit Google hast du immer deine eigenen ${LIMIT_N}. Ohne Google geht es ${wann} weiter.` : `Du hast ${LIMIT_N}-mal gespeichert. Gratis geht es ${wann} weiter.` : `Das Konto ist kostenlos. Damit speicherst du ${LIMIT_N}-mal gratis, danach ist 24 Stunden Pause.`;
+  if (s && !zu) $('xLimit').textContent = `Noch ${s.rest}× gratis speichern, danach 24 Stunden Pause. Jedes Speichern zählt. In der Datei steht kein „Schriftly“ auf dem Blatt.`;
 }
 // „Schriftly“ schräg über die Vorschau
 function wasserzeichen(cv) {
@@ -1395,8 +1398,10 @@ function report(r, kind) {
   if (r.retry) $('retry').onclick = async () => { report(await r.retry() || { ok: false, code: 'declined' }, kind); };
 }
 let busy = false;
+// Steht auf dem Blatt noch gar nichts? Dann nicht speichern, es würde sonst vom Gratis-Speichern abgehen
+const blattLeer = () => S.mode === 'text' && !!F && !layout(S).some(seite => seite.some(z => z.length));
 async function run(btn, job) {
-  if (busy || S.mode === 'blatt' && !darfBlatt()) return;
+  if (busy || S.mode === 'blatt' && !darfBlatt() || blattLeer()) return;
   busy = true; btn.disabled = true;
   if (limitLaeuft) await Promise.race([limitLaeuft, new Promise(r => setTimeout(r, 2500))]);
   if (limitZu()) { busy = false; btn.disabled = false; return limitUpd(); }
@@ -2720,7 +2725,7 @@ function kontoView(view, msg = '') {
     B.innerHTML = `<p>${msg ? 'Tippe auf den Google-Knopf. Danach kannst du gleich speichern.' : 'Mit einem Konto speicherst du deine Lernzettel und hast deine eigene Handschrift auf allen Geräten.'}</p><div id="kSocial"></div>${nameIn}<label for="kPw">Passwort</label><input id="kPw" type="password" autocomplete="current-password">${err}<button class="primary" id="kGo" type="button">Anmelden</button><div class="klinks"><button type="button" data-v="register">Neues Konto anlegen</button><button type="button" data-v="reset">Passwort vergessen?</button></div>`;
   } else if (view === 'register') {
     T('Konto anlegen');
-    B.innerHTML = `<div id="kSocial"></div><p>Mit Benutzername und Passwort – keine E-Mail nötig. Im selben WLAN teilen sich solche Konten die 2 Gratis-Speicherungen am Tag. Mit Google hast du immer deine eigenen.</p>${nameIn}<label for="kPw">Passwort (mindestens 8 Zeichen)</label><input id="kPw" type="password" autocomplete="new-password"><label for="kPw2">Passwort wiederholen</label><input id="kPw2" type="password" autocomplete="new-password">${err}<button class="primary" id="kGo" type="button">Konto anlegen</button><div class="klinks"><button type="button" data-v="login">Ich habe schon ein Konto</button></div>`;
+    B.innerHTML = `<div id="kSocial"></div><p>Mit Benutzername und Passwort – keine E-Mail nötig. Damit speicherst du 2-mal gratis, danach ist 24 Stunden Pause. Im selben WLAN und auf demselben Gerät teilen sich solche Konten die 2-mal. Mit Google hast du immer deine eigenen 2.</p>${nameIn}<label for="kPw">Passwort (mindestens 8 Zeichen)</label><input id="kPw" type="password" autocomplete="new-password"><label for="kPw2">Passwort wiederholen</label><input id="kPw2" type="password" autocomplete="new-password">${err}<button class="primary" id="kGo" type="button">Konto anlegen</button><div class="klinks"><button type="button" data-v="login">Ich habe schon ein Konto</button></div>`;
   } else if (view === 'reset') {
     T('Passwort vergessen');
     B.innerHTML = `<p>Gib deinen Benutzernamen und den <b>Notfall-Code</b> ein, den du beim Anlegen des Kontos bekommen hast. Dann kannst du ein neues Passwort wählen.</p>${nameIn}<label for="kCode">Notfall-Code</label><input id="kCode" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"><label for="kPw">Neues Passwort (mindestens 8 Zeichen)</label><input id="kPw" type="password" autocomplete="new-password">${err}<button class="primary" id="kGo" type="button">Neues Passwort speichern</button><div class="klinks"><button type="button" data-v="login">Zurück zum Anmelden</button></div>`;
@@ -2737,7 +2742,7 @@ function kontoView(view, msg = '') {
     return;
   } else {
     T('Dein Konto');
-    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓ · auf bis zu 5 Geräten' : 'Kein Abo · 2× am Tag gratis speichern'}</small></div><p id="kMsg"></p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button>${hatAbo() ? '' : `<button class="gbtn" id="kCodeB" type="button">Code einlösen</button><div id="kCodeF" hidden><label for="kCodeIn">Dein Code</label><input id="kCodeIn" placeholder="Code eingeben" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"><p class="kerr" id="kCodeE" role="alert"></p><button class="primary" id="kCodeG" type="button">Freischalten</button></div>`}${konto.admin ? '<a class="gbtn" href="statistik.html">Statistik ansehen</a>' : ''}<button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}<div class="klinks">${konto.via ? '' : '<button type="button" data-v="passwort">Passwort ändern</button>'}<button type="button" id="kAlle">Andere Geräte abmelden</button></div>`;
+    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓ · auf bis zu 5 Geräten' : 'Kein Abo · 2× gratis speichern, danach 24 Stunden Pause'}</small></div><p id="kMsg"></p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button>${hatAbo() ? '' : `<button class="gbtn" id="kCodeB" type="button">Code einlösen</button><div id="kCodeF" hidden><label for="kCodeIn">Dein Code</label><input id="kCodeIn" placeholder="Code eingeben" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"><p class="kerr" id="kCodeE" role="alert"></p><button class="primary" id="kCodeG" type="button">Freischalten</button></div>`}${konto.admin ? '<a class="gbtn" href="statistik.html">Statistik ansehen</a>' : ''}<button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}<div class="klinks">${konto.via ? '' : '<button type="button" data-v="passwort">Passwort ändern</button>'}<button type="button" id="kAlle">Andere Geräte abmelden</button></div>`;
     $('kMsg').textContent = msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.';
     B.querySelector('.kme b').textContent = konto.anzeige || konto.name;
     if (konto.via) B.querySelector('.kme small').textContent = 'Angemeldet mit ' + (konto.via === 'google' ? 'Google' : 'Apple') + ' als';
@@ -3141,13 +3146,38 @@ function bspStart() {
   });
 }
 
+// ---------- Fenster (Speichern, Konto, App, eigene Handschrift) ----------
+// Solange eins offen ist, ist die Seite dahinter gesperrt (inert): kein Scrollen, kein Antippen, kein Hinspringen mit Tab. Danach geht es dort weiter, wo man war.
+const fensterHinten = () => document.querySelectorAll('#nav,#site,.legal,footer');
+let fensterAuf = null, fensterVor = null, letzterKlick = null;
+addEventListener('click', e => { letzterKlick = e.target.closest?.('button,a,summary'); }, true); // Safari gibt angetippten Knöpfen keinen Fokus
+function fensterUpd() {
+  const auf = document.querySelector('.veil.open'), root = document.documentElement;
+  if (auf === fensterAuf) return;
+  if (!fensterAuf) {
+    fensterVor = document.activeElement === document.body ? letzterKlick : document.activeElement;
+    root.style.paddingRight = innerWidth - root.clientWidth + 'px'; // Platz der Scroll-Leiste, sonst springt die Seite
+  }
+  fensterAuf = auf;
+  root.classList.toggle('fenster', !!auf);
+  for (const el of fensterHinten()) el.inert = !!auf;
+  if (auf) { if (!auf.contains(document.activeElement)) auf.querySelector('.sheet').focus({ preventScroll: true }); return; }
+  root.style.paddingRight = '';
+  const vor = fensterVor?.isConnected ? fensterVor : fensterVor?.id && $(fensterVor.id); // der Knopf kann inzwischen neu gezeichnet sein
+  vor?.focus?.({ preventScroll: true }); fensterVor = null;
+}
+function fensterBind() {
+  const mo = new MutationObserver(fensterUpd);
+  for (const v of document.querySelectorAll('.veil')) { v.querySelector('.sheet').tabIndex = -1; mo.observe(v, { attributes: true, attributeFilter: ['class'] }); }
+}
+
 // ---------- Start ----------
 async function start() {
   bind();
   recBind();
   wsBind();
   kontoBind();
-  sterneBind(); teilenBind();
+  sterneBind(); teilenBind(); fensterBind();
   $('bspNochmal').onclick = bspStart;
   einladungLesen(); setMode(S.mode);
   $('exportFromFine').onclick = () => $('openExport').click();
@@ -3161,6 +3191,7 @@ async function start() {
     const g = S.mode === 'blatt' ? wsGelb().length : 0; // Stellen, bei denen die KI unsicher war, vor dem Speichern noch einmal anbieten
     $('xGelb').hidden = !g; $('xGelb').textContent = g === 1 ? 'Eine gelbe Stelle noch prüfen' : `${g} gelbe Stellen noch prüfen`;
     if (limitFrei && !busy) limitZurueck();
+    const nix = blattLeer(); $('exportVeil').classList.toggle('nix', nix); $('xLeer').hidden = !nix;
     limitHolen(); limitUpd(); $('exportVeil').classList.add('open');
   };
   const xLos = view => { exportZu(); limitNachLogin = true; kontoOpen(view); };
@@ -3170,6 +3201,7 @@ async function start() {
     exportZu(); limitNachLogin = true; kontoOpen('login', 'google');
   };
   $('xAbo').onclick = () => { exportZu(); limitNachLogin = false; kontoOpen('me'); $('kCodeB')?.click(); };
+  $('xLeerB').onclick = () => { exportZu(); fensterUpd(); showTab('text', true); $('txt').focus(); };
   $('xGelb').onclick = () => { exportZu(); wsGelbNext(); };
   $('closeExport').onclick = exportZu;
   $('exportVeil').onclick = e => { if (e.target === $('exportVeil')) exportZu(); };

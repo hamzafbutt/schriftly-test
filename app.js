@@ -775,15 +775,24 @@ function inkList() {
   $('inkPick').onchange = () => inkList();
 }
 function showTab(id, noScroll) {
-  for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === id);
+  for (const b of $('tabs').children) { const an = b.dataset.tab === id; b.setAttribute('aria-selected', an); b.tabIndex = an ? 0 : -1; }
   const panel = id === 'text' && S.mode === 'blatt' ? 'blatt' : id;
   for (const t of ['text', 'blatt', 'font', 'paper', 'fine']) $('tab-' + t).hidden = t !== panel;
+  if (id === 'text') $('t-text').setAttribute('aria-controls', 'tab-' + panel);
   $('gen').classList.toggle('wahl', panel === 'font' || panel === 'paper');
   if (noScroll) return;
   // Handy: Reiter nach oben holen, damit unter der Vorschau auch die Auswahl zu sehen ist
   if (narrow() && S.mode === 'text' && panel !== 'text') return scrollBy(0, $('tabs').getBoundingClientRect().top - 66);
   const top = $('tab-' + panel).getBoundingClientRect().top;
   if (top < 110) scrollBy(0, top - 130);
+}
+// Nach dem Neuladen wieder denselben Reiter zeigen (nur in diesem Browser-Tab)
+const TAB_KEY = 'schriftlytest.tab';
+function tabWahl(id) { try { sessionStorage.setItem(TAB_KEY, id); } catch { } showTab(id); }
+function tabHolen() {
+  let id = ''; try { id = sessionStorage.getItem(TAB_KEY); } catch { }
+  const b = [...$('tabs').children].find(x => x.dataset.tab === id);
+  if (b && !b.hidden && !$('gen').classList.contains('leer')) showTab(id, true);
 }
 const fmt = { gap: v => `${String(v).replace('.', ',')} mm`, size: v => `${v} %`, mess: v => `${v} %`, nat: v => `${v} %`, space: v => `${v} %`, pen: v => `${Number(v).toFixed(2).replace('.', ',')} mm` };
 // ---------- Eingefügten Text aufräumen ----------
@@ -843,7 +852,12 @@ function bind() {
     $(k).checked = S[k];
     $(k).addEventListener('change', e => { S[k] = e.target.checked; store.set('schriftlytest.v2', S); });
   }
-  for (const b of $('tabs').children) b.onclick = () => showTab(b.dataset.tab);
+  for (const b of $('tabs').children) b.onclick = () => tabWahl(b.dataset.tab);
+  $('tabs').onkeydown = e => { // Pfeiltasten wechseln den Reiter
+    const l = [...$('tabs').children].filter(b => !b.hidden), i = l.indexOf(e.target), n = { ArrowRight: i + 1, ArrowLeft: i - 1 + l.length, Home: 0, End: l.length - 1 }[e.key];
+    if (i < 0 || n === undefined) return;
+    e.preventDefault(); const b = l[n % l.length]; tabWahl(b.dataset.tab); b.focus({ preventScroll: true });
+  };
   for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => showTab(b.dataset.go);
   $('paste').onclick = async () => {
     try { const t = aufraeumen(await navigator.clipboard.readText()); if (t) { textBefore(); $('txt').value = t; S.text = t; pageNo = 0; schedule(); snapNow('text'); } }
@@ -1377,7 +1391,7 @@ function toast(text) {
 }
 function report(r, kind) {
   if (r.ok || r.code === 'limit') { limitFrei = null; limitUpd(); } else if (!r.retry) limitZurueck(); // bei „Teilen“ gilt die Zusage weiter
-  if (r.ok) { toast(r.shared ? 'Geteilt' : 'Gespeichert'); nutzerZaehlen(); sterneFragen(); melden({ art: 'datei', k: (S.mode === 'blatt' ? 'blatt:' : 'text:') + (kind === 'gn' ? 'goodnotes' : kind) }); }
+  if (r.ok) { $('closeExport').textContent = 'Fertig'; toast(r.shared ? 'Geteilt' : 'Gespeichert'); nutzerZaehlen(); sterneFragen(); melden({ art: 'datei', k: (S.mode === 'blatt' ? 'blatt:' : 'text:') + (kind === 'gn' ? 'goodnotes' : kind) }); }
   else if (!['declined', 'cancelled', 'again', 'limit', 'offline'].includes(r.code)) fehlerMelden('Speichern: ' + r.code);
   if (r.ok && r.renamed) return status(`<b>Gespeichert als „${esc(r.name)}“.</b> Claude lässt beim Speichern die Endung .goodnotes nicht zu, deshalb hängt hinten „.zip“ dran. So öffnest du sie in GoodNotes:<ol><li>Dateien-App öffnen, die Datei lange drücken, <b>Umbenennen</b>.</li><li>„.zip“ am Ende löschen, sodass sie auf <b>.goodnotes</b> endet. Siehst du keine Endungen, schalte sie in den Darstellungsoptionen der Dateien-App ein („Alle Endungen einblenden“).</li><li>Datei antippen → GoodNotes öffnet sie.</li></ol>Auf deiner eigenen Webseite entfällt das, dort kommt direkt eine .goodnotes-Datei heraus.`);
   if (r.ok) {
@@ -2512,6 +2526,7 @@ function padDraw() {
 function recLoadChar() {
   const ch = CHARS[rec.i];
   $('cur').textContent = ch === ' ' ? 'Leerzeichen' : ch;
+  $('pad').setAttribute('aria-label', `Schreibfeld für „${ch}“`);
   const done = CHARS.filter(c => own[c]).length;
   $('recStep').textContent = `Zeichen ${rec.i + 1} von ${CHARS.length}`;
   $('recBar').style.width = (done / CHARS.length * 100) + '%';
@@ -2774,8 +2789,9 @@ function kontoView(view, msg = '') {
   const go = async () => {
     const v = id => ($(id)?.value || ''), say = t => { $('kErr').textContent = t; $('kErr').classList.remove('gut'); };
     const name = v('kName').trim(), pw = v('kPw'), aendern = view === 'passwort';
-    if (!(aendern ? v('kAlt') : name) || !pw) return say('Bitte fülle alle Felder aus.');
-    if ($('kPw2') && pw !== v('kPw2')) return say('Die beiden Passwörter sind nicht gleich.');
+    const leer = [...B.querySelectorAll('input')].find(i => !i.value.trim()); // gleich in das Feld springen, das noch fehlt
+    if (leer) { say('Bitte fülle alle Felder aus.'); return leer.focus(); }
+    if ($('kPw2') && pw !== v('kPw2')) { say('Die beiden Passwörter sind nicht gleich.'); return $('kPw2').select(); }
     $('kGo').disabled = true; say('');
     try {
       if (aendern) {
@@ -3179,7 +3195,7 @@ async function start() {
   kontoBind();
   sterneBind(); teilenBind(); fensterBind();
   $('bspNochmal').onclick = bspStart;
-  einladungLesen(); setMode(S.mode);
+  einladungLesen(); setMode(S.mode); tabHolen();
   $('exportFromFine').onclick = () => $('openExport').click();
   $('openExport').onclick = () => {
     $('status').classList.remove('show'); sterneZu();
@@ -3191,6 +3207,7 @@ async function start() {
     const g = S.mode === 'blatt' ? wsGelb().length : 0; // Stellen, bei denen die KI unsicher war, vor dem Speichern noch einmal anbieten
     $('xGelb').hidden = !g; $('xGelb').textContent = g === 1 ? 'Eine gelbe Stelle noch prüfen' : `${g} gelbe Stellen noch prüfen`;
     if (limitFrei && !busy) limitZurueck();
+    $('closeExport').textContent = 'Schließen'; // „Fertig“ erst, wenn wirklich gespeichert ist
     const nix = blattLeer(); $('exportVeil').classList.toggle('nix', nix); $('xLeer').hidden = !nix;
     limitHolen(); limitUpd(); $('exportVeil').classList.add('open');
   };
@@ -3201,7 +3218,7 @@ async function start() {
     exportZu(); limitNachLogin = true; kontoOpen('login', 'google');
   };
   $('xAbo').onclick = () => { exportZu(); limitNachLogin = false; kontoOpen('me'); $('kCodeB')?.click(); };
-  $('xLeerB').onclick = () => { exportZu(); fensterUpd(); showTab('text', true); $('txt').focus(); };
+  $('xLeerB').onclick = () => { exportZu(); fensterUpd(); tabWahl('text'); $('txt').focus(); };
   $('xGelb').onclick = () => { exportZu(); wsGelbNext(); };
   $('closeExport').onclick = exportZu;
   $('exportVeil').onclick = e => { if (e.target === $('exportVeil')) exportZu(); };
@@ -3215,7 +3232,7 @@ async function start() {
   try { F = await (await fetch('fonts.json?v=3')).json(); schriftenAnpassen(); }
   catch { $('count').textContent = 'Schriften fehlen – Seite neu laden'; return; }
   await restored;
-  wsPanel();
+  wsPanel(); tabHolen();
   fontList();
   inkList();
   renderAll();

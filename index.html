@@ -23,9 +23,9 @@
 <meta name="theme-color" content="#fff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
 <script>try{var t=localStorage.getItem("schriftlytest.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#000);--grp:light-dark(#fff,#1c1c1e);--sep:light-dark(#dcd8cf,#38383a);--ink:light-dark(#15171c,#fff);--sec:light-dark(#66635c,#9b9ba2);--acc:light-dark(#2a48c9,#5b7cff);--fl:light-dark(#2a48c9,#4767f0);--desk:light-dark(#dedad1,#2c2c2e);--fill:light-dark(#ebe8e1,#2c2c2e)}
+:root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#000);--grp:light-dark(#fff,#1c1c1e);--sep:light-dark(#dcd8cf,#38383a);--ink:light-dark(#15171c,#fff);--sec:light-dark(#66635c,#9b9ba2);--acc:light-dark(#2a48c9,#7d97ff);--fl:light-dark(#2a48c9,#4767f0);--desk:light-dark(#dedad1,#2c2c2e);--fill:light-dark(#ebe8e1,#2c2c2e)}
 /* Ältere iPads (vor iPadOS 17.5) kennen light-dark() nicht: dort dieselben Farben auf dem alten Weg */
-@supports not (color:light-dark(#000,#fff)){:root{--bg:#f6f4ef;--grp:#fff;--sep:#dcd8cf;--ink:#15171c;--sec:#66635c;--acc:#2a48c9;--fl:#2a48c9;--desk:#dedad1;--fill:#ebe8e1}@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--grp:#1c1c1e;--sep:#38383a;--ink:#fff;--sec:#9b9ba2;--acc:#5b7cff;--fl:#4767f0;--desk:#2c2c2e;--fill:#2c2c2e}}:root[data-theme=dark]{--bg:#000;--grp:#1c1c1e;--sep:#38383a;--ink:#fff;--sec:#9b9ba2;--acc:#5b7cff;--fl:#4767f0;--desk:#2c2c2e;--fill:#2c2c2e}#nav,.toast,.veil{background:var(--grp)}.veil{background:rgba(0,0,0,.5)}.sheet{--bg:inherit}}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#f6f4ef;--grp:#fff;--sep:#dcd8cf;--ink:#15171c;--sec:#66635c;--acc:#2a48c9;--fl:#2a48c9;--desk:#dedad1;--fill:#ebe8e1}@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--grp:#1c1c1e;--sep:#38383a;--ink:#fff;--sec:#9b9ba2;--acc:#7d97ff;--fl:#4767f0;--desk:#2c2c2e;--fill:#2c2c2e}}:root[data-theme=dark]{--bg:#000;--grp:#1c1c1e;--sep:#38383a;--ink:#fff;--sec:#9b9ba2;--acc:#7d97ff;--fl:#4767f0;--desk:#2c2c2e;--fill:#2c2c2e}#nav,.toast,.veil{background:var(--grp)}.veil{background:rgba(0,0,0,.5)}.sheet{--bg:inherit}}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:64px;scroll-behavior:smooth}
@@ -158,6 +158,7 @@ h2.big{font-size:clamp(30px,4vw,44px)}
   </div>
 </header>
 
+<main>
 <div id="site">
 <style>
 #start{background:var(--desk);overflow:hidden}
@@ -246,7 +247,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .oc-ic{flex:none;width:46px;height:46px;border-radius:12px;background:rgba(255,255,255,.2);display:grid;place-items:center}
 .oc-t{flex:1;min-width:0}
 .oc-t b{display:block;font-size:17px;font-weight:700}
-.oc-t small{display:block;font-size:13px;opacity:.9;line-height:1.35;margin-top:2px}
+.oc-t small{display:block;font-size:13px;line-height:1.35;margin-top:2px}
 .oc-go{flex:none;font-size:28px;line-height:1;opacity:.85}
 .fgroup{background:var(--grp);border-radius:14px;box-shadow:inset 0 0 0 1px var(--sep);padding:0 10px}
 .fgroup summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:12px 4px;min-height:24px}
@@ -343,7 +344,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 #count{min-width:0!important}
 
 #sheet{box-shadow:0 1px 2px rgba(0,0,0,.18),0 6px 22px rgba(0,0,0,.1);display:block;background:#fff}
-#sampleNote{font-size:14px;color:var(--sec);text-align:center;margin:0;padding:0 16px 12px}
+#sampleNote{font-size:14px;color:color-mix(in srgb,var(--sec) 60%,var(--ink));text-align:center;margin:0;padding:0 16px 12px}
 .mode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
 .mode button{border:0;background:var(--grp);border-radius:12px;min-height:52px;padding:6px 10px;font-size:16px;font-weight:600;box-shadow:inset 0 0 0 1px var(--sep);line-height:1.2}
 .mode button small{display:block;font-weight:400;font-size:13px;color:var(--sec)}
@@ -371,7 +372,7 @@ details.autobox summary::after{content:'›';font-size:24px;color:var(--sec);tra
 details.autobox[open] summary::after{transform:rotate(90deg)}
 details.autobox summary h4{margin:0}
 details.autobox[open] summary{margin-bottom:8px}
-.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--sep);border-top-color:var(--acc,#5b7cff);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:4px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--sep);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:4px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .wf{position:absolute;border:1.5px dashed rgba(42,72,201,.5);border-radius:4px;cursor:move;touch-action:none}
 .wf.empty{background:rgba(42,72,201,.08)}
@@ -440,6 +441,8 @@ label:has(>input[type=file]:focus-visible){outline:2px solid var(--acc);outline-
   .gen.wahl:not(.blatt) #sampleNote{display:none}
   .gen.wahl:not(.blatt) .tabp{order:1}
   #txt{min-height:240px}
+  .pvbar .nav{height:44px;position:relative}.pvbar.one .zoomgrp .nav{width:44px!important}
+  .pvbar .nav::after{content:"";position:absolute;inset:-2px} /* mehrere Seiten: kein Platz für breitere Knöpfe, aber die Lücken dazwischen zählen mit */
 }
 .xprev{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 16px 4px}
 #xThumb{height:150px;width:auto;border-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.2),0 6px 20px rgba(0,0,0,.12);background:#fff}
@@ -533,23 +536,24 @@ label:has(>input[type=file]:focus-visible){outline:2px solid var(--acc);outline-
     <a class="bwx bwr" href="#bwFrage" title="So wird gezählt" hidden><span class="bwp"></span></a>
     <a id="bw" href="#bwFrage" title="So wird bewertet" hidden><span class="bws" aria-hidden="true"></span><span class="bwt"><b class="bw1"></b> <span class="bw2"></span></span><span class="bwp"></span></a>
   </div>
+  <h2 class="sr">Dein Blatt gestalten</h2>
   <div class="gen" id="gen">
     <div class="panel">
       <div class="tabs" role="tablist" id="tabs">
-        <button type="button" role="tab" data-tab="text" aria-selected="true">Text</button>
-        <button type="button" role="tab" data-tab="font" aria-selected="false">Schrift</button>
-        <button type="button" role="tab" data-tab="paper" aria-selected="false">Papier</button>
+        <button type="button" role="tab" id="t-text" aria-controls="tab-text" data-tab="text" aria-selected="true">Text</button>
+        <button type="button" role="tab" id="t-font" aria-controls="tab-font" data-tab="font" aria-selected="false">Schrift</button>
+        <button type="button" role="tab" id="t-paper" aria-controls="tab-paper" data-tab="paper" aria-selected="false">Papier</button>
         <button type="button" role="tab" data-tab="fine" aria-selected="false" hidden>Feinschliff</button>
       </div>
 
-      <div class="tabp" id="tab-text" role="tabpanel">
+      <div class="tabp" id="tab-text" role="tabpanel" aria-labelledby="t-text">
         <h3><label for="txt">Dein Text</label></h3>
         <div class="fmtbar"><button class="gbtn" id="hBtn" type="button" title="Macht die Zeile, in der du gerade bist, zur Überschrift. Noch einmal tippen: kleinere Überschrift">Überschrift</button><button class="gbtn" id="uBtn" type="button" title="Unterstreicht den markierten Text oder das Wort, in dem du gerade bist"><u>Unterstreichen</u></button><button class="gbtn" id="pBtn" type="button" title="Ab hier beginnt eine neue Seite">Neue Seite</button></div>
         <div class="grp"><textarea id="txt" spellcheck="true" placeholder="Text eintippen oder einfügen, auch aus ChatGPT …"></textarea></div>
         <div class="row2"><button class="gbtn" id="paste" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/></svg>Einfügen</button><button class="gbtn" id="clear" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Leeren</button></div>
       </div>
 
-      <div class="tabp" id="tab-blatt" role="tabpanel" hidden>
+      <div class="tabp" id="tab-blatt" role="tabpanel" aria-labelledby="t-text" hidden>
         <div id="wsStart">
           <h3>So einfach geht’s</h3>
           <ol class="wst">
@@ -591,7 +595,7 @@ label:has(>input[type=file]:focus-visible){outline:2px solid var(--acc);outline-
         </details>
       </div>
 
-      <div class="tabp" id="tab-font" role="tabpanel" hidden>
+      <div class="tabp" id="tab-font" role="tabpanel" aria-labelledby="t-font" hidden>
         <h3>Handschrift</h3>
         <p class="sub" style="margin:0 0 10px">Alle Schriften kannst du in GoodNotes wegradieren.</p>
         <button type="button" class="fc fsel" id="fontBtn" aria-expanded="false" aria-controls="fonts"><b id="fontName">Handschriften werden geladen …</b><em id="fontDesc"></em><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><canvas id="fontPrev" width="480" height="80"></canvas></button>
@@ -613,7 +617,7 @@ label:has(>input[type=file]:focus-visible){outline:2px solid var(--acc);outline-
         </details>
       </div>
 
-      <div class="tabp" id="tab-paper" role="tabpanel" hidden>
+      <div class="tabp" id="tab-paper" role="tabpanel" aria-labelledby="t-paper" hidden>
         <h3>Papier</h3>
         <div class="papers" id="paper"></div>
         <p class="lab">Papierfarbe</p>
@@ -794,20 +798,21 @@ label:has(>input[type=file]:focus-visible){outline:2px solid var(--acc);outline-
     <h3>Bewertungen</h3>
     <p>Nach dem Speichern gibst du 1 bis 5 Sterne. In deinem Konto steht dann, welche Sterne du zuletzt gegeben hast und dass du schon einmal etwas gespeichert hast. So zählt jedes Konto nur einmal. Auf der Seite erscheinen nur die Summen, ohne Namen. Löschst du dein Konto, wird deine Bewertung wieder abgezogen.</p>
     <h3>Speicherung auf deinem Gerät</h3>
-    <p>Damit deine Einstellungen, deine eigene Handschrift und ein hochgeladenes Arbeitsblatt samt Feldern beim nächsten Besuch noch da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage und IndexedDB). Diese Daten verlassen dein Gerät nur, wenn du dich anmeldest oder die KI benutzt (siehe oben). Meldest du dich ab, wird deine eigene Handschrift von diesem Gerät entfernt, sobald sie sicher im Konto ist; dein Text und dein Arbeitsblatt bleiben. Du kannst sie jederzeit löschen, indem du die Websitedaten in deinem Browser entfernst oder in der Handschrift-Aufnahme „Alles löschen“ wählst.</p>
+    <p>Damit deine Einstellungen, deine eigene Handschrift und ein hochgeladenes Arbeitsblatt samt Feldern beim nächsten Besuch noch da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage, sessionStorage und IndexedDB). Diese Daten verlassen dein Gerät nur, wenn du dich anmeldest oder die KI benutzt (siehe oben). Meldest du dich ab, wird deine eigene Handschrift von diesem Gerät entfernt, sobald sie sicher im Konto ist; dein Text und dein Arbeitsblatt bleiben. Du kannst sie jederzeit löschen, indem du die Websitedaten in deinem Browser entfernst oder in der Handschrift-Aufnahme „Alles löschen“ wählst.</p>
     <h3>Hosting und Server-Logfiles</h3>
     <p>Die Seite wird bei GitHub, Inc. (GitHub Pages), 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA, gehostet. Beim Aufruf verarbeitet der Anbieter technisch notwendige Daten wie IP-Adresse, Zeitpunkt und aufgerufene Datei, um die Seite auszuliefern und vor Angriffen zu schützen (Art. 6 Abs. 1 lit. f DSGVO). GitHub speichert dabei die IP-Adresse aus Sicherheitsgründen, auch wenn man dort kein Konto hat. Einzelheiten stehen in der <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">Datenschutzerklärung von GitHub</a>.</p>
     <h3>Deine Rechte</h3>
     <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art. 15–21 DSGVO) sowie das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren.</p>
   </div>
 </section>
+</main>
 
 <style>
 footer{border-top:.5px solid var(--sep);background:var(--grp);font-size:14px;color:var(--sec)}
 footer .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:2px 28px;padding-top:14px;padding-bottom:28px}
 footer .links{display:flex;gap:0 20px;flex-wrap:wrap}
 footer .links a{color:var(--ink);text-decoration:none;padding:12px 0}
-footer p{margin:0;flex-basis:100%;font-size:11px;line-height:1.45;max-width:900px;opacity:.75}
+footer p{margin:0;flex-basis:100%;font-size:12.5px;line-height:1.5;max-width:900px}
 </style>
 <footer>
   <div class="wrap">
@@ -850,7 +855,7 @@ html.fenster{overflow:hidden}.veil,.sheet{overscroll-behavior:contain}.sheet:foc
 </style>
 <div class="veil" id="exportVeil">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="expTitle">
-    <header><b id="expTitle">Speichern</b><button class="txtbtn" id="closeExport" type="button">Fertig</button></header>
+    <header><b id="expTitle">Speichern</b><button class="txtbtn" id="closeExport" type="button">Schließen</button></header>
     <div class="xprev"><canvas id="xThumb" width="10" height="14"></canvas><span id="xInfo"></span><button type="button" class="gbtn gelbb" id="xGelb" hidden></button></div>
     <h2>Wähle, wo du weiterschreibst</h2>
     <p id="xLimit" hidden></p>
@@ -951,7 +956,7 @@ footer .links button{border:0;background:none;padding:12px 0;font:inherit;color:
     <header><b id="recTitle">Eigene Handschrift</b><button class="txtbtn" id="recClose" type="button">Fertig</button></header>
     <div class="recprog"><span id="recStep">Zeichen 1 von 85</span><i><b id="recBar"></b></i></div>
     <p class="recnote">Schreib <span id="cur">a</span> mit Stift oder Finger auf die Linie, so wie du es sonst schreibst.</p>
-    <div class="padw"><canvas id="pad"></canvas></div>
+    <div class="padw"><canvas id="pad" role="img"></canvas></div>
     <div class="recnav">
       <button class="gbtn" id="recPrev" type="button" aria-label="Zurück">‹</button>
       <button class="gbtn" id="recClear" type="button">Nochmal</button>
@@ -972,6 +977,6 @@ footer .links button{border:0;background:none;padding:12px 0;font:inherit;color:
   </div>
 </div>
 
-<script src="app.js?v=75"></script>
+<script src="app.js?v=76"></script>
 </body>
 </html>

@@ -1,0 +1,105 @@
+/* Variante 1: Der Schreibtisch. Ein ruhiger Tisch, das Blatt ist das Größte. Das Federmäppchen ist die einzige Verzierung. */
+@font-face{font-family:"M PLUS Rounded";src:url(schrift/mplus-500.woff2) format("woff2");font-weight:400 600;font-display:swap}
+@font-face{font-family:"M PLUS Rounded";src:url(schrift/mplus-800.woff2) format("woff2");font-weight:700 900;font-display:swap}
+:root{color-scheme:light;--text:"M PLUS Rounded",ui-rounded,"SF Pro Rounded",system-ui,sans-serif;--titel:800 1em/1.1 var(--text);--r:14px;
+--tisch:#2f5a4c;--kante:#24463b;--auf:#fff;--auf2:#d5e3dc;
+--bg:#f3f6f4;--bg2:#fff;--grp:#fff;--fill:#e6ece8;--soft:#fbf0c6;--sep:#cfd8d3;--rand:#7f8e87;--ink:#1d2b26;--sec:#53625b;--acc:#24463b;--fokus:#24463b;--fl:#f4c430;--flt:#1d2b26;--bad:#b3261e;--gut:#cfe6d6;--gelb:#ffd65c;--stern:#c98a00;--leer:#cfd8d3;--filz:#e3e9e5;--naht:#8fa198;--blatt:0 1px 2px rgba(0,0,0,.3),0 10px 24px rgba(8,24,18,.28)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--tisch:#1d3029;--kante:#15241f;--auf2:#b5c7be;--bg:#15241f;--bg2:#22312b;--grp:#2b3c35;--fill:#33463e;--soft:#4a4524;--sep:#42564d;--rand:#7f958a;--ink:#f1f6f3;--sec:#b3c3bb;--acc:#f4c430;--fokus:#f4c430;--bad:#ff9c92;--gut:#2d5b41;--stern:#f4c430;--leer:#4b6057;--filz:#33463e;--naht:#71877c}}
+:root[data-theme=dark]{color-scheme:dark;--tisch:#1d3029;--kante:#15241f;--auf2:#b5c7be;--bg:#15241f;--bg2:#22312b;--grp:#2b3c35;--fill:#33463e;--soft:#4a4524;--sep:#42564d;--rand:#7f958a;--ink:#f1f6f3;--sec:#b3c3bb;--acc:#f4c430;--fokus:#f4c430;--bad:#ff9c92;--gut:#2d5b41;--stern:#f4c430;--leer:#4b6057;--filz:#33463e;--naht:#71877c}
+
+#nav{background:var(--kante);color:var(--auf)}
+#nav .brand,#nav>.kbtn,#nav>.navl,#nav .themeb,.stage :focus-visible{--fokus:#f4c430}
+#mode{display:flex;gap:2px;margin-right:auto;margin-left:14px}
+#nav .brand{margin-right:0}
+#mode button{border:0;background:none;color:var(--auf2);min-height:44px;padding:0 14px;border-radius:var(--r);font-size:16px;--fokus:#f4c430}
+#mode button b{font-weight:500}
+#mode button[aria-pressed=true]{color:var(--auf)}
+#mode button[aria-pressed=true] b{font-weight:800;box-shadow:0 3px 0 #f4c430;padding-bottom:2px}
+
+#generator{background:var(--tisch);color:var(--auf)}
+.gen{display:grid;height:calc(100vh - 60px);height:calc(100svh - 60px - env(safe-area-inset-top,0px));min-height:520px}
+.preview{min-height:0;--fokus:#f4c430}
+.zettel h1{font:800 27px/1.25 var(--text);margin:0}
+.zettel p{margin:10px 0 0;color:var(--auf2);font-size:16px;line-height:1.5}
+#sampleNote{color:var(--auf2)}
+.pvbar{justify-content:center;padding:4px 10px}
+.pvbar .nav{background:transparent;color:var(--auf)}
+#wsHint{color:var(--auf)}
+#wsHint i{background:#dfe5fb}
+
+/* Schublade */
+.panel{background:var(--bg2);color:var(--ink);border-radius:20px;display:flex;flex-direction:column;overflow:hidden;min-height:0;animation:auf .22s cubic-bezier(.2,.8,.3,1)}
+@keyframes auf{from{transform:translateY(28px);opacity:0}}
+.griff{border:0;background:none;flex:none;height:40px;display:grid;place-items:center;width:100%;border-radius:20px 20px 0 0;font-size:14px;color:var(--sec)}
+.griff::before{content:"";width:64px;height:6px;border-radius:3px;background:var(--rand)}
+.griff span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.griff:focus-visible{outline-offset:-4px}
+.inhalt{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 20px 20px}
+#tab-text{height:100%;display:flex;flex-direction:column;min-height:230px}
+#tab-text h3{font-size:18px}
+#tab-text .grp{flex:1;min-height:110px;border-radius:var(--r);box-shadow:inset 0 0 0 1.5px var(--rand);display:flex}
+#tab-text .grp:focus-within{box-shadow:inset 0 0 0 3px var(--acc)}
+#txt{height:100%;padding:14px 16px;font-size:17px;line-height:1.55;overscroll-behavior:contain}
+#txt:focus-visible{outline:none}
+
+/* Federmäppchen: Filz mit Naht, die Werkzeuge schauen oben heraus */
+.maepp{position:relative;display:flex;align-items:stretch;flex-wrap:wrap;align-content:flex-start;gap:0 10px;color:var(--ink);padding:0 16px;height:150px;isolation:isolate}
+.maepp::before{content:"";position:absolute;inset:36px 0 0;background:var(--filz);border-radius:18px;z-index:1;pointer-events:none;box-shadow:0 6px 16px rgba(8,24,18,.3)}
+.maepp::after{content:"";position:absolute;inset:42px 7px 6px;border:2px dashed var(--naht);border-radius:13px;opacity:.55;z-index:1;pointer-events:none}
+.tabs{display:flex;flex:1;height:100px}
+.tabs button{position:relative;flex:1;border:0;background:none;padding:0 2px 8px;display:flex;align-items:flex-end;justify-content:center;font-weight:800;font-size:16px;--fokus:var(--ink)}
+.tabs button:focus-visible{outline-offset:-4px;border-radius:12px}
+.tabs .tl{position:relative;z-index:2;padding:7px 11px;border-radius:12px}
+.wz{position:absolute;left:50%;top:6px;width:30px;height:72px;margin-left:-15px;transition:transform .2s cubic-bezier(.2,.8,.3,1);z-index:0;transform:translateY(6px)}
+.tabs button[aria-expanded=true] .wz{transform:translateY(-14px)}
+.tabs button[aria-expanded=true] .tl{background:var(--fl);color:#1d2b26}
+.tabs button:active .wz{transform:translateY(0)}
+@media(hover:hover) and (pointer:fine){.tabs button[aria-expanded=false]:hover .wz{transform:translateY(-2px)}#nav :is(.kbtn,.navl,.themeb):hover{background:rgba(255,255,255,.12)}}
+.sichern{display:contents}
+#openExport{position:relative;z-index:2;align-self:flex-end;margin-bottom:6px;min-height:46px;padding:0 20px;font-size:17px;font-weight:800;box-shadow:0 0 0 1.5px rgba(29,43,38,.28)}
+#limitZ{position:relative;z-index:2;flex:0 0 100%;height:32px;font-size:13px;line-height:16px;text-align:center;color:var(--ink)}
+.gen.leer :is(.maepp,.griff){display:none}.gen.leer .inhalt{padding-top:24px}
+
+/* Handy und iPad hoch: Blatt oben, Schublade und Mäppchen unten */
+@media(max-width:639px),(max-width:899px) and (min-height:501px){
+  .gen{grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr)}
+  .zettel{grid-row:1}.preview{grid-row:2}.panel{grid-row:3}.maepp{grid-row:4}
+  .gen.blatt .zettel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .zettel{padding:4px 20px 0;text-align:center}.zettel h1{font-size:clamp(17px,4.6vw,24px);line-height:1.3}.zettel p{display:none}
+  .gen.offen .zettel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .panel{height:clamp(270px,46svh,460px);border-radius:20px 20px 0 0;margin-bottom:-40px;padding-bottom:40px}
+  .maepp{height:calc(150px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px)}
+  .maepp::before{border-radius:18px 18px 0 0}.maepp::after{bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+  .gen.offen #sampleNote{display:none}
+  #desk{padding:10px 14px}
+}
+@media(min-width:600px) and (max-width:899px) and (min-height:501px){.maepp{padding-left:calc(50vw - 280px);padding-right:calc(50vw - 280px)}.inhalt{padding-left:max(20px,calc(50vw - 300px));padding-right:max(20px,calc(50vw - 300px))}}
+@media(max-width:599px){
+  #nav{gap:0;padding-left:12px;padding-right:6px}#nav .brand span,#nav .navl,.kbtn span{display:none}#mode{margin-left:4px}#mode button{padding:0 9px;font-size:15px}
+  .fmtbar{gap:6px}.fmtbar .gbtn{font-size:14px;padding:0 5px}
+  .inhalt{padding:0 14px 16px}.tabs .tl{padding:7px 8px;font-size:15px}.maepp{gap:4px;padding-left:10px;padding-right:12px}#openExport{padding:0 14px;font-size:16px}
+}
+/* Computer und iPad quer: Schublade und Mäppchen links, das Blatt bekommt die ganze Höhe */
+@media(min-width:900px),(min-width:640px) and (max-height:500px){
+  .gen{grid-template-columns:min(420px,36vw) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;column-gap:20px;padding:18px 24px 22px}
+  .zettel{grid-area:1/1;padding:4px 4px 0}.panel{grid-area:2/1;margin-top:20px;margin-bottom:-40px;padding-bottom:40px}.maepp{grid-area:3/1}
+  .preview{grid-area:1/2/4/3}
+  .gen:not(.offen) .maepp{align-self:end}
+  #desk{padding:0;margin:0 56px;overflow:auto}.pvbar{position:absolute;right:0;bottom:0;flex-direction:column;padding:0;z-index:2}.zoomgrp{flex-direction:column-reverse}
+  #sampleNote{padding:8px 0 0}
+}
+@media(min-width:900px) and (max-height:760px){.zettel p{display:none}.zettel h1{font-size:21px}.panel{margin-top:12px}#tab-text h3{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+/* Handy quer: Überschrift weg, damit Schublade und Blatt Platz haben */
+@media(min-width:640px) and (max-height:500px){.zettel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.gen{min-height:290px;grid-template-columns:min(420px,46vw) minmax(0,1fr);grid-template-rows:0 minmax(0,1fr) auto;padding:8px max(14px,env(safe-area-inset-right,0px)) 8px max(14px,env(safe-area-inset-left,0px))}.panel{margin-top:0}.griff{display:none}.inhalt{padding-top:14px}.maepp{height:124px}.maepp::before{inset:24px 0 0}.maepp::after{inset:30px 7px 6px}.tabs{height:88px}#limitZ{height:30px;font-size:12px;line-height:15px}#openExport{min-height:44px}#desk{margin:0 48px 0 0}}
+
+/* Tastatur offen: oben ein Ausschnitt vom Blatt, darunter das Textfeld */
+html.tippt #gen{min-height:0;background:var(--tisch);grid-template-rows:minmax(72px,34%) minmax(0,1fr);padding:0}
+html.tippt :is(.maepp,.zettel,.pvbar,#sampleNote,.griff,#tab-text h3,#tab-text>.row2){display:none!important}
+html.tippt .preview{grid-area:1/1}html.tippt .panel{grid-area:2/1;height:auto;margin:0;padding:12px 0 0;animation:none}html.tippt .inhalt{padding-bottom:10px;overflow:hidden}
+html.tippt #tab-text{min-height:0}html.tippt #tab-text .grp{min-height:0}html.tippt #desk{padding:8px 10px}
+@media(min-width:640px) and (max-height:500px){html.tippt #gen{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}html.tippt .panel{grid-area:1/1}html.tippt .preview{grid-area:1/2}html.tippt #desk{margin:0}}
+html.tippt #txtFertig{background:var(--fl);color:var(--flt);font-weight:800}
+
+#fragen{background:var(--bg)}
+#sterneB button{color:var(--stern)}
+footer{background:var(--kante);color:var(--auf2)}

@@ -1,0 +1,117 @@
+/* Variante 2: Das aufgeschlagene Heft. Roter Umschlag, Etikett mit Fach und Name, links getippt, rechts geschrieben. */
+@font-face{font-family:Andika;src:url(schrift/andika-400.woff2) format("woff2");font-weight:400 600;font-display:swap}
+@font-face{font-family:Andika;src:url(schrift/andika-700.woff2) format("woff2");font-weight:700 900;font-display:swap}
+:root{color-scheme:light;--text:Andika,"Trebuchet MS",Verdana,sans-serif;--titel:700 1em/1.15 var(--text);--r:5px;
+--umschlag:#a81f2d;--umschlag2:#8a1622;--seite:#fff;--loesch:#f6cdd1;--linie:#c3d5ea;--randlinie:#e58a92;
+--bg:#fff;--bg2:#fff;--grp:#fff;--fill:#f3e4e5;--soft:#fde8ea;--sep:#e3cfd1;--rand:#a58285;--ink:#1f2a4a;--sec:#5d6480;--acc:#25439c;--fl:#25439c;--flt:#fff;--bad:#a81f2d;--gut:#d5ead9;--gelb:#ffe08a;--stern:#c07a00;--leer:#d9d3d4;--blatt:0 1px 2px rgba(80,20,28,.3),0 5px 14px rgba(80,20,28,.18)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--umschlag:#4a1219;--umschlag2:#320b10;--seite:#262a38;--loesch:#4a3036;--linie:#3b4864;--randlinie:#8a4a52;--bg:#1d202b;--bg2:#262a38;--grp:#2f3445;--fill:#3a4054;--soft:#3a4467;--sep:#474d63;--rand:#8a91aa;--ink:#f0f2fa;--sec:#b4bad0;--acc:#a9bcff;--fl:#a9bcff;--flt:#141a30;--bad:#ff9da6;--gut:#2f5b45;--stern:#ffc24d;--leer:#565c72}}
+:root[data-theme=dark]{color-scheme:dark;--umschlag:#4a1219;--umschlag2:#320b10;--seite:#262a38;--loesch:#4a3036;--linie:#3b4864;--randlinie:#8a4a52;--bg:#1d202b;--bg2:#262a38;--grp:#2f3445;--fill:#3a4054;--soft:#3a4467;--sep:#474d63;--rand:#8a91aa;--ink:#f0f2fa;--sec:#b4bad0;--acc:#a9bcff;--fl:#a9bcff;--flt:#141a30;--bad:#ff9da6;--gut:#2f5b45;--stern:#ffc24d;--leer:#565c72}
+
+#nav{background:var(--umschlag);color:#fff;--fokus:#fff}
+#generator{background:var(--umschlag);color:#fff;padding:4px clamp(16px,3vw,40px) clamp(32px,5vw,64px)}
+
+/* Etikett: weiß mit doppeltem Rand, wie vorne auf dem Heft */
+.etikett{position:relative;width:min(1040px,100%);margin:0 auto 22px;background:var(--seite);color:var(--ink);border-radius:10px;padding:20px 34px 18px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px 40px;align-items:center}
+.etikett::before{content:"";position:absolute;inset:7px;border:2px solid var(--umschlag);border-radius:6px;pointer-events:none}
+.etikett h1{font:700 clamp(22px,2.2vw,28px)/1.2 var(--text);margin:0}
+.etikett p{margin:4px 0 0;font-size:15px;line-height:1.45;color:var(--sec)}
+.zeile{display:flex;align-items:flex-end;gap:12px;border-bottom:2px solid var(--linie);min-height:48px;padding-bottom:0}
+.zeile>span{flex:none;color:var(--sec);font-size:15px;line-height:44px;width:3.2em}
+#mode{display:flex;flex:1;gap:2px 10px;flex-wrap:wrap}
+#mode button{border:0;background:none;padding:0 4px;min-height:44px;font-size:16px;color:var(--sec);white-space:nowrap}
+#mode b{font-weight:400}
+#mode button[aria-pressed=true]{color:var(--ink)}
+#mode button[aria-pressed=true] b{font-weight:700;border-bottom:3px solid var(--umschlag);padding-bottom:1px}
+:root[data-theme=dark] #mode button[aria-pressed=true] b{border-color:var(--randlinie)}
+.kbtn{color:var(--acc);padding:0 4px;text-decoration:underline;text-underline-offset:4px;max-width:100%}
+
+/* Doppelseite */
+.gen{position:relative;max-width:1240px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1.08fr);background:var(--seite);color:var(--ink);border-radius:8px;height:clamp(600px,calc(100vh - 48px),940px);box-shadow:3px 3px 0 -1px var(--seite),4px 4px 0 -1px var(--umschlag2),7px 7px 0 -2px var(--seite),8px 8px 0 -2px var(--umschlag2),0 18px 40px rgba(50,5,12,.35)}
+.seiten,.streifen,.um{display:none}
+.panel{position:relative;display:flex;flex-direction:column;min-height:0}
+.linkeseite{flex:1;min-height:0;overflow:auto;padding:26px 26px 26px 34px;overscroll-behavior:contain}
+.falz{background:linear-gradient(90deg,rgba(40,20,40,0),rgba(40,20,40,.16) 48%,rgba(40,20,40,.24) 50%,rgba(40,20,40,.12) 54%,rgba(40,20,40,0));position:relative;pointer-events:none}
+.falz::before,.falz::after{content:"";position:absolute;left:11px;width:3px;height:46px;border-radius:2px;background:#9aa0ab}
+.falz::before{top:22%}.falz::after{bottom:22%}
+
+/* Register: ragen links aus dem Heft */
+.tabs{position:absolute;right:100%;top:34px;display:grid;gap:8px;width:84px}
+.tabs button{border:0;border-radius:8px 0 0 8px;min-height:60px;padding:0 8px;background:var(--loesch);color:var(--ink);font-size:16px;--fokus:#fff}
+.tabs button[aria-selected=true]{background:var(--seite);font-weight:700;margin-left:-8px}
+
+/* Linierte Schreibseite mit rotem Rand */
+#tab-text{display:flex;flex-direction:column;height:100%;min-height:300px}
+#tab-text h3{font-size:20px}
+#tab-text .grp{flex:1;min-height:0;display:flex;border-top:1px solid var(--linie);border-bottom:1px solid var(--linie);margin:0 -10px}
+#txt{height:100%;font-size:18px;line-height:32px;padding:0 10px 0 38px;background:linear-gradient(90deg,transparent 26px,var(--randlinie) 26px,var(--randlinie) 28px,transparent 28px),repeating-linear-gradient(transparent 0 31px,var(--linie) 31px 32px);background-attachment:scroll,local;overscroll-behavior:contain}
+.grp:focus-within{outline:3px solid var(--acc);outline-offset:2px;border-radius:2px}
+#wsText:focus-visible,#txt:focus-visible{outline:none}
+
+/* Rechte Seite: Blatt auf Löschpapier */
+.preview{background:var(--loesch);border-radius:0 8px 8px 0;overflow:hidden;min-height:0}
+.pvbar{padding:12px 14px 6px}
+.pvbar .nav{background:none}
+.sichern{margin-left:auto}
+#openExport{min-height:46px;padding:0 24px}
+#limitZ{text-align:right;padding:0 16px 4px;color:var(--ink)}
+#limitZ.leer{padding:6px 16px}
+#wsHint{background:var(--seite)}
+#desk>#sheetWrap{margin:0 auto auto}
+.gen.leer .linkeseite{padding-top:40px}
+
+#fragen{background:var(--bg)}
+footer{background:var(--umschlag2);color:#fff;--fokus:#fff}footer a{color:#fff}
+@media(hover:hover) and (pointer:fine){.tabs button[aria-selected=false]:hover{background:var(--seite)}#nav :is(.navl,.themeb):hover{background:rgba(255,255,255,.15)}}
+
+@media(max-width:1420px) and (min-width:700px){.gen{max-width:calc(100% - 68px);margin:0 0 0 auto}.tabs{width:76px;top:26px}#generator{padding-left:18px}}
+@media(min-width:700px) and (max-width:1023px){
+  .gen{max-width:100%;margin:0;height:clamp(560px,calc(100vh - 48px),900px)}#generator{padding:4px 14px 40px}
+  .tabs{position:static;width:auto;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--umschlag);padding-bottom:0;grid-auto-flow:column}
+  .tabs button{border-radius:8px 8px 0 0;min-height:48px}.tabs button[aria-selected=true]{margin:0}
+  .linkeseite{padding:18px 14px 18px 18px}.pvbar{padding:10px 8px 4px;gap:2px}.zoomgrp{gap:0}#openExport{padding:0 16px}.pvbar .nav{width:40px}
+  .gen .fmtbar{flex-wrap:wrap}.etikett{padding:20px 24px;gap:10px 22px}#mode{gap:2px 8px;flex-wrap:nowrap}#mode button{font-size:14.5px;padding:0 1px}.zeile{gap:4px}.zeile>span{width:2.9em}#desk{padding:10px}
+}
+
+/* Handy: eine Seite nach der anderen; beim Tippen läuft oben ein Streifen Handschrift mit */
+@media(max-width:699px){
+  #nav{height:calc(52px + env(safe-area-inset-top,0px))}
+  #generator{padding:4px 10px 32px}
+  .etikett{display:block;padding:15px 18px 13px;margin:0 auto 14px}.etikett::before{inset:5px}
+  .etikett h1{font-size:21px}.etitel p{display:none}#bw{font-size:14px;min-height:36px}
+  .zeile{min-height:46px;gap:4px}.zeile>span{width:2.9em}#mode{flex-wrap:nowrap;gap:4px}#mode button{font-size:15px;padding:0 3px;white-space:normal;line-height:1.15;text-align:left}
+  .gen{display:block;height:auto;border-radius:0 0 8px 8px}
+  .seiten{display:grid;grid-template-columns:1fr 1fr;background:var(--umschlag)}
+  .seiten button{border:0;min-height:50px;font-size:17px;border-radius:8px 8px 0 0;background:var(--loesch);color:var(--ink)}
+  .seiten button[aria-pressed=true]{background:var(--seite);font-weight:700}
+  .gen.rechts .seiten button[aria-pressed=true]{background:var(--loesch)}.gen.rechts .seiten button[aria-pressed=false]{background:var(--seite)}
+  .falz{display:none}
+  .gen:not(.rechts):not(.leer) .preview,.gen.rechts .panel,.gen.rechts .streifen,.gen.leer :is(.seiten,.panel),.gen.blatt .streifen{display:none}
+  .preview{border-radius:0 0 8px 8px;height:calc(100vh - 130px);height:calc(100svh - 130px);min-height:440px}
+  .gen.leer .preview{height:auto;border-radius:8px}
+  .streifen{display:block;position:sticky;top:0;z-index:4;width:100%;height:104px;padding:0;border:0;border-bottom:1px solid var(--sep);background:#fff;box-shadow:0 6px 10px -6px rgba(60,20,30,.35)}
+  .streifen:focus-visible{outline-offset:-4px}
+  .streifen canvas{display:block;width:100%;height:100%}
+  .tabs{position:static;width:auto;grid-template-columns:repeat(3,1fr);grid-auto-flow:column;gap:0;border-bottom:1px solid var(--sep)}
+  .gen.blatt .tabs{grid-template-columns:1fr 1fr}
+  .tabs button{border-radius:0;background:none;min-height:48px;color:var(--sec)}.tabs button[aria-selected=true]{margin:0;color:var(--ink);box-shadow:inset 0 -4px 0 var(--acc);background:none}
+  .linkeseite{overflow:visible;padding:14px 14px 18px}
+  #tab-text{display:block;height:auto}#tab-text h3{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}#tab-text .grp{height:max(256px,34svh);margin:0 -4px}
+  .um{display:flex;margin:0 14px 18px;min-height:52px}
+  .gen.blatt .um{display:none}
+  .fmtbar .gbtn{font-size:14px;padding:0 5px}.fmtbar{gap:6px}
+  .pvbar{padding:8px;gap:4px}.pvbar .nav{width:42px}.zoomgrp{gap:0}#openExport{padding:0 16px}#desk{padding:8px}
+}
+.gen.blaettert{perspective:1400px}
+.gen.blaettert.rechts .preview{transform-origin:0 50%;animation:blatt .34s cubic-bezier(.2,.7,.2,1)}
+.gen.blaettert:not(.rechts) .panel{transform-origin:100% 50%;animation:zurueck .34s cubic-bezier(.2,.7,.2,1)}
+@keyframes blatt{from{transform:rotateY(62deg);opacity:.2}}@keyframes zurueck{from{transform:rotateY(-62deg);opacity:.2}}
+
+/* Tastatur offen: Streifen, Knöpfe, Textfeld, sonst nichts */
+html.tippt #gen{display:flex;flex-direction:column;border-radius:0;box-shadow:none;max-width:none;width:auto}
+html.tippt :is(.seiten,.tabs,.falz,.preview,.um,#tab-text>.row2,#tab-text h3){display:none!important}
+html.tippt .streifen{display:block;flex:none;height:clamp(84px,27%,132px)}
+html.tippt .panel{flex:1}html.tippt .linkeseite{flex:1;overflow:hidden;padding:10px 12px}
+html.tippt #tab-text{display:flex;height:100%;min-height:0}html.tippt #tab-text .grp{height:auto;flex:1}html.tippt #txt{min-height:0}
+html.tippt #txtFertig{background:var(--fl);color:var(--flt);font-weight:700}
+
+@media(max-width:374px){#mode button{font-size:13px;white-space:nowrap}#mode{gap:2px 5px}.zeile>span{width:auto;font-size:13px;margin-right:4px}.etikett{padding-left:18px;padding-right:18px}}

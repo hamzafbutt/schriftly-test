@@ -1,0 +1,24 @@
+{
+  "name": "Schriftly",
+  "short_name": "Schriftly",
+  "description": "Getippter Text wird Handschrift. Dein Blatt liegt auf dem Tisch, das Werkzeug im Federmäppchen: für GoodNotes, als PDF oder als Bild.",
+  "lang": "de",
+  "id": "./",
+  "start_url": "./?von=app",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#24463b",
+  "theme_color": "#24463b",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

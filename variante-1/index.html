@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-6UKgH6wmyyrIXcjfVoDT2/0hC728MwX2vtNeapqG1aY=' https://accounts.google.com/gsi/client https://appleid.cdn-apple.com/appleauth/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com; font-src 'self' data:; connect-src 'self' blob: data: https://schriftly-ki.schriftly.workers.dev https://accounts.google.com/gsi/ https://appleid.apple.com; frame-src https://accounts.google.com/gsi/ https://appleid.apple.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Schriftly – Variante 1: Der Schreibtisch</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Getippter Text wird Handschrift. Dein Blatt liegt auf dem Tisch, das Werkzeug im Federmäppchen: für GoodNotes, als PDF oder als Bild.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2064%2064%22%20width%3D%2236%22%20height%3D%2236%22%20aria-hidden%3D%22true%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2232%22%20fill%3D%22%23f4c430%22/%3E%3Cpath%20d%3D%22M7%2051c3-4%206-5%207-2s-2%205%201%205%204.5-3%209.5-12.5%22%20fill%3D%22none%22%20stroke%3D%22%231d2b26%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3Cg%20transform%3D%22rotate%2842%2036%2028%29%22%3E%3Crect%20x%3D%2228%22%20y%3D%225%22%20width%3D%2216%22%20height%3D%227%22%20rx%3D%222.2%22%20fill%3D%22%231d2b26%22/%3E%3Cpath%20d%3D%22M28%2014.5h16l2.6%209.5L36%2045%2025.4%2024z%22%20fill%3D%22%231d2b26%22/%3E%3Cpath%20d%3D%22M36%2044V30%22%20stroke%3D%22%23f4c430%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22/%3E%3Ccircle%20cx%3D%2236%22%20cy%3D%2227.5%22%20r%3D%223%22%20fill%3D%22%23f4c430%22/%3E%3C/g%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Schriftly">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#24463b" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#15241f" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem("schriftlytest.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preload" href="schrift/mplus-500.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="schrift/mplus-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="basis.css?v=1">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<header id="nav">
+  <a class="brand" href="#" aria-label="Schriftly, Startseite"><svg viewBox="0 0 64 64" width="36" height="36" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><rect width="64" height="64" rx="32" fill="#f4c430"/><path d="M7 51c3-4 6-5 7-2s-2 5 1 5 4.5-3 9.5-12.5" fill="none" stroke="#1d2b26" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><g transform="rotate(42 36 28)"><rect x="28" y="5" width="16" height="7" rx="2.2" fill="#1d2b26"/><path d="M28 14.5h16l2.6 9.5L36 45 25.4 24z" fill="#1d2b26"/><path d="M36 44V30" stroke="#f4c430" stroke-width="2.4" stroke-linecap="round"/><circle cx="36" cy="27.5" r="3" fill="#f4c430"/></g></svg><span>Schriftly</span></a>
+  <div id="mode" role="group" aria-label="Was möchtest du machen?">
+    <button type="button" data-m="text" aria-pressed="true"><b>Text</b><small id="modeT" class="sr"></small></button>
+    <button type="button" data-m="blatt" aria-pressed="false"><b>Arbeitsblatt</b></button>
+  </div>
+  <a class="navl" href="#fragen">Hilfe</a>
+  <button type="button" class="kbtn" id="kontoBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="kontoLabel">Anmelden</span></button>
+  <div class="themew"><button type="button" id="themeBtn" class="themeb" aria-haspopup="true" aria-expanded="false" aria-label="Darstellung: hell oder dunkel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
+      <div id="themeMenu" class="thmenu" hidden>
+        <p>Darstellung</p>
+        <button type="button" data-th="light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Hell</button>
+        <button type="button" data-th="dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Dunkel</button>
+        <button type="button" data-th="auto"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>Wie am Gerät</button>
+      </div></div>
+</header>
+<main>
+<div id="site">
+<section id="generator" aria-label="Schreibtisch">
+  <div class="gen" id="gen">
+    <div class="zettel">
+      <h1 id="zettelT">Tipp deinen Text. Auf dem Blatt steht er in Handschrift.</h1>
+      <p>Speichern kannst du es für GoodNotes zum Wegradieren, als PDF oder als Bild.</p>
+    </div>
+    <div class="preview" aria-label="Vorschau">
+      <div id="desk">
+        <div id="sheetWrap"><canvas id="sheet"></canvas><div id="wsLayer" hidden></div></div>
+        <div id="wsEmpty" hidden><div id="wsAbo" hidden><canvas id="bspC" role="img" aria-label="Beispiel-Arbeitsblatt, das sich in Handschrift ausfüllt"></canvas><button class="linkbtn" id="bspNochmal" type="button">Nochmal ansehen</button><b id="aboT">Eigene Blätter füllst du mit dem Abo aus</b><p id="aboP"></p><button class="primary" id="aboLogin" type="button" hidden>Anmelden</button><div id="aboForm" hidden><label for="aboIn">Hast du einen Code zum Freischalten?</label><input id="aboIn" placeholder="Code eingeben" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"><button class="primary" id="aboGo" type="button">Freischalten</button><p id="aboErr" role="alert"></p></div><p id="aboFrei"><button class="gbtn" id="aboShow" type="button">Ich habe einen Code</button></p></div><div id="wsUp"><span class="upi"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h4"/></svg></span><b>Arbeitsblatt hochladen</b><p>PDF oder Foto, auch schräg fotografiert.<span class="onlypc"> Du kannst die Datei auch hierher ziehen.</span></p><p id="wsInfo2" role="status" hidden></p><label class="primary upl"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/></svg>Datei wählen<input type="file" id="wsFile2" accept="application/pdf,.pdf,image/*" class="sr"></label></div></div>
+      </div>
+
+      <div class="pvbar"><button class="nav" id="prevPage" type="button" aria-label="Vorige Seite">‹</button><span id="count"></span><button class="nav" id="nextPage" type="button" aria-label="Nächste Seite">›</button><span class="zoomgrp"><button class="nav" id="zoomOut" type="button" aria-label="Verkleinern" title="Verkleinern (oder mit zwei Fingern)">−</button><button class="nav" id="zoomIn" type="button" aria-label="Vergrößern" title="Vergrößern (oder mit zwei Fingern)">+</button></span><button class="nav" id="undoBtn" type="button" aria-label="Zurück: letzte Änderung rückgängig machen" title="Letzte Änderung rückgängig machen (⌘/Strg + Z)" disabled><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 5L4 10l5 5M4.5 10H14a5.5 5.5 0 0 1 0 11h-3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Zurück</span></button></div>
+      <p id="sampleNote">Das ist ein Beispiel. Ersetz es durch deinen Text.</p>
+
+            <p id="wsHint" hidden><i></i>Tippe auf eine blaue Stelle, um selbst zu schreiben.</p>
+      <div id="wsEdit" hidden>
+        <div id="wsPr" hidden><span>Hier war sich die KI nicht sicher. Stimmt das?</span><button class="gbtn" id="wsPrOk" type="button">Stimmt</button></div>
+        <div id="wsKiBar" hidden><span>Mit KI</span><button class="gbtn" type="button" data-redo="kuerzer">kürzer</button><button class="gbtn" type="button" data-redo="laenger">länger</button><button class="gbtn" type="button" data-redo="einfacher">einfacher</button><button class="gbtn" type="button" data-redo="neu">neu</button><button class="gbtn" type="button" id="wsKiUndo" hidden>Rückgängig</button><p id="wsKiMsg" role="status" hidden></p></div>
+        <textarea id="wsText" placeholder="Was soll hier stehen?" aria-label="Text für dieses Feld" spellcheck="true"></textarea>
+        <div class="row2"><button class="gbtn" id="wsSmaller" type="button" aria-label="Schrift kleiner">A−</button><button class="gbtn" id="wsBigger" type="button" aria-label="Schrift größer">A+</button><button class="gbtn" id="wsHead" type="button" title="Zeile als Überschrift (größer, unterstrichen)" aria-label="Überschrift"><u class="lg">Überschrift</u><u class="sm">Ü</u></button><button class="gbtn" id="wsKiBtn" type="button" aria-expanded="false" title="Antwort von der KI ändern lassen" aria-label="Antwort mit KI ändern"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 3l1.9 5.1L17 10l-5.1 1.9L10 17l-1.9-5.1L3 10l5.1-1.9zM18 14l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z"/></svg></button><button class="gbtn" id="wsDel" type="button" aria-label="Löschen"><span class="lg">Löschen</span><svg class="sm" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><button class="primary" id="wsDone" type="button">Fertig</button></div>
+      </div>
+
+    </div>
+    <div class="panel" id="fach" hidden>
+      <button type="button" class="griff" id="fachZu"><span>Schublade schließen</span></button>
+      <div class="inhalt"><div class="tabp" id="tab-text" role="tabpanel" aria-labelledby="t-text">
+        <h3 aria-level="2"><label for="txt">Dein Text</label></h3>
+        <div class="fmtbar"><button class="gbtn" id="hBtn" type="button" title="Macht die Zeile, in der du gerade bist, zur Überschrift. Noch einmal tippen: kleinere Überschrift">Überschrift</button><button class="gbtn" id="uBtn" type="button" title="Unterstreicht den markierten Text oder das Wort, in dem du gerade bist"><u>Unterstreichen</u></button><button class="gbtn" id="pBtn" type="button" title="Ab hier beginnt eine neue Seite">Neue Seite</button><button class="gbtn" id="txtFertig" type="button">Fertig</button></div>
+        <div class="grp"><textarea id="txt" spellcheck="true" placeholder="Text eintippen oder einfügen, auch aus ChatGPT …" autocapitalize="sentences"></textarea></div>
+        <div class="row2"><button class="gbtn" id="paste" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/></svg>Einfügen</button><button class="gbtn" id="clear" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Leeren</button></div>
+      </div>
+
+      <div class="tabp" id="tab-blatt" role="tabpanel" aria-labelledby="t-text" hidden>
+        <div id="wsStart">
+          <h3 aria-level="2">So einfach geht’s</h3>
+          <ol class="wst">
+            <li><i>1</i><div><b>Blatt hochladen</b><span>PDF oder Foto</span></div></li>
+            <li><i>2</i><div><b>Ausfüllen</b><span>Mit KI oder selbst, in deiner Handschrift</span></div></li>
+            <li><i>3</i><div><b>Speichern</b><span>In GoodNotes kannst du jedes Wort wegradieren</span></div></li>
+          </ol>
+        </div>
+        <p id="wsInfo" role="status" hidden></p>
+        <div id="wsLoaded" hidden>
+          <div class="filec">
+            <span class="fi"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h4"/></svg></span>
+            <div class="fn"><b id="wsName"></b><small id="wsCount"></small></div>
+            <label class="gbtn upl">Wechseln<input type="file" id="wsFile" accept="application/pdf,.pdf,image/*" class="sr"></label>
+          </div>
+          <div class="autobox kibox">
+            <h4><span class="kii"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 3l1.9 5.1L17 10l-5.1 1.9L10 17l-1.9-5.1L3 10l5.1-1.9zM18 14l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z"/></svg></span>Mit KI ausfüllen</h4>
+            <label class="fl" for="wsMe">Dein Name <em>freiwillig</em></label>
+            <input id="wsMe" type="text" autocomplete="name" placeholder="z. B. Lea">
+            <label class="fl" for="wsWish">Was soll die KI wissen? <em>freiwillig</em></label>
+            <textarea id="wsWish" rows="2" placeholder="z. B. Klasse 6, kurze Antworten"></textarea>
+            <button class="primary" id="wsKi" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 3l1.9 5.1L17 10l-5.1 1.9L10 17l-1.9-5.1L3 10l5.1-1.9zM18 14l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z"/></svg>Jetzt ausfüllen</button>
+            <p id="wsKiInfo" role="status" hidden></p>
+            <button class="gbtn gelbb" id="wsKiPr" type="button" hidden></button>
+            <button class="gbtn" id="wsKiSave" type="button" hidden>Fertig? Blatt speichern ›</button>
+            <p class="kinote">Ein Bild des Blatts geht zur KI bei Cloudflare, also bitte nichts Vertrauliches (<a href="#datenschutz">Datenschutz</a>).</p>
+          </div>
+          <details class="autobox">
+            <summary><h4>Eigene Antworten einfügen</h4></summary>
+            <p>Alle Antworten auf einmal einfügen, nummeriert (<b>1.</b>, <b>2.</b> …) oder mit einer Leerzeile dazwischen. Sie kommen der Reihe nach auf die Schreiblinien.</p>
+            <textarea id="wsAll" placeholder="1. Die Zelle&#10;2. Zellkern, Zellmembran, Mitochondrien&#10;3. …"></textarea>
+            <div class="row2"><button class="gbtn" id="wsAllPaste" type="button">Einfügen</button><button class="primary" id="wsAuto" type="button">Antworten eintragen</button></div>
+            <p id="wsAutoInfo" role="status" hidden></p>
+          </details>
+        </div>
+        <details class="emore" id="wsMore"><summary>Mehr</summary>
+          <p class="sub" style="margin:0 0 8px">Seitengröße</p><div class="chips" id="format2"></div>
+          <div class="morebtns"><button class="gbtn" id="wsClear" type="button">Alle Felder löschen</button><button class="gbtn warn" id="wsRemove" type="button" >Arbeitsblatt entfernen</button></div>
+        </details>
+      </div>
+
+      <div class="tabp" id="tab-font" role="tabpanel" aria-labelledby="t-font" hidden>
+        <h3 aria-level="2">Handschrift</h3>
+        <p class="sub" style="margin:0 0 10px">Alle Schriften kannst du in GoodNotes wegradieren.</p>
+        <button type="button" class="fc fsel" id="fontBtn" aria-expanded="false" aria-controls="fonts"><b id="fontName">Handschriften werden geladen …</b><em id="fontDesc"></em><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><canvas id="fontPrev" width="480" height="80"></canvas></button>
+        <div class="fmenu" id="fonts" hidden></div>
+        
+        <div id="ownBox"></div>
+        <p class="lab">Tinte</p>
+        <div class="inks" id="inks"></div>
+        <details class="emore"><summary>Mehr Einstellungen</summary>
+        <div class="grp">
+          <div class="sl"><div><label for="size">Schriftgröße</label><output id="sizeO"></output></div><input type="range" id="size" min="25" max="60" step="1" value="42"></div>
+          <div class="sl"><div><label for="nat">Natürlich</label><output id="natO"></output></div><input type="range" id="nat" min="0" max="100" step="1" value="40"></div>
+          <div class="sl"><div><label for="mess">Unordentlich</label><output id="messO"></output></div><input type="range" id="mess" min="0" max="100" step="1" value="30"></div>
+          <div class="sl"><div><label for="space">Wortabstand</label><output id="spaceO"></output></div><input type="range" id="space" min="50" max="200" step="5" value="100"></div>
+          <div class="sl"><div><label for="pen">Stiftstärke</label><output id="penO"></output></div><input type="range" id="pen" min="0.25" max="1" step="0.05" value="0.45"></div>
+          <div class="sl" id="gapRow"><div><label for="gap">Zeilenabstand (Blanko)</label><output id="gapO"></output></div><input type="range" id="gap" min="5" max="14" step="0.5" value="8"></div>
+        </div>
+        <div class="row2" style="margin-top:20px"><button class="gbtn" id="shuffle" type="button">Andere Variante</button></div>
+        </details>
+      </div>
+
+      <div class="tabp" id="tab-paper" role="tabpanel" aria-labelledby="t-paper" hidden>
+        <h3 aria-level="2">Papier</h3>
+        <div class="papers" id="paper"></div>
+        <p class="lab">Papierfarbe</p>
+        <div class="chips" id="pcolor"></div>
+        <details class="emore"><summary>Seitengröße und Ausrichtung</summary>
+        <p class="lab">Seitengröße, am besten wie in deinem GoodNotes-Notizbuch</p>
+        <div class="chips" id="format"></div>
+        <p class="lab">Ausrichtung</p>
+        <div class="chips" id="orient"></div>
+        </details>
+      </div>
+
+      <div class="tabp" id="tab-fine" role="tabpanel" hidden><button type="button" id="exportFromFine" hidden></button></div>
+    </div>
+    </div>
+    <div class="maepp">
+      <div class="tabs" role="tablist" id="tabs" aria-label="Federmäppchen">
+        <button type="button" role="tab" id="t-text" aria-controls="tab-text" data-tab="text" aria-selected="true"><svg class="wz" viewBox="0 0 40 96" aria-hidden="true"><path d="M20 2l9 22H11z" fill="#e9c79a"/><path d="M20 2l3.2 8h-6.4z" fill="#26302c"/><path d="M11 24h18v72H11z" fill="#f4c430"/><path d="M17 24h6v72h-6z" fill="#dba818"/></svg><span class="tl">Text</span></button>
+        <button type="button" role="tab" id="t-font" aria-controls="tab-font" data-tab="font" aria-selected="false"><svg class="wz" viewBox="0 0 40 96" aria-hidden="true"><path d="M20 2c5 9 7 16 6 26H14c-1-10 1-17 6-26z" fill="#d7dcd8"/><path d="M20 4v15" stroke="#4b5a54" stroke-width="1.6"/><circle cx="20" cy="20" r="2" fill="#4b5a54"/><path d="M12 28h16l2 12v56H10V40z" fill="#27428f"/><path d="M10 40h20v5H10z" fill="#d7dcd8"/></svg><span class="tl">Schrift</span></button>
+        <button type="button" role="tab" id="t-paper" aria-controls="tab-paper" data-tab="paper" aria-selected="false"><svg class="wz" viewBox="0 0 40 96" aria-hidden="true"><path d="M5 8h24l7 8v80H5z" fill="#fff" stroke="#6f837a" stroke-width="2"/><path d="M29 8v8h7z" fill="#c4ccc7"/><path d="M10 26h21M10 34h21M10 42h21M10 50h21M10 58h21" stroke="#9fb0cc" stroke-width="1.6"/></svg><span class="tl">Papier</span></button>
+        <button type="button" role="tab" data-tab="fine" aria-selected="false" hidden></button>
+      </div>
+      <div class="sichern"><button class="primary" id="openExport" type="button">Speichern</button><p id="limitZ" role="status" hidden></p></div>
+    </div>
+  </div>
+</section>
+<section id="fragen" class="band">
+  <div class="wrap">
+    <h2>Fragen und Antworten</h2>
+    <div class="ehead"><a id="bw" href="#bwFrage" title="So wird bewertet" hidden><span class="bws" aria-hidden="true"></span><span class="bwt"><b class="bw1"></b> <span class="bw2"></span></span><span class="bwp"></span></a></div>
+    <details><summary>Kann ich die Schrift wegradieren?</summary><p>Ja, in GoodNotes jede Schrift: alle Handschriften, die Schreibschriften, deine eigene Schrift und die Antworten auf dem Arbeitsblatt. Es sind echte Stiftstriche, du kannst sie also radieren, mit dem Lasso verschieben und umfärben. Nur das Papier oder das Arbeitsblatt darunter bleibt stehen. Beim PDF hängt es von deiner App ab.</p></details>
+    <details><summary>Wie mache ich schöne Lernzettel?</summary><p><b>Aus ChatGPT:</b> Kopiere die Antwort und füge sie ein. Überschriften, Listen, Tabellen und Formeln erscheinen dann sauber in Handschrift.<br><b>Selbst geschrieben:</b> Tippe in eine Zeile und dann auf „Überschrift“ (zweimal für eine kleinere). „Unterstreichen“ gilt für das Wort, in dem du gerade bist, oder für den markierten Text. Mit <b>-</b> oder <b>1.</b> am Anfang wird eine Zeile zur Liste, mit <b>&gt;</b> kommt sie in einen Merkkasten.</p></details>
+    <details><summary>Kostet Schriftly etwas?</summary><p>Ausprobieren kannst du alles kostenlos. Zum Speichern brauchst du ein kostenloses Konto: Damit speicherst du 2-mal gratis, danach ist 24 Stunden Pause. Jedes Speichern zählt, auch derselbe Text noch einmal. Schau dir dein Blatt also vorher in der Vorschau an. Der Schriftzug „Schriftly“ steht nur in der Vorschau, nicht in deiner Datei. Konten mit Benutzername teilen sich die 2-mal im selben WLAN und auf demselben Gerät, damit niemand mit immer neuen Konten weitermacht. Meldest du dich mit Google an, hast du immer deine eigenen 2, auch in der Uni oder WG. Unbegrenzt speichern und Arbeitsblätter ausfüllen gibt es bald im Abo für 4,99 € im Monat. Das Abo gilt für dich und geht auf bis zu 5 Geräten.</p></details>
+    <details><summary>Wird mein Text irgendwo hochgeladen?</summary><p>Dein Text nicht: Die Handschrift entsteht komplett in deinem Browser. Zwei Ausnahmen: Lässt du die KI ein Arbeitsblatt ausfüllen, geht ein Bild des Arbeitsblatts an sie. Und wenn du dich anmeldest, wird deine eigene Handschrift in deinem Konto gespeichert.</p></details>
+    <details><summary>Wie öffne ich die Datei in GoodNotes?</summary><p>Nach dem Export im Teilen-Menü GoodNotes wählen. Am Computer gespeichert? Dann die Datei aufs iPad schicken (AirDrop, iCloud Drive) und in der Dateien-App antippen. In GoodNotes geht auch: + → Importieren.</p></details>
+    <details id="bwFrage"><summary>Woher kommen die Bewertungen?</summary><p>Nach dem Speichern gibt man 1 bis 5 Sterne. Das geht nur mit Konto, und jedes Konto zählt einmal, mit seiner neuesten Bewertung. Wer hinter einem Konto steckt, prüfen wir nicht. Als Nutzer zählt jedes Konto, mit dem schon einmal etwas gespeichert wurde. Bis zum 24. Dezember 2026 ging beides ohne Konto, damals zählte jedes Gerät einmal.</p></details>
+    <details><summary>Wie funktioniert das Arbeitsblatt mit KI?</summary><p>Arbeitsblätter gibt es im Abo (4,99 € im Monat, bald verfügbar). Wie es aussieht, zeigt das Beispiel unter „Arbeitsblatt ausfüllen“. So geht’s mit Abo: Lade dort ein PDF oder Foto hoch, ein schräges Foto wird automatisch gerade gerichtet. Tippe auf „Jetzt ausfüllen“: Die KI liest die Aufgaben und schreibt die Antworten auf Linien, in Lücken, Kästchen, Tabellen und Ankreuzfelder. Jede Antwort kannst du antippen und ändern oder mit dem Stern-Knopf kürzer, länger, einfacher oder neu schreiben lassen. Eine zweite KI rechnet mit. Sind sich die beiden nicht einig, wird die Stelle noch einmal geprüft und, wenn sie unsicher bleibt, gelb markiert. Bitte trotzdem alles nachlesen, auch zwei KIs können sich irren. In GoodNotes ist das Arbeitsblatt das Papier, deine Schrift liegt radierbar darüber.</p></details>
+    <details><summary>Kann ich Schriftly als App benutzen?</summary><p>Ja. Leg dir Schriftly auf den Startbildschirm, dann öffnet es sich wie eine App, ohne Adresszeile. Aus dem App Store musst du nichts laden.</p><button class="gbtn" id="qApp" type="button">So geht’s auf deinem Gerät</button></details>
+    <details><summary>Funktioniert das auf dem iPad und am Handy?</summary><p>Ja, in jedem aktuellen Browser: Safari auf dem iPad, Chrome, Edge oder Firefox am Computer und auf dem Handy.</p></details>
+
+  </div>
+</section>
+</div>
+<section id="impressum" class="legal band">
+  <div class="wrap">
+    <p><a href="#">Zurück zu Schriftly</a></p>
+    <h1>Impressum</h1>
+    <p class="hint">Das hier ist noch die Testseite: Die gelben Stellen werden ausgefüllt, bevor Schriftly offiziell startet.</p>
+    <h3>Angaben gemäß § 5 DDG</h3>
+    <p><span class="blank">Vorname und Nachname</span><br><span class="blank">Straße und Hausnummer</span><br><span class="blank">PLZ und Ort</span></p>
+    <h3>Kontakt</h3>
+    <p>E-Mail: <a href="mailto:schriftly@gmail.com">schriftly@gmail.com</a><br>Telefon: <span class="blank">Telefonnummer</span></p>
+    <h3>Haftung für Links</h3>
+    <p>Diese Website enthält Links zu externen Websites. Für deren Inhalte sind ausschließlich die jeweiligen Betreiber verantwortlich.</p>
+  </div>
+</section>
+<section id="datenschutz" class="legal band">
+  <div class="wrap">
+    <p><a href="#">Zurück zu Schriftly</a></p>
+    <h1>Datenschutz</h1>
+    <p class="hint">Das hier ist noch die Testseite: Name und Anschrift werden ergänzt, bevor Schriftly offiziell startet.</p>
+    <h3>Verantwortlich</h3>
+    <p><span class="blank">Vorname, Nachname und Anschrift</span><br>E-Mail: <a href="mailto:schriftly@gmail.com">schriftly@gmail.com</a></p>
+    <h3>Kurz gesagt</h3>
+    <p>Schriftly wandelt deine Texte in deinem Browser um, sie werden nicht an uns oder Dritte übertragen. Es gibt keine Werbung, und Schriftly selbst setzt keine Cookies. Übertragen wird nur etwas, wenn du dich anmeldest (deine eigene Handschrift), die KI ein Arbeitsblatt ausfüllen lässt (ein Bild des Blatts) oder etwas speicherst und bewertest (die Sterne). Außerdem zählen wir anonym, wie oft die Seite benutzt wird. Einzelheiten stehen unten.</p>
+    <h3>Konto (zum Speichern und für Arbeitsblätter nötig)</h3>
+    <p>Wer ein Konto anlegt, speichert damit seine eigene Handschrift, um sie auf mehreren Geräten zu nutzen. Gespeichert werden der Benutzername, Passwort und Notfall-Code nur als verschlüsselte Prüfwerte (PBKDF2), die eigene Handschrift und für jedes angemeldete Gerät eine Sitzungskennung, ebenfalls nur als Prüfwert (90 Tage). Bei Anmeldung mit Google oder Apple erhalten wir von dort eine Kennung, den Namen und, falls freigegeben, die E-Mail-Adresse. Davon speichern wir die Kennung und den Vornamen, die E-Mail-Adresse nicht. Öffnest du das Anmelde-Fenster, lädt dein Browser den Google-Knopf direkt von Google; dabei erhält Google deine IP-Adresse und kann Cookies setzen. Die Daten liegen bei Cloudflare, Inc. (Cloudflare Workers) in einer Datenbank in der EU. Cloudflare ist ein Unternehmen aus den USA, einzelne Daten können deshalb auch dort verarbeitet werden; es ist nach eigener Angabe nach dem EU-US Data Privacy Framework zertifiziert. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO. Die Betreiberin sieht in einer Übersicht den Namen des Kontos, wann es angelegt wurde und ob es ein Abo hat. Mit „Konto löschen“ werden diese Daten sofort gelöscht. Damit niemand Passwörter oder Codes durchprobiert, zählen wir Anmeldeversuche je Konto und Internetanschluss unter einem verschlüsselten Prüfwert, der spätestens bei der ersten Zählung am nächsten Tag gelöscht wird. Löst du einen Gratis-Code ein, wird gespeichert, welches Konto ihn wann benutzt hat. Je Konto zählen wir außerdem, wie viele Arbeitsblatt-Seiten die KI ausgefüllt hat und an welchem Tag zuletzt. So können wir Missbrauch erkennen und Konten sperren. Ohne Abo merken wir uns je Konto, wann du die letzten 2 Male etwas gespeichert hast (nur die Zeit und eine Zufallsnummer, nicht den Text). Damit niemand die 2 Gratis-Speicherungen mit immer neuen Konten umgeht, zählen wir bei Konten mit Benutzername dasselbe auch je Internetanschluss, unter einem verschlüsselten Prüfwert der IP-Adresse; die IP-Adresse selbst speichern wir nicht. Der Eintrag wird 24 Stunden nach dem letzten Speichern gelöscht. Rechtsgrundlage dafür ist unser berechtigtes Interesse, Missbrauch zu verhindern (Art. 6 Abs. 1 lit. f DSGVO); du kannst widersprechen. Auch dein Browser merkt sich diese Male auf deinem Gerät. Angemeldet bleiben höchstens 5 Geräte je Konto. Löschst du dein Konto, wird das alles gelöscht. Nur wenn du dich mit Google oder Apple angemeldet hast und gerade eine Pause läuft, bleibt bis zu ihrem Ende ein Prüfwert deiner Kennung stehen.</p>
+    <h3>KI-Ausfüllhilfe (freiwillig)</h3>
+    <p>Tippst du auf „Jetzt ausfüllen“ (oder auf den Stern-Knopf bei einer Antwort), schickt dein Browser ein verkleinertes Bild der Arbeitsblatt-Seite, bei PDFs auch deren gedruckten Text, und deinen Wunsch an die KI an einen Dienst bei Cloudflare, Inc. (Cloudflare Workers). Dort beantworten zwei KI-Modelle (Workers AI, zurzeit Qwen und Gemma) die Aufgaben; an andere KI-Anbieter gehen Bild und Text nicht. Das Ergebnis geht an deinen Browser zurück. Schriftly speichert Bild und Text nicht. Cloudflare verwendet die Inhalte nach eigener Angabe nicht zum Trainieren von KI-Modellen. Schick trotzdem keine Blätter mit vertraulichen Angaben. Damit niemand den Dienst überlastet, wird je Konto ein Tageszähler geführt. Er wird bei der ersten Zählung am nächsten Tag gelöscht. Gezählt wird auch, wie viele Seiten und Antworten die KI insgesamt ausfüllt. In deinem Konto steht außerdem, ob du ein Abo hast. Deinen Namen trägt dein Browser selbst ein; er wird nicht übertragen (außer du schreibst ihn in den Wunsch). Rechtsgrundlage ist deine Einwilligung durch das Antippen (Art. 6 Abs. 1 lit. a DSGVO). Cloudflare kann Daten auch in den USA verarbeiten.</p>
+    <h3>Statistik ohne Cookies</h3>
+    <p>Um zu sehen, ob die Seite gebraucht wird und funktioniert, zählen wir je Tag: Besuche und Besucher, die Art des Geräts (Handy, Tablet, Computer), von welcher Webseite oder App jemand kommt (auch über einen geteilten Link oder das Symbol auf dem Startbildschirm), welche Dateiart gespeichert wurde und technische Fehlermeldungen (ohne deine Texte). Dafür wird nichts auf deinem Gerät gespeichert. Damit ein Besucher am selben Tag nur einmal zählt, wird aus IP-Adresse und Browser-Kennung mit einer täglich neuen Zufallszahl ein Prüfwert gebildet; er wird bei der ersten Zählung am nächsten Tag gelöscht, die IP-Adresse selbst speichern wir nicht. Gespeichert werden nur Anzahlen, Fehlermeldungen höchstens 30 Tage. Die Zahlen liegen bei Cloudflare, Inc. und werden an niemanden weitergegeben. Rechtsgrundlage ist unser berechtigtes Interesse an einer funktionierenden Seite (Art. 6 Abs. 1 lit. f DSGVO); du kannst widersprechen. Sendet dein Browser das Signal „Global Privacy Control“, wird nicht gezählt.</p>
+    <h3>Bewertungen</h3>
+    <p>Nach dem Speichern gibst du 1 bis 5 Sterne. In deinem Konto steht dann, welche Sterne du zuletzt gegeben hast und dass du schon einmal etwas gespeichert hast. So zählt jedes Konto nur einmal. Auf der Seite erscheinen nur die Summen, ohne Namen. Löschst du dein Konto, wird deine Bewertung wieder abgezogen.</p>
+    <h3>Speicherung auf deinem Gerät</h3>
+    <p>Damit deine Einstellungen, deine eigene Handschrift und ein hochgeladenes Arbeitsblatt samt Feldern beim nächsten Besuch noch da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage, sessionStorage und IndexedDB). Diese Daten verlassen dein Gerät nur, wenn du dich anmeldest oder die KI benutzt (siehe oben). Meldest du dich ab, wird deine eigene Handschrift von diesem Gerät entfernt, sobald sie sicher im Konto ist; dein Text und dein Arbeitsblatt bleiben. Du kannst sie jederzeit löschen, indem du die Websitedaten in deinem Browser entfernst oder in der Handschrift-Aufnahme „Alles löschen“ wählst.</p>
+    <h3>Hosting und Server-Logfiles</h3>
+    <p>Die Seite wird bei GitHub, Inc. (GitHub Pages), 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA, gehostet. Beim Aufruf verarbeitet der Anbieter technisch notwendige Daten wie IP-Adresse, Zeitpunkt und aufgerufene Datei, um die Seite auszuliefern und vor Angriffen zu schützen (Art. 6 Abs. 1 lit. f DSGVO). GitHub speichert dabei die IP-Adresse aus Sicherheitsgründen, auch wenn man dort kein Konto hat. Einzelheiten stehen in der <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">Datenschutzerklärung von GitHub</a>.</p>
+    <h3>Deine Rechte</h3>
+    <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art. 15–21 DSGVO) sowie das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren.</p>
+  </div>
+</section>
+
+</main>
+<footer><div class="wrap"><div class="links"><a href="#">Zum Tisch</a><a href="#fragen">Fragen</a><a href="#impressum">Impressum</a><a href="#datenschutz">Datenschutz</a><button type="button" id="fTeilen">Freunden zeigen</button><button type="button" id="fApp">Als App</button></div><p>Handschriften aus der Sammlung UJIpenchars2 (F. Prat, M. Castro, D. Llorens, A. Marzal, J. Vilar; CC BY 4.0, doi:10.24432/C5FG8S), aufbereitet von Schriftbot (MIT). Weitere Schriften: EMS Felix, EMS Readability, EMS Elfin und EMS Allure (Sheldon B. Michaels; EMS Allure nach Allura von Rob Leuschke/TypeSETit; alle SIL Open Font License) und Hershey Script aus dem Paket hersheytext (MIT). Papiermaße und GoodNotes-Format nach Schriftbot (MIT) und goodnotes-codec (MIT). PDFs werden mit pdf.js von Mozilla gelesen (Apache License 2.0, mit Schriften von Foxit und Liberation). GoodNotes, Notes Plus und Notability sind Marken ihrer jeweiligen Inhaber; Schriftly ist mit ihnen nicht verbunden. Schrift der Oberfläche: M PLUS Rounded 1c von The M+ FONTS Project Authors (SIL Open Font License).</p></div></footer>
+<div class="veil" id="exportVeil">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="expTitle">
+    <header><b id="expTitle">Speichern</b><button class="txtbtn" id="closeExport" type="button">Schließen</button></header>
+    <div class="xprev"><canvas id="xThumb" width="10" height="14"></canvas><span id="xInfo"></span><button type="button" class="gbtn gelbb" id="xGelb" hidden></button></div>
+    <h2>Wähle, wo du weiterschreibst</h2>
+    <p id="xLimit" hidden></p>
+    <div id="xVoll" hidden><b id="xVollT"></b><p id="xVollP"></p><button class="primary" id="xGoogle" type="button" hidden>Mit Google weiter</button><button class="primary" id="xLogin" type="button">Kostenloses Konto anlegen</button><button class="linkbtn" id="xLogin2" type="button">Ich habe schon ein Konto</button><p id="xVollA">Unbegrenzt speichern: mit dem Abo für 4,99 € im Monat · bald verfügbar</p><button class="gbtn" id="xAbo" type="button">Ich habe einen Code</button></div>
+    <div id="xLeer" hidden><b>Dein Blatt ist noch leer</b><p>Schreib zuerst etwas, dann kannst du es speichern.</p><button class="primary" id="xLeerB" type="button">Text schreiben</button></div>
+    <div class="xtiles">
+      <button class="xt" id="xGn" type="button" title="Jeder Strich radierbar, zum Öffnen am iPad, iPhone oder Mac"><span class="ic ic-gn"><img src="../goodnotes.png" alt="" width="48" height="48"></span><b>GoodNotes</b><small class="rad">Schrift radierbar</small></button>
+      <button class="xt" id="xPdf" type="button" title="Für Notes Plus, Notability, PDF Expert und andere"><span class="ic ic-pdf"><svg viewBox="-4 0 40 40" width="30" height="30" aria-hidden="true"><path d="M25.6686 26.0962C25.1812 26.2401 24.4656 26.2563 23.6984 26.145C22.875 26.0256 22.0351 25.7739 21.2096 25.403C22.6817 25.1888 23.8237 25.2548 24.8005 25.6009C25.0319 25.6829 25.412 25.9021 25.6686 26.0962ZM17.4552 24.7459C17.3953 24.7622 17.3363 24.7776 17.2776 24.7939C16.8815 24.9017 16.4961 25.0069 16.1247 25.1005L15.6239 25.2275C14.6165 25.4824 13.5865 25.7428 12.5692 26.0529C12.9558 25.1206 13.315 24.178 13.6667 23.2564C13.9271 22.5742 14.193 21.8773 14.468 21.1894C14.6075 21.4198 14.7531 21.6503 14.9046 21.8814C15.5948 22.9326 16.4624 23.9045 17.4552 24.7459ZM14.8927 14.2326C14.958 15.383 14.7098 16.4897 14.3457 17.5514C13.8972 16.2386 13.6882 14.7889 14.2489 13.6185C14.3927 13.3185 14.5105 13.1581 14.5869 13.0744C14.7049 13.2566 14.8601 13.6642 14.8927 14.2326ZM9.63347 28.8054C9.38148 29.2562 9.12426 29.6782 8.86063 30.0767C8.22442 31.0355 7.18393 32.0621 6.64941 32.0621C6.59681 32.0621 6.53316 32.0536 6.44015 31.9554C6.38028 31.8926 6.37069 31.8476 6.37359 31.7862C6.39161 31.4337 6.85867 30.8059 7.53527 30.2238C8.14939 29.6957 8.84352 29.2262 9.63347 28.8054ZM27.3706 26.1461C27.2889 24.9719 25.3123 24.2186 25.2928 24.2116C24.5287 23.9407 23.6986 23.8091 22.7552 23.8091C21.7453 23.8091 20.6565 23.9552 19.2582 24.2819C18.014 23.3999 16.9392 22.2957 16.1362 21.0733C15.7816 20.5332 15.4628 19.9941 15.1849 19.4675C15.8633 17.8454 16.4742 16.1013 16.3632 14.1479C16.2737 12.5816 15.5674 11.5295 14.6069 11.5295C13.948 11.5295 13.3807 12.0175 12.9194 12.9813C12.0965 14.6987 12.3128 16.8962 13.562 19.5184C13.1121 20.5751 12.6941 21.6706 12.2895 22.7311C11.7861 24.0498 11.2674 25.4103 10.6828 26.7045C9.04334 27.3532 7.69648 28.1399 6.57402 29.1057C5.8387 29.7373 4.95223 30.7028 4.90163 31.7107C4.87693 32.1854 5.03969 32.6207 5.37044 32.9695C5.72183 33.3398 6.16329 33.5348 6.6487 33.5354C8.25189 33.5354 9.79489 31.3327 10.0876 30.8909C10.6767 30.0029 11.2281 29.0124 11.7684 27.8699C13.1292 27.3781 14.5794 27.011 15.985 26.6562L16.4884 26.5283C16.8668 26.4321 17.2601 26.3257 17.6635 26.2153C18.0904 26.0999 18.5296 25.9802 18.976 25.8665C20.4193 26.7844 21.9714 27.3831 23.4851 27.6028C24.7601 27.7883 25.8924 27.6807 26.6589 27.2811C27.3486 26.9219 27.3866 26.3676 27.3706 26.1461ZM30.4755 36.2428C30.4755 38.3932 28.5802 38.5258 28.1978 38.5301H3.74486C1.60224 38.5301 1.47322 36.6218 1.46913 36.2428L1.46884 3.75642C1.46884 1.6039 3.36763 1.4734 3.74457 1.46908H20.263L20.2718 1.4778V7.92396C20.2718 9.21763 21.0539 11.6669 24.0158 11.6669H30.4203L30.4753 11.7218L30.4755 36.2428ZM28.9572 10.1976H24.0169C21.8749 10.1976 21.7453 8.29969 21.7424 7.92417V2.95307L28.9572 10.1976ZM31.9447 36.2428V11.1157L21.7424 0.871022V0.823357H21.6936L20.8742 0H3.74491C2.44954 0 0 0.785336 0 3.75711V36.2435C0 37.5427 0.782956 40 3.74491 40H28.2001C29.4952 39.9997 31.9447 39.2143 31.9447 36.2428Z" fill="#EB5757"/></svg></span><b>PDF</b><small>für alle Apps</small></button>
+      <button class="xt" id="xPng" type="button" title="Eine Seite als PNG, mehrere Seiten als ZIP"><span class="ic ic-png"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#22a94f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.7" fill="#22a94f" stroke="none"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/></svg></span><b>Bild</b><small>zum Teilen</small></button>
+    </div>
+    <details class="xopt"><summary>PDF-Optionen</summary>
+      <label class="tg"><span>Buchstaben als Stift-Anmerkungen (in vielen Apps radierbar)</span><input type="checkbox" id="annot" checked></label>
+      <label class="tg"><span id="withPaperLabel">Papier mit ins PDF</span><input type="checkbox" id="withPaper" checked></label>
+    </details>
+    <div id="status" role="status"></div>
+    <div id="sterne" hidden><b id="sterneT" role="status">Wie gefällt dir Schriftly?</b><div id="sterneB"><button type="button" aria-label="1 Stern"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg></button><button type="button" aria-label="2 Sterne"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg></button><button type="button" aria-label="3 Sterne"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg></button><button type="button" aria-label="4 Sterne"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg></button><button type="button" aria-label="5 Sterne"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg></button></div><div id="danach" hidden><button class="gbtn" id="dTeilen" type="button">Freunden zeigen</button><button class="gbtn" id="dApp" type="button">Als App nutzen</button></div></div>
+  </div>
+</div>
+<div class="veil" id="appVeil">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="appT">
+    <header><b id="appT">Schriftly als App</b><button class="txtbtn" id="appZu" type="button">Schließen</button></header>
+    <div class="appw"><img src="icon-192.png" alt="" width="76" height="76"><p id="appP"></p><ol id="appS"></ol><button class="primary" id="appLos" type="button" hidden>Installieren</button><p id="appH"></p></div>
+  </div>
+</div>
+<div class="veil" id="konto">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="kTitle">
+    <header><b id="kTitle">Anmelden</b><button class="txtbtn" id="kClose" type="button">Schließen</button></header>
+    <div class="kbody" id="kBody"></div>
+  </div>
+</div>
+
+<div class="veil" id="rec">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="recTitle" >
+    <header><b id="recTitle">Eigene Handschrift</b><button class="txtbtn" id="recClose" type="button">Fertig</button></header>
+    <div class="recprog"><span id="recStep">Zeichen 1 von 85</span><i><b id="recBar"></b></i></div>
+    <p class="recnote">Schreib <span id="cur">a</span> mit Stift oder Finger auf die Linie, so wie du es sonst schreibst.</p>
+    <div class="padw"><canvas id="pad" role="img"></canvas></div>
+    <div class="recnav">
+      <button class="gbtn" id="recPrev" type="button" aria-label="Zurück">‹</button>
+      <button class="gbtn" id="recClear" type="button">Nochmal</button>
+      <button class="primary" id="recNext" type="button">Weiter ›</button>
+    </div>
+    <p class="lab2" id="recLab">So sieht deine Schrift aus</p>
+    <div class="padw"><canvas id="recPrevw" width="900" height="130" style="padding:0 14px;box-sizing:border-box"></canvas></div>
+    <details class="recmore">
+      <summary>Alle Zeichen <span id="recCount"></span></summary>
+      <p class="recnote">Grün = schon geschrieben. Tippe ein Zeichen an, um es zu schreiben. Was fehlt, schreibt Schriftly so lange mit „Lena“.</p>
+      <div id="charGrid"></div>
+      <div class="recbar">
+        <button class="gbtn" id="recSave" type="button">Schrift sichern</button>
+        <label class="gbtn" style="display:inline-flex;align-items:center;position:relative">Schrift laden<input type="file" id="recLoad" accept=".json,application/json" class="sr"></label>
+        <button class="gbtn" id="recWipe" type="button" >Alles löschen</button>
+      </div>
+    </details>
+  </div>
+</div>
+
+<script src="app.js?v=1"></script>
+</body>
+</html>

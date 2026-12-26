@@ -305,7 +305,12 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 #desk{flex:1;min-height:0;display:flex;overflow:auto;padding:18px;-webkit-overflow-scrolling:touch}
 #desk>*{margin:auto}
 .zoomgrp{display:flex;gap:4px;margin-left:6px}
-#undoBtn{font-size:22px;margin-left:4px}
+.pvbar{container-type:inline-size}
+.pvbar #undoBtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;margin-left:4px;color:var(--acc);background:color-mix(in srgb,var(--acc) 16%,var(--grp));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--acc) 55%,transparent);font-size:16px;font-weight:650}
+#undoBtn svg{flex:none}#undoBtn span{display:none}
+@container (max-width:310px){.pvbar .primary{padding:0 6px!important;font-size:15px}}
+@container (min-width:520px){.pvbar #undoBtn{width:auto!important;padding:0 14px 0 10px}#undoBtn span{display:inline}}
+@container (min-width:330px){.pvbar.one #undoBtn{width:auto!important;padding:0 14px 0 10px}.pvbar.one #undoBtn span{display:inline}}
 #count{white-space:nowrap}
 @media(max-width:420px){.pvbar{gap:4px!important}.pvbar .nav{width:38px!important}.zoomgrp{margin-left:2px}.pvbar .primary{padding:0 12px!important}}
 #undoBtn[disabled]{opacity:.35}
@@ -420,7 +425,7 @@ b.gelb{background:#ffcc00;color:#3a2c00;padding:1px 7px;border-radius:7px}
 @media(max-width:759px){.vn{margin-bottom:14px}.vn-a,.vn-b{height:44px;font-size:14px;padding:0 8px}}
 .pvbar.one #prevPage,.pvbar.one #nextPage,.pvbar.one #count{display:none}
 .pvbar.one .zoomgrp{margin-left:0}
-#undoBtn[disabled]{display:none}
+.pvbar #undoBtn[disabled]{display:none}
 #desk{touch-action:pan-x pan-y}
 @media(max-width:759px){.preview{height:48vh;min-height:300px}.gen.blatt .preview{height:66vh}#desk{padding:6px}}
 .xprev{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 16px 4px}
@@ -617,7 +622,7 @@ b.gelb{background:#ffcc00;color:#3a2c00;padding:1px 7px;border-radius:7px}
         <span id="count"></span>
         <button class="nav" id="nextPage" type="button" aria-label="Nächste Seite">›</button>
         <span class="zoomgrp"><button class="nav" id="zoomOut" type="button" aria-label="Verkleinern" title="Verkleinern (oder mit zwei Fingern)">−</button><button class="nav" id="zoomIn" type="button" aria-label="Vergrößern" title="Vergrößern (oder mit zwei Fingern)">+</button></span>
-        <button class="nav" id="undoBtn" type="button" aria-label="Rückgängig" title="Rückgängig (⌘/Strg + Z)" disabled>↶</button>
+        <button class="nav" id="undoBtn" type="button" aria-label="Zurück: letzte Änderung rückgängig machen" title="Letzte Änderung rückgängig machen (⌘/Strg + Z)" disabled><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 5L4 10l5 5M4.5 10H14a5.5 5.5 0 0 1 0 11h-3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Zurück</span></button>
         <button class="primary" id="openExport" type="button">Speichern</button>
       </div>
       <p id="limitZ" role="status" hidden></p>
@@ -951,6 +956,6 @@ footer .links button{border:0;background:none;padding:12px 0;font:inherit;color:
   </div>
 </div>
 
-<script src="app.js?v=73"></script>
+<script src="app.js?v=74"></script>
 </body>
 </html>

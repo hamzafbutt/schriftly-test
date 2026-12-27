@@ -428,6 +428,16 @@ label:has(>input[type=file]:focus-visible){outline:2px solid var(--acc);outline-
 .fwahl small{font-size:13px;line-height:1.2;color:var(--sec)}
 .fwahl button[aria-pressed=true] small{color:inherit;font-weight:650}
 @media(max-width:759px){.ehead .hw svg{margin-top:5px}.fwahl{min-height:66px;margin-bottom:10px;border-radius:14px}.fwahl button{padding:5px 6px 4px;border-radius:10px}.fwahl svg{height:32px}}
+/* ---------- Neues Textfeld (editor.js, vorerst nur mit ?editor=neu) ---------- */
+#txt[hidden]{display:none}
+#edi{height:240px;padding:16px 18px;font-size:18px;line-height:1.5;outline:none;overflow-y:auto;overscroll-behavior:contain;resize:vertical;white-space:pre-wrap;overflow-wrap:break-word;-webkit-user-select:text;user-select:text;caret-color:var(--acc);position:relative}
+#edi:focus{outline:2px solid var(--acc);outline-offset:-2px;border-radius:14px}
+#edi.leer::before{content:attr(data-ph);position:absolute;left:18px;right:18px;top:16px;color:var(--sec);pointer-events:none}
+#edi .k1{font-size:1.3em;font-weight:750;line-height:1.35}#edi .k2{font-size:1.13em;font-weight:700}#edi .k3{font-weight:700}
+#edi u{text-decoration-color:var(--acc);text-decoration-thickness:2px;text-underline-offset:4px}
+#edi .kasten{border:solid var(--sec);border-width:0 1.5px;padding:0 10px}#edi .kasten:not(.kasten+.kasten){border-top-width:1.5px;border-radius:6px 6px 0 0;padding-top:4px}#edi .kasten:not(:has(+.kasten)){border-bottom-width:1.5px;border-bottom-left-radius:6px;border-bottom-right-radius:6px;padding-bottom:4px}
+#edi .seite{position:relative;margin:6px 0;background:linear-gradient(var(--sep),var(--sep)) center/100% 1.5px no-repeat}#edi .seite::after{content:"Neue Seite";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:0 10px;background:var(--grp);color:var(--sec);font-size:14px;pointer-events:none}
+@media(min-width:760px){#edi{height:clamp(300px,calc(100vh - 480px),560px)}}
 /* Mini-Vorschau: am Handy beim Tippen oben, solange die Tastatur das Blatt verdeckt */
 #mini{display:none}
 @media(max-width:759px){#mini:not([hidden]){display:block;position:fixed;left:0;right:0;top:0;z-index:9;width:100%;height:84px;padding:0;border:0;border-radius:0;background:#fff;box-shadow:0 1px 0 var(--sep),0 6px 18px rgba(0,0,0,.14);overflow:hidden}
@@ -968,6 +978,6 @@ footer .links button{border:0;background:none;padding:12px 0;font:inherit;color:
 </div>
 
 <button id="mini" type="button" aria-label="Vorschau deiner Handschrift. Antippen zeigt das ganze Blatt" hidden><canvas></canvas></button>
-<script src="app.js?v=77"></script>
+<script src="app.js?v=78"></script>
 </body>
 </html>

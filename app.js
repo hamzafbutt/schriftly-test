@@ -638,7 +638,7 @@ function renderAll() {
 // Am Handy verdeckt die Tastatur das Blatt. Solange man im Textfeld schreibt, zeigt ein Streifen ganz oben die Stelle auf dem Blatt, an der man gerade ist.
 let blaetter = [], miniY = 0, miniR = 0;
 function mini() {
-  const el = $('mini'), an = narrow() && S.mode === 'text' && document.activeElement === $('txt');
+  const el = $('mini'), an = narrow() && S.mode === 'text' && document.activeElement === ($('txt').feld || $('txt'));
   el.hidden = !an;
   if (!an || !blaetter.length) return;
   const cv = el.firstElementChild, r = Math.min(3, devicePixelRatio || 1), w = Math.round(el.clientWidth * r), h = Math.round(el.clientHeight * r);
@@ -908,6 +908,8 @@ function bind() {
   $('hBtn').onclick = () => toggleHeading($('txt'));
   $('pBtn').onclick = () => insertPageBreak($('txt'));
   headState($('txt'), $('hBtn'));
+  // Neues Textfeld ohne Zeichen wie # und _ (editor.js): vorerst nur zum Testen mit ?editor=neu, ohne den Zusatz bleibt das alte Feld
+  if (new URLSearchParams(location.search).get('editor') === 'neu') { const s = document.createElement('script'); s.src = 'editor.js?v=1'; s.onload = () => window.SchriftlyEditor($('txt'), { aufraeumen, textBefore, undo, hBtn: $('hBtn'), uBtn: $('uBtn'), pBtn: $('pBtn') }); document.head.append(s); }
   $('clear').onclick = () => { textBefore(); $('txt').value = ''; S.text = ''; schedule(); snapNow('text'); $('txt').focus(); };
   $('prevPage').onclick = () => goPage(pageNo - 1, -1);
   $('nextPage').onclick = () => goPage(pageNo + 1, 1);

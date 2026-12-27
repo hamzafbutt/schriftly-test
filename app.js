@@ -96,6 +96,24 @@ if ('marker' in S) { // Textmarker und Farben gab es am 24.12.2026 nur kurz: Zei
   S.text = S.text.replace(/(^|[^\p{L}\d=])==(?=[^\s=])(.*?[^\s=])==(?![\p{L}\d=])/gu, '$1$2');
   delete S.marker; delete S.kopf; delete S.markerInfo;
 }
+// Nur sichern, wenn sich hier wirklich etwas geändert hat: Sonst überschreibt ein alter Tab (schon beim Ändern der Fenstergröße) den neueren Text aus einem anderen
+const lager = () => { try { return localStorage.getItem('schriftlytest.v2'); } catch { return null; } };
+let sStand = null, sRoh = lager(); // so wurde S hier zuletzt gesichert; so lag es zuletzt im Speicher
+function sichern() {
+  const j = JSON.stringify(S);
+  if (j === sStand) return;
+  try { localStorage.setItem('schriftlytest.v2', j); sStand = sRoh = j; } catch { }
+}
+// Hat ein anderer Tab inzwischen einen neueren Text gesichert, gilt der auch hier (mit „Zurück“ kommt der bisherige wieder)
+function fremdHolen() {
+  const roh = lager();
+  if (!roh || roh === sRoh || JSON.stringify(S) !== sStand) return;
+  sRoh = roh; const t = store.get('schriftlytest.v2')?.text;
+  if (typeof t !== 'string' || t === S.text) return;
+  textBefore(); S.text = t; $('txt').value = t; sStand = JSON.stringify(S); snapNow('text'); schedule();
+}
+addEventListener('storage', e => { if (e.key === 'schriftlytest.v2') fremdHolen(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fremdHolen(); });
 if (S.text === SAMPLE_ALT) S.text = SAMPLE; // früherer Beispieltext, nie geändert
 if (!PAPERS[S.paper]) S.paper = DEF.paper;
 if (!PAPER_COLORS[S.pcolor]) S.pcolor = DEF.pcolor;
@@ -372,7 +390,8 @@ function layout(o) {
     const ph = [rnd() * 6.3, rnd() * 6.3], amp = 2 * m * J;
     const c = Math.cos(rot), sn = Math.sin(rot);
     const y0 = base + slope * (x - left) + Math.sin(x / 38 + wave) * 0.22 * m + dy;
-    const strokes = g.slice(1).map(s => {
+    if (o.nurOrt) pages.ort = { x: x + g[0] * sc, y: y0 };
+    const strokes = o.nurOrt ? [] : g.slice(1).map(s => {
       const pts = [];
       for (let i = 0; i < s.length; i += 2) {
         let px = s[i], py = s[i + 1];
@@ -420,6 +439,7 @@ function layout(o) {
   };
   // Tabelle (| a | b |, zweite Zeile |---|---|): Kopfzeile mit Strich darunter, Striche zwischen den Spalten, lange Felder brechen um
   const tabelle = rows => {
+    const weiter = new Set(); // Zeilen, die eine zu lange Zeile fortsetzen
     const n = Math.max(...rows.map(r => r.length)), pad = 0.36 * step, breite = t => t.split(/ +/).reduce((a, wt, i) => a + (i ? spaceW * 1.1 : 0) + zeichen(wt).reduce((b, ch) => b + adv(ch), 0), 0);
     const spalte = f => Array.from({ length: n }, (_, c) => Math.max(...rows.map(r => f(r[c] || '')), 2 * xh));
     let voll = spalte(breite), min = spalte(t => Math.max(...t.split(/ +/).map(breite))); const platz = right - left - 2 * pad * n, summe = a => a.reduce((p, q) => p + q, 0);
@@ -428,15 +448,29 @@ function layout(o) {
     const w = zuviel > 0 ? voll.map((v, c) => v - zuviel * spiel[c] / (summe(spiel) || 1)) : voll.map(v => v * Math.min(1.25, platz / summe(voll)));
     const X = [left]; for (const b of w) X.push(X.at(-1) + b + 2 * pad);
     const zeilen = (t, b) => { let z = 1, xx = 0; for (const wt of t.split(/ +/)) { const l = breite(wt); if (xx && xx + l > b) { z++; xx = 0; } xx += l + spaceW * 1.1; } return z; };
+    // Ein Feld, das nicht auf eine Seite passt, geht auf der nächsten weiter (statt unten aus dem Blatt zu laufen)
+    const hoechstens = Math.max(1, Math.floor((bottom - first) / step) - 1);
+    const stuecke = (t, b) => {
+      const aus = []; let teil = [], an = false;
+      const zu = () => { const s = teil.join(' '); teil = []; const auf = an; for (const c of s) if (c === '\x01') an = true; else if (c === '\x02') an = false; aus.push((auf ? '\x01' : '') + s + (an ? '\x02' : '')); };
+      let z = 1, xx = 0;
+      for (const wt of t.split(/ +/)) { const l = breite(wt); if (xx && xx + l > b) { z++; xx = 0; } if (z > hoechstens) { zu(); z = 1; } xx += l + spaceW * 1.1; teil.push(wt); }
+      zu(); return aus;
+    };
+    rows = rows.flatMap(r => {
+      if (Math.max(...r.map((t, c) => zeilen(t, w[c] * 0.94 - 0.5))) <= hoechstens) return [r];
+      const f = r.map((t, c) => stuecke(t, w[c] * 0.94 - 0.5)), neu = Array.from({ length: Math.max(...f.map(x => x.length)) }, (_, i) => f.map(x => x[i] || ''));
+      neu.slice(1).forEach(x => weiter.add(x)); return neu;
+    });
     const hoehe = rows.map(r => Math.max(1, ...r.map((t, c) => zeilen(t, w[c] - 0.5)))), mehrzeilig = hoehe.slice(1).some(z => z > 1);
     let von = line;
     const senkrecht = bis => { if (bis < von) return; const st = []; for (let c = 1; c < n; c++) st.push(linie(X[c] + N() * 0.2, first + von * step - 0.8 * step, X[c] + N() * 0.3, first + bis * step + 0.32 * step)); if (st.length) pages[pages.length - 1].push(st); };
     zelle = true;
     rows.forEach((r, i) => {
-      if (line > von && first + (line + hoehe[i] - 1) * step > bottom) { senkrecht(line - 1); pages.push([]); line = von = 0; }
+      if (line && first + (line + hoehe[i] - 1) * step > bottom) { senkrecht(line - 1); pages.push([]); line = von = 0; }
       const start = line; let ende = line;
       for (let c = 0; c < n; c++) { links = X[c] + pad; rechts = X[c + 1] - pad * 0.6; line = start; startLine(); woerter(r[c] || ''); flushUL(); strich = false; ende = Math.max(ende, line); }
-      if (i < rows.length - 1 && (!i || mehrzeilig)) { const y = first + ende * step + 0.16 * step; pages[pages.length - 1].push([linie(left - 0.5, y + N() * 0.15, X[n], y + N() * 0.15)]); }
+      if (i < rows.length - 1 && !weiter.has(rows[i + 1]) && (!i || mehrzeilig)) { const y = first + ende * step + 0.16 * step; pages[pages.length - 1].push([linie(left - 0.5, y + N() * 0.15, X[n], y + N() * 0.15)]); }
       line = ende + 1;
     });
     senkrecht(line - 1);
@@ -643,8 +677,16 @@ function renderAll() {
   $('count').title = `Seite ${pageNo + 1} von ${pageCount}`;
   $('prevPage').disabled = pageNo === 0;
   $('nextPage').disabled = pageNo >= pageCount - 1;
-  $('sampleNote').hidden = S.text !== SAMPLE;
+  $('sampleNote').hidden = S.text !== SAMPLE; fehltZeigen();
   pvNav(); heroHand(); mini();
+}
+// Buchstaben, die Schriftly in keiner Handschrift hat (Russisch, Arabisch, Japanisch …): sagen, dass sie auf dem Blatt fehlen
+const fehlend = t => [...new Set(normText(t))].filter(c => c > ' ' && !/\p{M}/u.test(c) && !variants(c, S.font));
+let fehltText = '';
+function fehltZeigen() {
+  const l = fehlend(S.text), t = l.length ? `Auf dem Blatt ${l.length === 1 ? 'fehlt' : 'fehlen'}: ${l.slice(0, 8).join(' ')}${l.length > 8 ? ' …' : '.'} ${l.length === 1 ? 'Dieses Zeichen' : 'Diese Zeichen'} kann Schriftly nicht schreiben.` : '';
+  if (t === fehltText) return;
+  fehltText = t; $('fehltZ').textContent = t; $('fehltZ').hidden = !t;
 }
 // ---------- Mini-Vorschau beim Tippen (Handy) ----------
 // Am Handy verdeckt die Tastatur das Blatt. Solange man im Textfeld schreibt, zeigt ein Streifen ganz oben die Stelle auf dem Blatt, an der man gerade ist.
@@ -655,14 +697,9 @@ function mini() {
   if (!an || !blaetter.length) return;
   const cv = el.firstElementChild, r = Math.min(3, devicePixelRatio || 1), w = Math.round(el.clientWidth * r), h = Math.round(el.clientHeight * r);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  // Wo steht der Cursor? Den Text bis dorthin setzen und nachsehen, wo ein „x“ landen würde (breite Striche wie Unterstreichung und Kasten zählen nicht)
-  const bis = layout({ ...S, text: S.text.slice(0, $('txt').selectionEnd) + 'x' }), n = Math.min(bis.length, blaetter.length) - 1;
-  let x = 0, y = 20;
-  for (let i = bis[n].length - 1; i >= 0; i--) {
-    const p = bis[n][i].flat(), xs = p.map(q => q[0]), ys = p.map(q => q[1]);
-    if (!p.length || Math.max(...xs) - Math.min(...xs) > 15 || Math.max(...ys) - Math.min(...ys) > 15) continue;
-    x = Math.max(...xs); y = Math.max(...ys); break;
-  }
+  // Wo steht der Cursor? Den Text bis dorthin setzen und nachsehen, wo ein „x“ landen würde (nurOrt: ohne die Striche auszurechnen)
+  const bis = layout({ ...S, text: S.text.slice(0, $('txt').selectionEnd) + 'x', nurOrt: true }), n = Math.min(bis.length, blaetter.length) - 1;
+  const { x, y } = bis.ort || { x: 0, y: 20 };
   const f = w / 92, H = h / f; // 92 mm des Blatts sind zu sehen, also etwas weniger als die Hälfte
   if (Math.abs(y - miniY) > 2) miniY = y;
   const x0 = Math.max(0, Math.min(PW - 92, x - 72)), y0 = Math.max(0, Math.min(PH - H, miniY - H * 0.66)), ctx = cv.getContext('2d');
@@ -676,7 +713,8 @@ function mini() {
 // iPhone und iPad schieben die Seite unter der Tastatur nach oben: Der Streifen bleibt am sichtbaren oberen Rand
 function miniOrt() { $('mini').style.transform = `translateY(${Math.max(0, window.visualViewport?.offsetTop || 0)}px)`; }
 function miniBind() {
-  const neu = () => { cancelAnimationFrame(miniR); miniR = requestAnimationFrame(mini); };
+  const neu = () => { if (tippT) return; cancelAnimationFrame(miniR); // (gleich wird sowieso neu gezeichnet)
+    miniR = requestAnimationFrame(mini); };
   $('txt').addEventListener('focus', neu); $('txt').addEventListener('blur', neu);
   document.addEventListener('selectionchange', () => { if (!$('mini').hidden) neu(); });
   for (const e of ['scroll', 'resize']) window.visualViewport?.addEventListener(e, miniOrt);
@@ -696,7 +734,16 @@ function goPage(n, dir) {
 function pvNav() { document.querySelector('.pvbar').classList.toggle('one', pageCount < 2 || (S.mode === 'blatt' && !WS.pages.length)); }
 
 let raf = 0;
-const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { renderAll(); store.set('schriftlytest.v2', S); }); };
+const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { zeichneJetzt(); sichern(); }); };
+// Beim Tippen hat das Textfeld Vorrang: Braucht das Blatt lange (langer Text, langsames Handy), wird es erst in der nächsten kleinen Tipp-Pause gezeichnet
+let tippT = 0, tippSeit = 0, dauer = 0;
+function zeichneJetzt() { clearTimeout(tippT); tippT = 0; const t = performance.now(); renderAll(); dauer = performance.now() - t; }
+function tippen() {
+  sichern();
+  if (dauer < 24) return schedule();
+  const t = performance.now(); if (!tippT) tippSeit = t;
+  clearTimeout(tippT); tippT = setTimeout(zeichneJetzt, Math.max(0, Math.min(400, dauer * 3, tippSeit + 1200 - t)));
+}
 
 // ---------- Bedienung ----------
 const CHECK = '<svg class="ck" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="currentColor"/><path d="M6 11.5l3.3 3.3L16 8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -852,9 +899,10 @@ const fmt = { gap: v => `${String(v).replace('.', ',')} mm`, size: v => `${v} %`
 const FORMEL = { cdot: '·', times: '·', div: '÷', Rightarrow: '⇒', implies: '⇒', rightarrow: '→', to: '→', longrightarrow: '→', leftarrow: '←', Leftrightarrow: '⇔', iff: '⇔', leftrightarrow: '↔', rightleftharpoons: '⇌', leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠', approx: '≈', equiv: '≡', pm: '±', mp: '∓', infty: '∞', sum: 'Σ', prod: 'Π', int: '∫', partial: '∂', nabla: '∇', in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', supset: '⊃', cup: '∪', cap: '∩', emptyset: '∅', varnothing: '∅', forall: '∀', exists: '∃', neg: '¬', land: '∧', lor: '∨', wedge: '∧', vee: '∨', perp: '⊥', parallel: '∥', angle: '∠', circ: '°', degree: '°', propto: '∝',
   alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'θ', iota: 'ι', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', upsilon: 'υ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
   quad: '  ', qquad: '  ', ldots: '...', dots: '...', cdots: '...', left: '', right: '', big: '', Big: '', bigg: '', limits: '', displaystyle: '', sin: 'sin', cos: 'cos', tan: 'tan', ln: 'ln', log: 'log', lim: 'lim', exp: 'exp', max: 'max', min: 'min', deg: 'deg', mid: '|', prime: "'" };
+let kopiertHier = ''; // zuletzt aus dem eigenen Textfeld kopiert: kommt unverändert zurück
 const KOPIERT = /\*\*\S|^\s{0,3}#{1,6}\s|^\s*[*•]\s|^\s*\|.*\|\s*$|^\s*>\s|\\[([]|\$\$|\\[a-zA-Z]+|`/m;
 function aufraeumen(t) {
-  if (!KOPIERT.test(t)) return t;
+  if (!KOPIERT.test(t) || kopiertHier && t.replace(/\r\n?/g, '\n') === kopiertHier) return t;
   t = t.replace(/\r\n?/g, '\n').replace(/^```.*$/gm, '').replace(/`([^`\n]*)`/g, '$1').replace(/【[^】]*】/g, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]\n]+)\]\((?:https?:|www\.)[^)\s]*[^)]*\)/g, '$1');
   if (/\\[a-zA-Z([]|\$\$|\$[^$\n]*[\\^_][^$\n]*\$/.test(t)) { // Formeln (LaTeX)
     t = t.replace(/\\[()[\]]|\$\$/g, '').replace(/\$([^$\n]+)\$/g, (a, f) => /[\\^_=]|^[a-zA-Z]\w?$/.test(f) ? f : a).replace(/\\(?:begin|end)\{[^}]*\}/g, '').replace(/\\\\/g, '\n').replace(/\\([%&#_{}])/g, '$1');
@@ -868,7 +916,8 @@ function aufraeumen(t) {
     }
     t = t.replace(/\\([a-zA-Z]+)/g, (a, w) => Object.hasOwn(FORMEL, w) ? FORMEL[w] : w).replace(/\\[,;:! ]/g, ' ').replace(/[{}]/g, '').replace(/(\S) {2,}(?=\S)/g, '$1 ');
   }
-  t = t.replace(/^\s*([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, '') // Trennlinien: hier sonst eine neue Seite
+  // Trennlinien aus ChatGPT stehen zwischen zwei leeren Zeilen und fallen weg. Direkt am Text ist „---“ der eigene Seitenumbruch (Knopf „Neue Seite“) und bleibt.
+  t = t.split('\n').map((z, i, l) => !/^\s*([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(z) ? z : z.trim() === '---' && (l[i - 1]?.trim() || l[i + 1]?.trim()) ? '---' : '').join('\n')
     .replace(/^(\s*)[*•+][ \t]+/gm, '$1- ').replace(/^\s{0,3}(#{1,6})\s+(.*)$/gm, (_, r, x) => '#'.repeat(Math.min(3, r.length)) + ' ' + x.replace(/[*_]{2}/g, '').trim())
     .replace(/\*\*\*(\S(?:.*?\S)?)\*\*\*/g, '_$1_').replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '_$1_').replace(/(^|[^*\w])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![*\w])/gm, '$1$2')
     .replace(/[\p{Extended_Pictographic}\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}\u{fe0f}\u{200d}] ?/gu, a => '✓✔☑★♥❤↔✗✘✖'.includes(a.trim()) ? a : '')
@@ -880,7 +929,7 @@ function aufraeumen(t) {
 }
 function bind() {
   $('txt').value = S.text;
-  $('txt').addEventListener('input', e => { S.text = e.target.value; followEnd = e.target.selectionStart >= e.target.value.trimEnd().length; schedule(); clearTimeout(histT); histT = setTimeout(() => snapNow('text'), 700); });
+  $('txt').addEventListener('input', e => { S.text = e.target.value; followEnd = e.target.selectionStart >= e.target.value.trimEnd().length; tippen(); clearTimeout(histT); histT = setTimeout(() => snapNow('text'), 700); });
   // Text aus ChatGPT & Co. gleich beim Einfügen aufräumen (Rückgängig geht wie gewohnt)
   $('txt').addEventListener('paste', e => {
     const t = e.clipboardData?.getData('text/plain') || '', neu = aufraeumen(t);
@@ -888,6 +937,7 @@ function bind() {
     e.preventDefault(); textBefore();
     if (!document.execCommand?.('insertText', false, neu)) { const ta = $('txt'); ta.setRangeText(neu, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); }
   });
+  for (const e of ['copy', 'cut']) $('txt').addEventListener(e, () => { const x = $('txt'); kopiertHier = x.value.slice(x.selectionStart, x.selectionEnd); });
   histReset('text'); miniBind();
   if ($('undoBtn')) $('undoBtn').onclick = undo;
   // Strg/⌘ + Z außerhalb von Eingabefeldern
@@ -902,7 +952,7 @@ function bind() {
   }
   for (const k of ['annot', 'withPaper']) {
     $(k).checked = S[k];
-    $(k).addEventListener('change', e => { S[k] = e.target.checked; store.set('schriftlytest.v2', S); });
+    $(k).addEventListener('change', e => { S[k] = e.target.checked; sichern(); });
   }
   for (const b of $('tabs').children) b.onclick = () => tabWahl(b.dataset.tab);
   $('tabs').onkeydown = e => { // Pfeiltasten wechseln den Reiter
@@ -1048,6 +1098,13 @@ function pathOps(pts) {
   const l = pts[pts.length - 1];
   return s + `${X(l[0])} ${Y(l[1])} l\n`;
 }
+// Dasselbe für einen einzelnen Buchstaben, aber in ganzen Zahlen (1/20 pt ab seiner Ecke x0, y1): macht radierbare PDFs viel kleiner
+function pathKurz(pts, x0, y1) {
+  const P = ([x, y]) => `${Math.round((x - x0) * PT * 20)} ${Math.round((y1 - y) * PT * 20)}`, zu = (a, b) => [a[0] + 2 / 3 * (b[0] - a[0]), a[1] + 2 / 3 * (b[1] - a[1])];
+  let t = `${P(pts[0])} m\n`, cur = pts[0];
+  for (let i = 1; pts.length > 2 && i < pts.length - 1; i++) { const q = pts[i], e = [(q[0] + pts[i + 1][0]) / 2, (q[1] + pts[i + 1][1]) / 2]; t += `${P(zu(cur, q))} ${P(zu(e, q))} ${P(e)} c\n`; cur = e; }
+  return t + `${P(pts.at(-1))} l\n`;
+}
 function paperOps(o, lines) {
   const p = paperShapes(o);
   let s = '';
@@ -1117,14 +1174,15 @@ async function buildPdf(pages, o, opts) {
     const contentId = objs.length + 1;
     objs.push({ dict: '', data: content, zip: !opts.plain });
     if (opts.ink === 'annot') {
-      for (const g of page) {
+      for (const roh of page) {
+        const g = roh.map(s => simplify(s)); // überflüssige Punkte weglassen (Abweichung höchstens 0,02 mm, wie bei GoodNotes)
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
         for (const s of g) for (const [x, y] of s) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
         const pad = o.pen;
         const rect = [X(x0 - pad), Y(y1 + pad), X(x1 + pad), Y(y0 - pad)].join(' ');
         const apId = objs.length + 1;
-        objs.push({ dict: `/Type /XObject /Subtype /Form /BBox [${rect}] /Resources << >>`, data: inkHead + g.map(pathOps).join('') + 'S\n' });
-        const ink = g.map(s => '[' + s.map(([x, y]) => `${X(x)} ${Y(y)}`).join(' ') + ']').join(' ');
+        objs.push({ dict: `/Type /XObject /Subtype /Form /BBox [${rect}] /Resources << >>`, data: `${col} RG ${n2(o.pen * PT * 20)} w 1 J 1 j\n.05 0 0 .05 ${X(x0)} ${Y(y1)} cm\n` + g.map(s => pathKurz(s, x0, y1)).join('') + 'S\n' });
+        const ink = g.map(s => '[' + s.map(([x, y]) => `${Math.round(x * PT * 10) / 10} ${Math.round((pageH - y) * PT * 10) / 10}`).join(' ') + ']').join(' ');
         annots.push(objs.length + 1);
         objs.push(`<< /Type /Annot /Subtype /Ink /Rect [${rect}] /InkList [${ink}] /C [${col}] /CA 1 /BS << /W ${wpt} /S /S >> /F 4 /P ${pageId} 0 R /T (Schriftly) /AP << /N ${apId} 0 R >> >>`);
       }
@@ -1157,7 +1215,8 @@ function zip(entries) {
       h.setUint32(0, sig, true);
       let o = 4;
       if (cen) { h.setUint16(o, 20, true); o += 2; }
-      h.setUint16(o, 20, true); h.setUint16(o + 2, 0, true); h.setUint16(o + 4, 0, true);
+      h.setUint16(o, 20, true); h.setUint16(o + 2, nm.length > name.length ? 0x800 : 0, true); // Name mit Umlauten: als UTF-8 kennzeichnen, sonst zeigt Windows Zeichensalat
+      h.setUint16(o + 4, 0, true);
       h.setUint16(o + 6, dosT, true); h.setUint16(o + 8, dosD, true);
       h.setUint32(o + 10, crc, true); h.setUint32(o + 14, data.length, true); h.setUint32(o + 18, data.length, true);
       h.setUint16(o + 22, nm.length, true);
@@ -2167,7 +2226,7 @@ async function wsKi() {
   const btn = $('wsKi'), say = t => { $('wsKiInfo').innerHTML = t; $('wsKiInfo').hidden = !t; };
   if (!WS.pages.length) return say('Lade zuerst ein Arbeitsblatt hoch.');
   const name = $('wsMe').value.trim(), wish = $('wsWish').value.trim();
-  S.wsMe = name; S.wsWish = wish; store.set('schriftlytest.v2', S);
+  S.wsMe = name; S.wsWish = wish; sichern();
   const datum = new Date().toLocaleDateString('de-DE'), fuell = t => String(t ?? '').replace(/\{NAME\}/g, name).replace(/\{VORNAME\}/g, name.split(/\s+/)[0]).replace(/\{NACHNAME\}/g, name.split(/\s+/).slice(1).join(' ')).replace(/\{DATUM\}/g, datum).replace(/\{KLASSE\}/g, '').trim();
   btn.disabled = true; $('wsKiSave').hidden = $('wsKiPr').hidden = true;
   // Alle Seiten, die gezeigte zuerst, drei gleichzeitig
@@ -2616,7 +2675,7 @@ function recCommit() {
   const neu = duenner(ohneKleckse(g));
   if (JSON.stringify(own[ch]) === JSON.stringify(neu)) return;
   own[ch] = neu; S.font = 'own'; // wer schreibt, will die eigene Schrift auch sehen
-  ownChanged([ch]); store.set('schriftlytest.v2', S);
+  ownChanged([ch]); sichern();
 }
 function openRecorder() {
   $('rec').classList.add('open');
@@ -2673,7 +2732,7 @@ function recBind() {
 const KONTO_URL = 'https://schriftly-ki.schriftly.workers.dev/konto';
 let konto = store.get('schriftlytest.konto'); // { name, token }
 const kontoApi = async (path, opts = {}) => {
-  const r = await fetch(KONTO_URL + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(konto?.token ? { Authorization: 'Bearer ' + konto.token } : {}), ...opts.headers } });
+  const r = await fetch(KONTO_URL + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(konto?.token ? { Authorization: 'Bearer ' + konto.token } : {}), ...opts.headers } }).catch(() => { throw new Error('Keine Verbindung. Prüf dein Internet und versuch es noch einmal.'); });
   const d = await r.json().catch(() => ({}));
   if (r.status === 401 && konto && !/anmelden|registrieren|zuruecksetzen/.test(path)) { konto = null; store.set('schriftlytest.konto', null); kontoShow(); if (path !== '/abmelden') toast(/gesperrt/.test(d.fehler) ? d.fehler : 'Du wurdest hier abgemeldet. Bitte melde dich neu an.'); }
   if (!r.ok) throw new Error(d.fehler || 'Das hat nicht geklappt. Bist du mit dem Internet verbunden?');
@@ -2802,10 +2861,10 @@ function kontoView(view, msg = '') {
     B.innerHTML = `<p>Danach sind alle anderen Geräte abgemeldet, und du bekommst einen neuen Notfall-Code.</p><label for="kAlt">Bisheriges Passwort</label><input id="kAlt" type="password" autocomplete="current-password"><label for="kPw">Neues Passwort (mindestens 8 Zeichen)</label><input id="kPw" type="password" autocomplete="new-password"><label for="kPw2">Neues Passwort wiederholen</label><input id="kPw2" type="password" autocomplete="new-password">${err}<button class="primary" id="kGo" type="button">Passwort ändern</button><div class="klinks"><button type="button" data-v="me">Zurück</button></div>`;
   } else if (view === 'code') {
     T('Dein Notfall-Code');
-    B.innerHTML = `<p>${msg.neu ? 'Dein Passwort ist geändert, der alte Notfall-Code gilt nicht mehr. ' : ''}<b style="color:var(--ink)">Schreib dir diesen Code auf</b> oder mach ein Bildschirmfoto. Wenn du dein Passwort vergisst, kommst du nur mit ihm wieder in dein Konto.</p><div class="kcode" id="kCodeShow"></div><button class="gbtn" id="kCopy" type="button">Code kopieren</button><label class="kok"><input type="checkbox" id="kOk"> Ich habe den Code aufgeschrieben.</label><button class="primary" id="kGo" type="button" disabled>Weiter</button>`;
+    B.innerHTML = `<p>${msg.neu ? 'Dein Passwort ist geändert, der alte Notfall-Code gilt nicht mehr. ' : ''}<b style="color:var(--ink)">Schreib dir diesen Code auf</b> oder mach ein Bildschirmfoto. Wenn du dein Passwort vergisst, kommst du nur mit ihm wieder in dein Konto.</p><div class="kcode" id="kCodeShow"></div><button class="gbtn" id="kCopy" type="button">Code kopieren</button><label class="kok"><input type="checkbox" id="kOk"> Ich habe den Code aufgeschrieben.</label>${err}<button class="primary" id="kGo" type="button" disabled>Weiter</button>`;
     $('kCodeShow').textContent = msg.code;
     $('kCopy').onclick = async () => { try { await navigator.clipboard.writeText(msg.code); $('kCopy').textContent = 'Kopiert ✓'; } catch { } };
-    $('kOk').onchange = e => { $('kGo').disabled = !e.target.checked; };
+    $('kOk').onchange = e => { $('kGo').disabled = !e.target.checked; $('kErr').textContent = ''; };
     $('kGo').onclick = () => kontoView('me', msg.next);
     return;
   } else {
@@ -2904,6 +2963,11 @@ async function kontoSocial(box) {
   const or = document.createElement('p'); or.className = 'kor'; or.textContent = 'oder'; if (box.children.length) box.append(or); // Google blockiert? Dann ohne „oder“
 }
 function kontoOpen(view, msg) { kontoView(view || (konto ? 'me' : 'login'), msg); $('konto').classList.add('open'); }
+// Der Notfall-Code ist nur einmal zu sehen: Das Fenster geht erst zu, wenn man ihn aufgeschrieben hat
+function kontoZu() {
+  if ($('kCodeShow') && $('konto').classList.contains('open') && !$('kOk').checked) { $('kErr').textContent = 'Schreib dir zuerst den Code auf und setz das Häkchen. Er wird nur dieses eine Mal gezeigt.'; return $('kErr').scrollIntoView({ block: 'nearest' }); }
+  $('konto').classList.remove('open');
+}
 function kontoBind() {
   if (!$('kontoBtn')) return; // alte Ansicht (alt.html) ohne Konto
   $('kontoBtn').onclick = () => { limitNachLogin = false; kontoOpen(); };
@@ -2911,9 +2975,9 @@ function kontoBind() {
   $('aboGo').onclick = () => aboCode();
   $('aboShow').onclick = () => { aboZeigen = true; aboUpd(); if (konto) $('aboIn').focus(); else { limitNachLogin = false; kontoOpen(); } };
   $('aboIn').addEventListener('keydown', e => { if (e.key === 'Enter') aboCode(); });
-  $('kClose').onclick = () => $('konto').classList.remove('open');
-  $('konto').onclick = e => { if (e.target === $('konto')) $('konto').classList.remove('open'); };
-  addEventListener('keydown', e => { if (e.key === 'Escape') $('konto').classList.remove('open'); });
+  $('kClose').onclick = kontoZu;
+  $('konto').onclick = e => { if (e.target === $('konto')) kontoZu(); };
+  addEventListener('keydown', e => { if (e.key === 'Escape') kontoZu(); });
   kontoShow();
   if (konto) kontoSync().catch(() => { });
 }
@@ -3249,7 +3313,7 @@ async function start() {
   einladungLesen(); setMode(S.mode); tabHolen();
   $('exportFromFine').onclick = () => $('openExport').click();
   $('openExport').onclick = () => {
-    $('status').classList.remove('show'); sterneZu();
+    $('status').classList.remove('show'); sterneZu(); if (tippT) zeichneJetzt();
     // kleines Vorschaubild der aktuellen Seite
     const src = $('sheet'), th = $('xThumb'), show = !$('sheetWrap').hidden && src.width > 0;
     th.hidden = !show;
@@ -3259,7 +3323,7 @@ async function start() {
     $('xGelb').hidden = !g; $('xGelb').textContent = g === 1 ? 'Eine gelbe Stelle noch prüfen' : `${g} gelbe Stellen noch prüfen`;
     if (limitFrei && !busy) limitZurueck();
     $('closeExport').textContent = 'Schließen'; // „Fertig“ erst, wenn wirklich gespeichert ist
-    const nix = blattLeer(); $('exportVeil').classList.toggle('nix', nix); $('xLeer').hidden = !nix;
+    const nix = blattLeer(); $('exportVeil').classList.toggle('nix', nix); $('xLeer').hidden = !nix; if (nix) { const da = /[\p{L}\p{N}\p{So}]/u.test(S.text); $('xLeerT').textContent = da ? 'Diese Zeichen kann Schriftly nicht schreiben' : 'Dein Blatt ist noch leer'; $('xLeerP').textContent = da ? 'Emojis und Schriften wie Russisch, Arabisch oder Japanisch gehen leider nicht.' : 'Schreib zuerst etwas, dann kannst du es speichern.'; }
     limitHolen(); limitUpd(); $('exportVeil').classList.add('open');
   };
   const xLos = view => { exportZu(); limitNachLogin = true; kontoOpen(view); };

@@ -569,7 +569,19 @@ function zoomBind() {
   }, { passive: false });
   const end = e => { if (e.touches.length < 2) pinch = null; };
   d.addEventListener('touchend', end); d.addEventListener('touchcancel', end);
-  d.addEventListener('gesturestart', e => e.preventDefault());
+  // Dasselbe mit dem Touchpad oder Strg/⌘ + Mausrad: Nur das Blatt wird größer, nicht die ganze Webseite
+  let ziel = 0, zx = 0, zy = 0;
+  const stufenlos = (z, e) => { const r = d.getBoundingClientRect(); zx = e.clientX - r.left; zy = e.clientY - r.top; if (!ziel) requestAnimationFrame(() => { setZoom(ziel, zx, zy); ziel = 0; }); ziel = Math.max(ZMIN, Math.min(4, z)); };
+  d.addEventListener('wheel', e => {
+    if (!(e.ctrlKey || e.metaKey) || $('sheetWrap').hidden) return;
+    e.preventDefault();
+    const w = Math.max(-30, Math.min(30, e.deltaY * (e.deltaMode ? 16 : 1)));
+    stufenlos((ziel || zoomF) * Math.exp(-w * 0.01), e);
+  }, { passive: false });
+  // Safari meldet das Touchpad so; Finger auf dem Bildschirm (pinch) sind oben schon erledigt
+  let gz = 1;
+  d.addEventListener('gesturestart', e => { e.preventDefault(); gz = zoomF; });
+  d.addEventListener('gesturechange', e => { e.preventDefault(); if (!pinch && !$('sheetWrap').hidden) stufenlos(gz * e.scale, e); });
   // Doppelt tippen: vergrößern / wieder ganze Seite (nicht beim Arbeitsblatt, dort setzt Tippen ein Feld)
   const toggleZoom = (x, y) => setZoom(zoomF > 1.05 ? 1 : 2, x, y);
   let lastTap = 0, lx = 0, ly = 0, moved = false, t0 = 0, sw = null;

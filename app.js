@@ -611,7 +611,7 @@ function zoomBind() {
 function renderAll() {
   if (!F) return;
   if (S.mode === 'blatt') return renderWs();
-  const pages = layout(S);
+  const pages = blaetter = layout(S);
   pageCount = pages.length;
   pageNo = Math.min(pageNo, pageCount - 1);
   // Beim Tippen am Textende: die Seite mit dem neuesten Text zeigen
@@ -632,7 +632,45 @@ function renderAll() {
   $('prevPage').disabled = pageNo === 0;
   $('nextPage').disabled = pageNo >= pageCount - 1;
   $('sampleNote').hidden = S.text !== SAMPLE;
-  pvNav(); heroHand();
+  pvNav(); heroHand(); mini();
+}
+// ---------- Mini-Vorschau beim Tippen (Handy) ----------
+// Am Handy verdeckt die Tastatur das Blatt. Solange man im Textfeld schreibt, zeigt ein Streifen ganz oben die Stelle auf dem Blatt, an der man gerade ist.
+let blaetter = [], miniY = 0, miniR = 0;
+function mini() {
+  const el = $('mini'), an = narrow() && S.mode === 'text' && document.activeElement === $('txt');
+  el.hidden = !an;
+  if (!an || !blaetter.length) return;
+  const cv = el.firstElementChild, r = Math.min(3, devicePixelRatio || 1), w = Math.round(el.clientWidth * r), h = Math.round(el.clientHeight * r);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  // Wo steht der Cursor? Den Text bis dorthin setzen und nachsehen, wo ein „x“ landen würde (breite Striche wie Unterstreichung und Kasten zählen nicht)
+  const bis = layout({ ...S, text: S.text.slice(0, $('txt').selectionEnd) + 'x' }), n = Math.min(bis.length, blaetter.length) - 1;
+  let x = 0, y = 20;
+  for (let i = bis[n].length - 1; i >= 0; i--) {
+    const p = bis[n][i].flat(), xs = p.map(q => q[0]), ys = p.map(q => q[1]);
+    if (!p.length || Math.max(...xs) - Math.min(...xs) > 15 || Math.max(...ys) - Math.min(...ys) > 15) continue;
+    x = Math.max(...xs); y = Math.max(...ys); break;
+  }
+  const f = w / 92, H = h / f; // 92 mm des Blatts sind zu sehen, also etwas weniger als die Hälfte
+  if (Math.abs(y - miniY) > 2) miniY = y;
+  const x0 = Math.max(0, Math.min(PW - 92, x - 72)), y0 = Math.max(0, Math.min(PH - H, miniY - H * 0.66)), ctx = cv.getContext('2d');
+  ctx.save(); ctx.translate(-x0 * f, -y0 * f);
+  drawPaper(ctx, S, f);
+  drawInk(ctx, blaetter[n].filter(g => g.some(s => s.some(p => p[1] > y0 - 2 && p[1] < y0 + H + 2))), S, f);
+  ctx.restore();
+  if (limitGilt()) wasserzeichen(cv);
+  miniOrt();
+}
+// iPhone und iPad schieben die Seite unter der Tastatur nach oben: Der Streifen bleibt am sichtbaren oberen Rand
+function miniOrt() { $('mini').style.transform = `translateY(${Math.max(0, window.visualViewport?.offsetTop || 0)}px)`; }
+function miniBind() {
+  const neu = () => { cancelAnimationFrame(miniR); miniR = requestAnimationFrame(mini); };
+  $('txt').addEventListener('focus', neu); $('txt').addEventListener('blur', neu);
+  document.addEventListener('selectionchange', () => { if (!$('mini').hidden) neu(); });
+  for (const e of ['scroll', 'resize']) window.visualViewport?.addEventListener(e, miniOrt);
+  addEventListener('resize', neu);
+  keepFocus($('mini'));
+  $('mini').onclick = () => { $('txt').blur(); document.querySelector('.preview').scrollIntoView({ block: 'start' }); };
 }
 // Seite wechseln, mit kurzem Wisch wie beim Umblättern
 function goPage(n, dir) {
@@ -683,6 +721,8 @@ function fontList() {
   const n = Object.keys(own).length;
   if (S.font === 'own' && !n) S.font = DEF.font;
   if (S.font !== 'own' && !FONTS.some(f => f.id === S.font)) S.font = DEF.font;
+  if (S.font === 'own') heroFont = null;
+  schriftWahl();
   const list = [...(n ? [{ id: 'own', name: 'Meine Schrift', desc: `${n} von ${CHARS.length} Zeichen` }] : []), ...FONTS];
   // Menü: nach Art gruppiert, je Zeile Name, darunter klein die Beschreibung, rechts eine Schriftprobe
   const groups = [
@@ -707,7 +747,7 @@ function fontList() {
     b.onclick = () => {
       S.font = b.dataset.v;
       for (const c of menu.querySelectorAll('[data-v]')) c.setAttribute('aria-pressed', c === b);
-      show(); open(false); inkList(); schedule();
+      show(); open(false); schriftWahl(); inkList(); schedule();
       btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
   }
@@ -836,7 +876,7 @@ function bind() {
     e.preventDefault(); textBefore();
     if (!document.execCommand?.('insertText', false, neu)) { const ta = $('txt'); ta.setRangeText(neu, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); }
   });
-  histReset('text');
+  histReset('text'); miniBind();
   if ($('undoBtn')) $('undoBtn').onclick = undo;
   // Strg/⌘ + Z außerhalb von Eingabefeldern
   addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !/^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName)) { e.preventDefault(); undo(); } });
@@ -971,7 +1011,7 @@ async function saveFile(name, blob, fallbackName) {
 function baseName() {
   if (S.mode === 'blatt' && WS.pages.length) return WS.name || 'Arbeitsblatt';
   const first = normText(S.text).split('\n').find(l => l.trim()) || 'Handschrift';
-  return first.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 40).trim() || 'Handschrift';
+  return first.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 40).replace(/[ .]+$/, '') || 'Handschrift';
 }
 
 // ---------- PDF ----------
@@ -1359,15 +1399,14 @@ function limitUpd() {
   if (!$('limitZ') || limitFrei) return; // während des Speicherns nichts umschalten
   const an = limitText(), zu = limitZu(), s = an && konto ? limitStand() : null, d = s && new Date(s.bis);
   const wann = zu && s ? `${d.toDateString() === new Date().toDateString() ? 'heute' : 'morgen'} um ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : '';
-  $('modeT').textContent = limitGilt() ? `${LIMIT_N}× gratis, danach 24 Stunden Pause` : 'Tippen oder einfügen';
   $('exportVeil').classList.toggle('voll', zu); $('xLimit').hidden = !an || zu; $('xVoll').hidden = !zu; $('limitZ').hidden = !an; $('limitZ').classList.toggle('leer', !!wann);
   if (!an) return;
   $('xGoogle').hidden = !(zu && s?.fremd);
   $('limitZ').innerHTML = !konto ? `<b>${LIMIT_N}× gratis speichern</b> mit kostenlosem Konto, danach 24 Stunden Pause` : zu ? `<b>Gratis-Speichern verbraucht.</b> Weiter geht es ${wann}.` : `<b>Noch ${s.rest}× gratis speichern</b>, danach 24 Stunden Pause`;
   $('xLogin').hidden = $('xLogin2').hidden = !!konto; $('xAbo').hidden = $('xVollA').hidden = !konto;
   $('xVollT').textContent = konto ? 'Gratis-Speichern verbraucht' : 'Zum Speichern anmelden';
-  $('xVollP').textContent = konto ? s.fremd ? `In diesem WLAN oder auf diesem Gerät wurde schon ${LIMIT_N}-mal gratis gespeichert. Mit Google hast du immer deine eigenen ${LIMIT_N}. Ohne Google geht es ${wann} weiter.` : `Du hast ${LIMIT_N}-mal gespeichert. Gratis geht es ${wann} weiter.` : `Das Konto ist kostenlos. Damit speicherst du ${LIMIT_N}-mal gratis, danach ist 24 Stunden Pause.`;
-  if (s && !zu) $('xLimit').textContent = `Noch ${s.rest}× gratis speichern, danach 24 Stunden Pause. Jedes Speichern zählt. In der Datei steht kein „Schriftly“ auf dem Blatt.`;
+  $('xVollP').textContent = konto ? s.fremd ? `In diesem WLAN oder auf diesem Gerät wurde schon ${LIMIT_N}-mal gratis gespeichert. Mit Google hast du immer deine eigenen ${LIMIT_N}. Ohne Google geht es ${wann} weiter.` : `Du hast ${LIMIT_N}-mal gespeichert. Gratis geht es ${wann} weiter.` : 'Das Konto ist kostenlos. Dein Text bleibt hier stehen.';
+  if (s && !zu) $('xLimit').textContent = 'In der Datei steht kein „Schriftly“ auf dem Blatt.';
 }
 // „Schriftly“ schräg über die Vorschau
 function wasserzeichen(cv) {
@@ -2740,7 +2779,7 @@ function kontoView(view, msg = '') {
     B.innerHTML = `<p>${msg ? 'Tippe auf den Google-Knopf. Danach kannst du gleich speichern.' : 'Mit einem Konto speicherst du deine Lernzettel und hast deine eigene Handschrift auf allen Geräten.'}</p><div id="kSocial"></div>${nameIn}<label for="kPw">Passwort</label><input id="kPw" type="password" autocomplete="current-password">${err}<button class="primary" id="kGo" type="button">Anmelden</button><div class="klinks"><button type="button" data-v="register">Neues Konto anlegen</button><button type="button" data-v="reset">Passwort vergessen?</button></div>`;
   } else if (view === 'register') {
     T('Konto anlegen');
-    B.innerHTML = `<div id="kSocial"></div><p>Mit Benutzername und Passwort – keine E-Mail nötig. Damit speicherst du 2-mal gratis, danach ist 24 Stunden Pause. Im selben WLAN und auf demselben Gerät teilen sich solche Konten die 2-mal. Mit Google hast du immer deine eigenen 2.</p>${nameIn}<label for="kPw">Passwort (mindestens 8 Zeichen)</label><input id="kPw" type="password" autocomplete="new-password"><label for="kPw2">Passwort wiederholen</label><input id="kPw2" type="password" autocomplete="new-password">${err}<button class="primary" id="kGo" type="button">Konto anlegen</button><div class="klinks"><button type="button" data-v="login">Ich habe schon ein Konto</button></div>`;
+    B.innerHTML = `<div id="kSocial"></div><p>Mit Benutzername und Passwort – keine E-Mail nötig. Im selben WLAN und auf demselben Gerät teilen sich solche Konten das Gratis-Speichern. Mit Google hast du dein eigenes.</p>${nameIn}<label for="kPw">Passwort (mindestens 8 Zeichen)</label><input id="kPw" type="password" autocomplete="new-password"><label for="kPw2">Passwort wiederholen</label><input id="kPw2" type="password" autocomplete="new-password">${err}<button class="primary" id="kGo" type="button">Konto anlegen</button><div class="klinks"><button type="button" data-v="login">Ich habe schon ein Konto</button></div>`;
   } else if (view === 'reset') {
     T('Passwort vergessen');
     B.innerHTML = `<p>Gib deinen Benutzernamen und den <b>Notfall-Code</b> ein, den du beim Anlegen des Kontos bekommen hast. Dann kannst du ein neues Passwort wählen.</p>${nameIn}<label for="kCode">Notfall-Code</label><input id="kCode" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"><label for="kPw">Neues Passwort (mindestens 8 Zeichen)</label><input id="kPw" type="password" autocomplete="new-password">${err}<button class="primary" id="kGo" type="button">Neues Passwort speichern</button><div class="klinks"><button type="button" data-v="login">Zurück zum Anmelden</button></div>`;
@@ -2757,7 +2796,7 @@ function kontoView(view, msg = '') {
     return;
   } else {
     T('Dein Konto');
-    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓ · auf bis zu 5 Geräten' : 'Kein Abo · 2× gratis speichern, danach 24 Stunden Pause'}</small></div><p id="kMsg"></p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button>${hatAbo() ? '' : `<button class="gbtn" id="kCodeB" type="button">Code einlösen</button><div id="kCodeF" hidden><label for="kCodeIn">Dein Code</label><input id="kCodeIn" placeholder="Code eingeben" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"><p class="kerr" id="kCodeE" role="alert"></p><button class="primary" id="kCodeG" type="button">Freischalten</button></div>`}${konto.admin ? '<a class="gbtn" href="statistik.html">Statistik ansehen</a>' : ''}<button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}<div class="klinks">${konto.via ? '' : '<button type="button" data-v="passwort">Passwort ändern</button>'}<button type="button" id="kAlle">Andere Geräte abmelden</button></div>`;
+    B.innerHTML = `<div class="kme"><small>Angemeldet als</small><b></b><small>${hatAbo() ? 'Abo aktiv ✓ · auf bis zu 5 Geräten' : 'Kein Abo'}</small></div><p id="kMsg"></p><button class="primary" id="kRec" type="button">${Object.keys(own).length ? 'Eigene Handschrift bearbeiten' : 'Eigene Handschrift aufnehmen'}</button>${hatAbo() ? '' : `<button class="gbtn" id="kCodeB" type="button">Code einlösen</button><div id="kCodeF" hidden><label for="kCodeIn">Dein Code</label><input id="kCodeIn" placeholder="Code eingeben" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"><p class="kerr" id="kCodeE" role="alert"></p><button class="primary" id="kCodeG" type="button">Freischalten</button></div>`}${konto.admin ? '<a class="gbtn" href="statistik.html">Statistik ansehen</a>' : ''}<button class="gbtn" id="kOut" type="button">Abmelden</button><button class="gbtn" id="kDel" type="button" style="color:#ff3b30">Konto löschen</button>${err}<div class="klinks">${konto.via ? '' : '<button type="button" data-v="passwort">Passwort ändern</button>'}<button type="button" id="kAlle">Andere Geräte abmelden</button></div>`;
     $('kMsg').textContent = msg || 'Deine eigene Handschrift wird automatisch in deinem Konto gespeichert und ist auf jedem Gerät da, auf dem du dich anmeldest.';
     B.querySelector('.kme b').textContent = konto.anzeige || konto.name;
     if (konto.via) B.querySelector('.kme small').textContent = 'Angemeldet mit ' + (konto.via === 'google' ? 'Google' : 'Apple') + ' als';
@@ -2897,7 +2936,8 @@ function handText(ctx, text, font, x, base, sc, color, width) {
 }
 // ---------- Startseite: Handschrift zum Zuschauen ----------
 // Zeichnet Text als SVG, Strich für Strich animiert. k = Höhe von 100 Schrift-Einheiten in em.
-function handSvg(text, font, { lead = 0, k = 0.5, sw = 8, underline = false, speed = 2400, fit = false } = {}) {
+// box = [oben, unten]: feste Höhe, damit beim Wechseln der Schrift nichts springt
+function handSvg(text, font, { lead = 0, k = 0.5, sw = 8, underline = false, speed = 2400, fit = false, box = null } = {}) {
   const strokes = []; let x = 0, minY = -100, maxY = 0;
   for (const ch of text) {
     if (ch === ' ') { x += 70; continue; }
@@ -2926,35 +2966,35 @@ function handSvg(text, font, { lead = 0, k = 0.5, sw = 8, underline = false, spe
     out += `<path pathLength="1" d="${d}" style="--d:${t.toFixed(2)}s;--t:${dur.toFixed(2)}s"/>`;
     t += dur + 0.03;
   }
+  if (box) [minY, maxY] = box;
   const p = sw * 1.5, vh = maxY - minY + 2 * p;
   const html = `<svg aria-hidden="true" viewBox="${r(-p)} ${r(minY - p)} ${r(x + 2 * p)} ${r(vh)}" ${fit ? '' : `style="height:${(vh / 100 * k).toFixed(3)}em;vertical-align:${(-(maxY + p) / 100 * k).toFixed(3)}em"`} stroke-width="${sw}">${out}</svg>`;
   return { html, end: t };
 }
-let heroFont = null, heroRun = 0;
+let heroFont = null;
+// Überschrift „Handschrift.“ immer in der gewählten Schrift: Beim Antippen sieht man oben sofort, wie sie aussieht
 function heroHand() {
-  const w = $('hwWord'), v = $('vnHand');
+  const w = $('hwWord');
   if (!F || !w || heroFont === S.font) return;
-  const first = heroFont === null;
+  w.innerHTML = '<span class="sr">Handschrift.</span>' + handSvg('Handschrift.', S.font, { k: 0.52, sw: 11, underline: true, lead: heroFont === null ? 0.15 : 0, speed: heroFont === null ? 2400 : 6000, box: [-175, 110] }).html;
   heroFont = S.font;
-  let lead = 0;
-  if (first) {
-    const h = handSvg('Handschrift.', 'r_a', { k: 0.52, sw: 11, underline: true, lead: 0.15 });
-    w.innerHTML = '<span class="sr">Handschrift.</span>' + h.html;
-    lead = h.end + 0.25;
+}
+// Vier Handschriften zum Antippen unter der Überschrift. Die eigene Schrift steht vorn, eine im Menü gewählte andere an letzter Stelle.
+const WAHL4 = ['r_a', 'r_c', 'r_d', 'e_allure'];
+let obenAndere = '', obenBild = '';
+function schriftWahl() {
+  const el = $('fwahl');
+  if (!F || !el) return;
+  const ids = Object.keys(own).length ? ['own', WAHL4[0], WAHL4[1], WAHL4[3]] : [...WAHL4];
+  if (!ids.includes(S.font)) obenAndere = S.font;
+  if (obenAndere && !ids.includes(obenAndere)) ids[3] = obenAndere;
+  const bild = ids.join() + (ids[0] === 'own' ? JSON.stringify([...'Halo'].map(c => own[c])) : '');
+  if (bild !== obenBild) {
+    obenBild = bild;
+    el.innerHTML = ids.map(id => `<button type="button" data-v="${id}">${handSvg('Hallo', id, { sw: 10, fit: true }).html}<small>${id === 'own' ? 'Meine' : FONTS.find(f => f.id === id).name}</small></button>`).join('');
+    for (const b of el.children) b.onclick = () => { S.font = b.dataset.v; fontList(); inkList(); schedule(); };
   }
-  // Schreiben, zweimal wegradieren und neu schreiben: zeigt, dass jede Schrift radierbar ist
-  const run = ++heroRun, rub = $('vnRub'), later = (s, f) => setTimeout(() => { if (run === heroRun) f(); }, s * 1000);
-  const write = (lead, left) => {
-    v.classList.remove('wipe'); rub.classList.remove('go');
-    const h = handSvg('Ich lerne Mathe.', S.font, { sw: 7, lead, speed: 3200, fit: true });
-    v.innerHTML = h.html;
-    if (left && !matchMedia('(prefers-reduced-motion:reduce)').matches) later(h.end + 1.2, () => {
-      // Jeder Strich verschwindet, sobald der Radierer bei ihm ankommt (wie der Strich-Radierer in GoodNotes)
-      const box = v.parentElement.getBoundingClientRect();
-      for (const p of v.querySelectorAll('path')) { const r = p.getBoundingClientRect(); p.style.setProperty('--e', Math.max(0, (r.left + r.width / 2 - box.left) / box.width * 1.6).toFixed(2) + 's'); }
-      v.classList.add('wipe'); rub.classList.add('go'); later(2.2, () => write(0.1, left - 1)); });
-  };
-  write(lead, 2);
+  for (const b of el.children) b.setAttribute('aria-pressed', b.dataset.v === S.font);
 }
 function textWidth(text, font) { let w = 0; for (const ch of text) w += ch === ' ' ? 70 : glyph(ch, font)?.[0] ?? 60; return w; }
 function renderDemos() {
@@ -3051,17 +3091,14 @@ function exportZu() {
   $('sterne').classList.remove('ruck'); void $('sterne').offsetWidth; $('sterne').classList.add('ruck');
   $('sterne').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
-// Zeile unter den großen Knöpfen: Durchschnitt, Nutzer (haben schon einmal gespeichert), wie viele bewertet haben
+// Zeile unter den großen Knöpfen: Durchschnitt und wie viele bewertet haben (die Nutzerzahl bleibt auf Wunsch weg)
 function sterneZeigen(d) {
   if (!d?.n) return;
-  // 87 → 87, 1284 → 1,2k, 120400 → 120k (immer abgerundet)
-  const kurz = n => n < 1000 ? String(n) : (n < 10000 ? Math.floor(n / 100) / 10 : Math.floor(n / 1000)).toLocaleString('de-DE') + 'k';
   const setze = (k, t) => { for (const e of document.querySelectorAll('.ehead .' + k)) e.textContent = t; };
   setze('bw1', d.schnitt.toFixed(1).replace('.', ','));
   setze('bw2', `aus ${d.n.toLocaleString('de-DE')} ${d.n === 1 ? 'Bewertung' : 'Bewertungen'}`);
-  setze('bwp', kurz(d.nutzer) + ' Nutzer');
   for (const e of document.querySelectorAll('.bws')) e.style.setProperty('--p', d.schnitt / 5 * 100 + '%');
-  for (const e of document.querySelectorAll('#bw,.bwx')) e.hidden = false;
+  $('bw').hidden = false;
 }
 // Jedes Konto zählt einmal, darauf achtet der Dienst. alt: was dieses Gerät schon gemeldet hat, als es noch ohne Konto ging (bis 24.12.2026)
 async function sterneMelden(sterne) {
@@ -3084,7 +3121,7 @@ async function sterneGeben(n) {
 }
 function sterneBind() {
   [...$('sterneB').children].forEach((b, i) => { b.onclick = () => sterneGeben(i + 1); });
-  for (const e of document.querySelectorAll('#bw,.bwx')) e.onclick = () => { $('bwFrage').open = true; };
+  $('bw').onclick = () => { $('bwFrage').open = true; };
   fetch(STERNE_URL).then(r => r.ok ? r.json() : null).then(sterneZeigen).catch(() => { });
 }
 

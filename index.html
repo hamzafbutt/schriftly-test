@@ -31,7 +31,7 @@
 html{scroll-padding-top:64px;scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 button,input,textarea{font:inherit;color:inherit}
-button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 a{color:var(--acc)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .wrap{max-width:1180px;margin:0 auto;padding:0 max(20px,env(safe-area-inset-left,0px))}
@@ -80,7 +80,7 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 </style>
 <style>
 .kbtn{border:0;background:none;color:var(--ink);display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:15px;min-height:40px;padding:0 10px;border-radius:10px;cursor:pointer;margin-right:-12px;max-width:180px}
-.kbtn:hover{background:light-dark(rgba(0,0,0,.06),rgba(255,255,255,.1))}
+@media(hover:hover) and (pointer:fine){.kbtn:hover{background:light-dark(rgba(0,0,0,.06),rgba(255,255,255,.1))}}
 .kbtn svg{width:22px;height:22px;flex:none}
 .kbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #konto .sheet{width:min(440px,100%)}
@@ -119,12 +119,12 @@ h2.big{font-size:clamp(30px,4vw,44px)}
 #nav a.brand{font-weight:800;font-size:21px;color:var(--ink);text-decoration:none;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
 #nav nav{display:flex;gap:20px;margin-left:auto;font-size:15px}
 #nav nav a{color:var(--ink);text-decoration:none;opacity:.8;padding:10px;margin:-10px}
-#nav nav a:hover{opacity:1}
+@media(hover:hover) and (pointer:fine){#nav nav a:hover{opacity:1}}
 #nav .primary{min-height:36px;font-size:15px;padding:0 14px;border-radius:8px}
 @media(max-width:760px){#nav nav{display:none}#nav .themew{margin-left:auto}}
 #nav .themew{position:relative;margin-right:-10px}
 .themeb{width:40px;height:40px;border:0;border-radius:10px;background:none;color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0}
-.themeb:hover,.themeb[aria-expanded=true]{background:light-dark(rgba(0,0,0,.06),rgba(255,255,255,.1))}
+.themeb[aria-expanded=true]{background:light-dark(rgba(0,0,0,.06),rgba(255,255,255,.1))}@media(hover:hover) and (pointer:fine){.themeb:hover{background:light-dark(rgba(0,0,0,.06),rgba(255,255,255,.1))}}
 .themeb svg{width:22px;height:22px}
 .thmenu{position:absolute;right:0;top:46px;min-width:200px;background:var(--grp);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18),inset 0 0 0 1px var(--sep);padding:6px;z-index:20}
 .thmenu p{margin:4px 10px 6px;font-size:13px;color:var(--sec);font-weight:600}
@@ -238,7 +238,7 @@ textarea{display:block;width:100%;min-height:300px;border:0;background:transpare
 .fsel[aria-expanded=true] .chev{transform:rotate(180deg)}
 .fmenu{margin-top:10px;display:grid;gap:4px;background:var(--grp);border-radius:16px;box-shadow:inset 0 0 0 1px var(--sep);padding:8px 8px 10px}
 .fmenu .fopt{box-shadow:none;background:none}
-.fmenu .fopt:hover{background:var(--fill)}
+@media(hover:hover) and (pointer:fine){.fmenu .fopt:hover{background:var(--fill)}}
 .fmenu[hidden]{display:none}
 .fsec h4{margin:14px 4px 8px;font-size:13px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;color:var(--sec)}
 .fsec:first-child h4{margin-top:4px}
@@ -415,17 +415,23 @@ label:has(>input[type=file]:focus-visible){outline:2px solid var(--acc);outline-
 /* ---------- Feinschliff: Handschrift oben, Blättern, Speichern ---------- */
 .hw{color:var(--acc);white-space:nowrap}
 .hw svg{display:inline-block;overflow:visible}
-.hw path,.vn-b path{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;opacity:0;animation:hwdraw var(--t) linear var(--d) forwards}
+.hw path{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;opacity:0;animation:hwdraw var(--t) linear var(--d) forwards}
 @keyframes hwdraw{from{opacity:1;stroke-dashoffset:1}to{opacity:1;stroke-dashoffset:0}}
-@media (prefers-reduced-motion:reduce){.hw path,.vn-b path{opacity:1;stroke-dashoffset:0}}
-.vn{display:flex;align-items:center;justify-content:center;gap:10px;max-width:520px;margin:0 auto 18px}
-.vn-a,.vn-b{flex:1 1 0;min-width:0;height:50px;border-radius:12px;display:flex;align-items:center;justify-content:center;padding:0 12px;font-size:15px}
-.vn-a{background:var(--grp);box-shadow:inset 0 0 0 1px var(--sep);color:var(--ink);white-space:nowrap}
-.vn-b{background:#fff;color:#1f3a9e;box-shadow:0 1px 2px rgba(0,0,0,.15),0 4px 14px rgba(0,0,0,.08)}
-.vn-b{padding:5px 12px}
-.vn-b svg{width:100%;height:100%;overflow:visible}
-.vn-arrow{flex:none;color:var(--sec);font-size:20px}
-@media(max-width:759px){.vn{margin-bottom:14px}.vn-a,.vn-b{height:44px;font-size:14px;padding:0 8px}}
+@media (prefers-reduced-motion:reduce){.hw path{opacity:1;stroke-dashoffset:0}}
+/* Vier Handschriften zum Antippen */
+.fwahl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;max-width:640px;min-height:72px;margin:0 auto 12px;padding:4px;background:var(--grp);border-radius:16px;box-shadow:inset 0 0 0 1px var(--sep)}
+.fwahl button{border:0;background:none;border-radius:12px;padding:6px 8px 5px;display:grid;justify-items:center;align-content:center;gap:2px;transition:transform .12s ease-out}
+.fwahl button[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 12%,var(--grp));color:var(--acc)}
+.fwahl button:active{transform:scale(.97)}
+.fwahl svg{display:block;width:100%;max-width:112px;height:34px;overflow:visible}
+.fwahl path{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.fwahl small{font-size:13px;line-height:1.2;color:var(--sec)}
+.fwahl button[aria-pressed=true] small{color:inherit;font-weight:650}
+@media(max-width:759px){.ehead .hw svg{margin-top:5px}.fwahl{min-height:66px;margin-bottom:10px;border-radius:14px}.fwahl button{padding:5px 6px 4px;border-radius:10px}.fwahl svg{height:32px}}
+/* Mini-Vorschau: am Handy beim Tippen oben, solange die Tastatur das Blatt verdeckt */
+#mini{display:none}
+@media(max-width:759px){#mini:not([hidden]){display:block;position:fixed;left:0;right:0;top:0;z-index:9;width:100%;height:84px;padding:0;border:0;border-radius:0;background:#fff;box-shadow:0 1px 0 var(--sep),0 6px 18px rgba(0,0,0,.14);overflow:hidden}
+#mini canvas{display:block;width:100%;height:100%}}
 .pvbar.one #prevPage,.pvbar.one #nextPage,.pvbar.one #count{display:none}
 .pvbar.one .zoomgrp{margin-left:0}
 .pvbar #undoBtn[disabled]{display:none}
@@ -469,13 +475,6 @@ label:has(>input[type=file]:focus-visible){outline:2px solid var(--acc);outline-
 /* ---------- Radierbar + Arbeitsblatt aufgeräumt ---------- */
 .erase{max-width:740px;text-wrap:balance;margin:-4px auto 20px;font-size:clamp(17px,2.2vw,21px);line-height:1.35;color:var(--sec)}
 .erase b{color:var(--ink);font-weight:700}
-.vn-b{position:relative}
-#vnHand{display:block;width:100%;height:100%}
-#vnHand.wipe path{animation:rubout .06s linear var(--e) both}
-@keyframes rubout{from{opacity:1;stroke-dashoffset:0}to{opacity:0;stroke-dashoffset:0}}
-.rub{position:absolute;left:0;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:1.5px solid #8e8e93;background:rgba(142,142,147,.16);opacity:0;pointer-events:none}
-.rub.go{animation:rub 1.6s linear}
-@keyframes rub{0%{opacity:1;left:0;transform:none}12%{transform:translateY(-11px)}25%{transform:translateY(10px)}37%{transform:translateY(-11px)}50%{transform:translateY(10px)}62%{transform:translateY(-11px)}75%{transform:translateY(10px)}87%{transform:translateY(-8px)}100%{opacity:1;left:100%;transform:none}}
 .xt small.rad{color:var(--ink);font-weight:650}
 .gen.leer .tabs,.gen.leer .pvbar{display:none}
 .wst{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}
@@ -517,7 +516,6 @@ label:has(>input[type=file]:focus-visible){outline:2px solid var(--acc);outline-
 #wsInfo2:not([hidden]){color:var(--ink)!important;font-weight:600}
 @media(pointer:coarse){.onlypc{display:none}}
 @media(max-width:759px){.erase{margin:-2px auto 14px;font-size:16px}.gen.leer .preview{height:auto!important}.gen.leer #desk{padding:18px 16px;touch-action:auto}.gen.leer #desk>#wsEmpty{margin:0 auto}#wsEdit{padding:12px 10px 10px}}
-@media(prefers-reduced-motion:reduce){.rub{display:none}}
 @media(max-width:350px){#nav nav.enav{display:none!important}#nav .themew{margin-left:0}}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);z-index:60;display:flex;align-items:center;gap:10px;padding:12px 20px 12px 14px;border-radius:30px;background:light-dark(#1c1c1e,#f2f2f7);color:light-dark(#fff,#000);font-weight:650;font-size:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
 .toast.show{opacity:1;transform:translate(-50%,0)}
@@ -526,15 +524,13 @@ label:has(>input[type=file]:focus-visible){outline:2px solid var(--acc);outline-
 <section id="generator" aria-label="Generator">
   <div class="ehead">
     <h1>Getippter Text wird <span class="hw" id="hwWord">Handschrift.</span></h1>
-    <p class="erase">Text eintippen oder Arbeitsblatt hochladen, und Schriftly macht daraus Handschrift: für GoodNotes (<b>wegradierbar</b>), als PDF oder Bild.</p>
-    <div class="vn" aria-hidden="true"><span class="vn-a">Ich lerne Mathe.</span><span class="vn-arrow">→</span><span class="vn-b"><span id="vnHand"></span><span class="rub" id="vnRub"></span></span></div>
+    <p class="erase">Text eintippen, Handschrift antippen und speichern: für GoodNotes (<b>wegradierbar</b>), als PDF oder Bild.</p>
+    <div class="fwahl" id="fwahl" role="group" aria-label="Handschrift auswählen"></div>
     <div class="mode" id="mode" role="group" aria-label="Was möchtest du machen?">
-      <button type="button" data-m="text" aria-pressed="true"><span class="ei ei-t" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5l4.5 4.5L10 18.5H5.5V14z"/><path d="M13 6.5l4.5 4.5"/><path d="M4 21.5h16" opacity=".7"/></svg></span><span><b>Text schreiben</b><small id="modeT">Tippen oder einfügen</small></span></button>
+      <button type="button" data-m="text" aria-pressed="true"><span class="ei ei-t" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5l4.5 4.5L10 18.5H5.5V14z"/><path d="M13 6.5l4.5 4.5"/><path d="M4 21.5h16" opacity=".7"/></svg></span><span><b>Text schreiben</b><small>Tippen oder einfügen</small></span></button>
       <button type="button" data-m="blatt" aria-pressed="false"><span class="ei ei-b" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3h8l4 4v6"/><path d="M13.5 3v4h4"/><path d="M5.5 3v18h7"/><path d="M8.5 11h6M8.5 15h3"/><path d="M18 15.5l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="currentColor" stroke-width="1.2"/></svg></span><span><b>Arbeitsblatt ausfüllen</b><small>PDF oder Foto · mit Abo</small></span></button>
     </div>
-    <a class="bwx bwl" href="#bwFrage" title="So wird bewertet" hidden><span class="bws" aria-hidden="true"></span><span class="bwt"><b class="bw1"></b> <span class="bw2"></span></span></a>
-    <a class="bwx bwr" href="#bwFrage" title="So wird gezählt" hidden><span class="bwp"></span></a>
-    <a id="bw" href="#bwFrage" title="So wird bewertet" hidden><span class="bws" aria-hidden="true"></span><span class="bwt"><b class="bw1"></b> <span class="bw2"></span></span><span class="bwp"></span></a>
+    <a id="bw" href="#bwFrage" title="So wird bewertet" hidden><span class="bws" aria-hidden="true"></span><span class="bwt"><b class="bw1"></b> <span class="bw2"></span></span></a>
   </div>
   <h2 class="sr">Dein Blatt gestalten</h2>
   <div class="gen" id="gen">
@@ -749,7 +745,7 @@ label:has(>input[type=file]:focus-visible){outline:2px solid var(--acc);outline-
     <details><summary>Kostet Schriftly etwas?</summary><p>Ausprobieren kannst du alles kostenlos. Zum Speichern brauchst du ein kostenloses Konto: Damit speicherst du 2-mal gratis, danach ist 24 Stunden Pause. Jedes Speichern zählt, auch derselbe Text noch einmal. Schau dir dein Blatt also vorher in der Vorschau an. Der Schriftzug „Schriftly“ steht nur in der Vorschau, nicht in deiner Datei. Konten mit Benutzername teilen sich die 2-mal im selben WLAN und auf demselben Gerät, damit niemand mit immer neuen Konten weitermacht. Meldest du dich mit Google an, hast du immer deine eigenen 2, auch in der Uni oder WG. Unbegrenzt speichern und Arbeitsblätter ausfüllen gibt es bald im Abo für 4,99 € im Monat. Das Abo gilt für dich und geht auf bis zu 5 Geräten.</p></details>
     <details><summary>Wird mein Text irgendwo hochgeladen?</summary><p>Dein Text nicht: Die Handschrift entsteht komplett in deinem Browser. Zwei Ausnahmen: Lässt du die KI ein Arbeitsblatt ausfüllen, geht ein Bild des Arbeitsblatts an sie. Und wenn du dich anmeldest, wird deine eigene Handschrift in deinem Konto gespeichert.</p></details>
     <details><summary>Wie öffne ich die Datei in GoodNotes?</summary><p>Nach dem Export im Teilen-Menü GoodNotes wählen. Am Computer gespeichert? Dann die Datei aufs iPad schicken (AirDrop, iCloud Drive) und in der Dateien-App antippen. In GoodNotes geht auch: + → Importieren.</p></details>
-    <details id="bwFrage"><summary>Woher kommen die Bewertungen?</summary><p>Nach dem Speichern gibt man 1 bis 5 Sterne. Das geht nur mit Konto, und jedes Konto zählt einmal, mit seiner neuesten Bewertung. Wer hinter einem Konto steckt, prüfen wir nicht. Als Nutzer zählt jedes Konto, mit dem schon einmal etwas gespeichert wurde. Bis zum 24. Dezember 2026 ging beides ohne Konto, damals zählte jedes Gerät einmal.</p></details>
+    <details id="bwFrage"><summary>Woher kommen die Bewertungen?</summary><p>Nach dem Speichern gibt man 1 bis 5 Sterne. Das geht nur mit Konto, und jedes Konto zählt einmal, mit seiner neuesten Bewertung. Wer hinter einem Konto steckt, prüfen wir nicht. Bis zum 24. Dezember 2026 ging es auch ohne Konto, damals zählte jedes Gerät einmal.</p></details>
     <details><summary>Wie funktioniert das Arbeitsblatt mit KI?</summary><p>Arbeitsblätter gibt es im Abo (4,99 € im Monat, bald verfügbar). Wie es aussieht, zeigt das Beispiel unter „Arbeitsblatt ausfüllen“. So geht’s mit Abo: Lade dort ein PDF oder Foto hoch – ein schräges Foto wird automatisch gerade gerichtet. Tippe auf „Jetzt ausfüllen“: Die KI liest die Aufgaben und schreibt die Antworten auf Linien, in Lücken, Kästchen, Tabellen und Ankreuzfelder. Jede Antwort kannst du antippen und ändern oder mit ✨ kürzer, länger, einfacher oder neu schreiben lassen. Eine zweite KI rechnet mit. Sind sich die beiden nicht einig, wird die Stelle noch einmal geprüft und, wenn sie unsicher bleibt, gelb markiert. Bitte trotzdem alles nachlesen, auch zwei KIs können sich irren. In GoodNotes ist das Arbeitsblatt das Papier, deine Schrift liegt radierbar darüber.</p></details>
     <details><summary>Kann ich Schriftly als App benutzen?</summary><p>Ja. Leg dir Schriftly auf den Startbildschirm, dann öffnet es sich wie eine App, ohne Adresszeile. Aus dem App Store musst du nichts laden.</p><button class="gbtn" id="qApp" type="button">So geht’s auf deinem Gerät</button></details>
     <details><summary>Funktioniert das auf dem iPad und am Handy?</summary><p>Ja, in jedem aktuellen Browser – Safari auf dem iPad, Chrome, Edge oder Firefox am Computer und auf dem Handy.</p></details>
@@ -904,17 +900,11 @@ footer .links button{border:0;background:none;padding:12px 0;font:inherit;color:
 @media(prefers-reduced-motion:reduce){#sterne.ruck{animation:none}}
 #bspC{display:block;width:100%;aspect-ratio:160/158;border-radius:10px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.1),0 6px 20px rgba(0,0,0,.12)}
 .gen.zu #desk>#wsEmpty{padding:16px 16px 22px;max-width:460px}#wsAbo #bspNochmal{padding:10px;font-size:14px}#wsAbo>b{margin-top:6px}#aboP{white-space:pre-line}#wsEmpty #aboFrei .gbtn{min-height:48px;padding:0 20px;font-size:16px;font-weight:600}
-#bw,.bwx{color:var(--sec);text-decoration:none}
+#bw{color:var(--sec);text-decoration:none}
 #bw:not([hidden]){width:fit-content;max-width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;margin:14px auto 0;font-size:15px}
 .bws{--p:0%;--s:19px;flex:none;width:calc(var(--s)*5);height:var(--s);background:linear-gradient(90deg,#ffbf00 var(--p),color-mix(in srgb,var(--sec) 38%,transparent) var(--p));-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.9l-5.4 3 1.1-6.1L3.2 9.6l6.1-.8z' stroke='%23000' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 0 0/var(--s) var(--s) repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.9l-5.4 3 1.1-6.1L3.2 9.6l6.1-.8z' stroke='%23000' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 0 0/var(--s) var(--s) repeat-x}
 .bwt{white-space:nowrap}.bwt b{color:var(--ink);font-weight:700}
-.bwp{display:inline-block;background:var(--fl);color:#fff;font-weight:700;border-radius:999px;padding:5px 12px;white-space:nowrap;font-size:14px}
-.ehead{position:relative}.bwx{display:none}
-@media(max-width:759px){#bw:not([hidden]){font-size:14px;gap:6px 8px;margin-top:12px}.bws{--s:17px}.bwp{font-size:13px;padding:4px 10px}}
-@media(min-width:1260px){#bw:not([hidden]){display:none}
-.bwx:not([hidden]){--ab:clamp(10px,(50vw - 590px)/2,150px);position:absolute;top:50%;transform:translateY(-50%);width:210px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:17px}
-.bwl{right:calc(50% + 370px + var(--ab))}.bwr{left:calc(50% + 370px + var(--ab))}
-.bwx .bws{--s:32px}.bwx .bwt b{font-size:20px}.bwx .bwp{font-size:19px;padding:11px 22px}}
+@media(max-width:759px){#bw:not([hidden]){font-size:14px;gap:6px 8px;margin-top:12px}.bws{--s:17px}}
 </style>
 
 <style>
@@ -977,6 +967,7 @@ footer .links button{border:0;background:none;padding:12px 0;font:inherit;color:
   </div>
 </div>
 
-<script src="app.js?v=76"></script>
+<button id="mini" type="button" aria-label="Vorschau deiner Handschrift. Antippen zeigt das ganze Blatt" hidden><canvas></canvas></button>
+<script src="app.js?v=77"></script>
 </body>
 </html>
